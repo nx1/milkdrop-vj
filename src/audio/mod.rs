@@ -310,6 +310,29 @@ mod tests {
     }
 
     #[test]
+    fn converts_mono_f32_to_stereo_both_channels_equal() {
+        // Matches USB Audio CODEC mono 48 kHz 32-bit Float capture -> stereo L/R copy at unity.
+        let mono_samples = [0.25_f32, -0.75, 0.5, 0.0];
+        let mut raw = Vec::new();
+        for s in mono_samples {
+            raw.extend_from_slice(&s.to_le_bytes());
+        }
+        let mut out = Vec::new();
+        convert_raw_bytes_to_stereo_f32(&raw, 1, NativeSampleType::Float32, &mut out);
+        assert_eq!(out.len(), mono_samples.len() * 2);
+        for (i, &expected) in mono_samples.iter().enumerate() {
+            assert!(
+                (out[2 * i] - expected).abs() < 1e-6,
+                "Left channel mismatch at frame {i}"
+            );
+            assert!(
+                (out[2 * i + 1] - expected).abs() < 1e-6,
+                "Right channel mismatch at frame {i}"
+            );
+        }
+    }
+
+    #[test]
     fn downmixes_6ch_surround_f32_to_stereo_without_clipping() {
         // 5.1 frame: FL=1.0, FR=0.0, C=1.0, LFE=0.0, BL=1.0, BR=0.0
         let channels = [1.0_f32, 0.0, 1.0, 0.0, 1.0, 0.0];

@@ -458,6 +458,7 @@ Re-run the following tests once stronger hardware is available:
 9. **`1920×1080` timings with both FX racks active and Projector open.**
 10. **Projector lag measurement:** Side-by-side `240 fps` high-speed camera test (or photodiode) measuring glass-to-glass frames between Control Console and external Projector on an instant visual flash (`Invert [X]` / `Strobe [Z]`).
 11. **Non-NVIDIA GPU test (AMD / Intel):** Verify shared WGL pbuffers, fence sync, `GL_TIME_ELAPSED`, and `EguiGlRenderer` on non-NVIDIA drivers.
+12. **USB Audio CODEC live-signal input level & mono-to-stereo check (Stage `4A` open item):** Re-run `[Input] Microphone (2- USB Audio CODEC )` with a real live audio source (phone/mixer at ~20–30% volume) to verify whether the jack is mic-level or line-level and confirm stereo L/R visuals react evenly.
 
 *(Append additional items here as later milestones uncover hardware-limited checks.)*
 
@@ -615,10 +616,9 @@ Deck states use the **exact same badge weights** as `DeckAirState::from_weight` 
 ## 15. Milestone 4 Detailed Plan (Stages `4A` & `4B`)
 
 ### 15.1 Stage `4A` — Audio Input Devices (Line-In / USB Interfaces)
-- **Windows 11 25H2 Microphone Privacy Check (Documented vs. Inferred):**
+- **Windows 11 25H2 Microphone Privacy Check (Verified on This Machine 2026-11-24):**
   - **Documented by Microsoft:** Classic Win32 desktop apps capturing audio via microphone/input APIs are gated by **Settings → Privacy & security → Microphone → Let desktop apps access your microphone** ([Turn on app permissions for your microphone in Windows](https://support.microsoft.com/en-us/windows/turn-on-app-permissions-for-your-microphone-in-windows-94991183-f69d-b4cf-4679-c98ca45f577a)).
-  - **Inferred / to confirm in our 30-second test:** Depending on driver/build, disabling that toggle causes WASAPI capture either to fail with `E_ACCESSDENIED` (`0x80070005`) or to open and deliver exact bit-zero (`0.0`) buffers.
-  - **Detection in `4A` (Input devices ONLY — NEVER on Loopback):** Silence on an Output Loopback device is normal whenever music is paused and must **never** trigger this warning. Only on an **`[Input]`** device, if initialization fails with `E_ACCESSDENIED` (`0x80070005`) OR captured input packets are exact bit-zero (`max_abs == 0.0`) continuously for `>= 2.0 seconds`, show **`MIC BLOCKED?`** with a tooltip/toast pointing to *Settings → Privacy & security → Microphone → Let desktop apps access your microphone*.
+  - **Verified on Windows 11 25H2 (`logs/audio_stage_a.log`):** Toggling *"Let desktop apps access your microphone"* OFF causes Windows to immediately return **`E_ACCESSDENIED` (`0x80070005`)** when opening a Capture (`[Input]`) device, and our `[MIC-PRIVACY]` message fires cleanly. The silent zero-buffer case did not occur on this build (though we keep the Input-only 2-second bit-zero fallback in place for other drivers). Output Loopback devices never trigger this warning.
 - **Absolute vs. Relative Audio Level in `libprojectM 4.1.8` (Verified in Local Source):**
   - `Loudness.cpp` lines 49–50 (`bass`, `mid`, `treb`, `vol`): computes `m_current / m_longAverage` (relative ratio around `1.0`), **except** when `|m_longAverage| < 0.001f`, where output locks to flat `1.0f` (very quiet line-in stops reacting!).
   - `PCM.cpp` lines 23–26 & `CustomWaveform.cpp` lines 103–110 (`waveformLeft/Right`, `spectrumLeft/Right`): uses **raw absolute PCM amplitude** (`128.0f * sample`).

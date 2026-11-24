@@ -26,6 +26,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Pure-Rust PNG encoder used to save glReadPixels evidence captures in Stage 3.
 png = "0.18"
+# Cross-platform real-time USB MIDI input (default WinMM backend on Windows).
+midir = "0.11.1"
 
 [target.'cfg(windows)'.dependencies]
 # Native Windows WASAPI audio capture (supports both Output Loopback on Render devices

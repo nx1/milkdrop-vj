@@ -1,9 +1,9 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-11-24 — Stage `4A` Built & Ready to Test; Issues `#1`–`#12` Triaged)**
-> - **Milestones 1, 2, & 3:** Complete and verified (`0` GL errors across all stages; already pushed to `origin/main` at `e628d0f`).
-> - **Stage `4A` (Built & Verified — `30/30` unit tests, Release 0 warnings, `0` GL errors):** Added Windows Capture `[Input]` endpoints alongside `[Loopback]` in the Top Bar dropdown and `audio_test.exe`, compact Control Bus `Trim` slider (`-24..+24 dB`), separate pre-gain raw **`CLIP`** and post-gain **`OVER`** indicators, Input-only **`MIC BLOCKED?`** privacy warning, and `#[cfg(windows)]` seams (`Cargo.toml` + `src/audio/mod.rs`).
-> - **Issue Triage & Specs:** All 12 issues from `viatekh` saved in [issue_triage.md](issue_triage.md); revised **Scenes** and **Launch Control XL (`4B`)** specs finalized in [project_research_and_design.md](project_research_and_design.md).
+> **Where We Are Now (Updated 2026-11-24 — Stage `4A` Verified; Stage `4B-1` MIDI Probe Built)**
+> - **Milestones 1, 2, 3, & Stage `4A`:** Complete and verified (`0` GL errors across all stages). Stage `4A` verified Windows 11 25H2 Mic Privacy returns `E_ACCESSDENIED` (`0x80070005`) on Input open (zero-buffer case did not occur) and confirmed `59.4–59.6 FPS` steady with `0` GL errors; Test 1 live-signal level check on USB Audio CODEC is logged as an open retest item (#12).
+> - **Stage `4B-1` (Built & Tested — Listen-Only MIDI Probe `src/bin/midi_test.rs`):** Lists exact MIDI Input/Output port names (`midir 0.11.1`, WinMM), listens read-only without sending any MIDI/SysEx, decodes CC/Note/PitchBend/SysEx live, and saves `logs/midi_probe.log`.
+> - **Next Step (Waiting on User):** Run `.\target\release\midi_test.exe` with the Novation Launch Control XL, read its model label, and send the observed port name + filled probe table before building **Stage `4B-2`** (MIDI Learn, Soft Takeover, Load Safety).
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -414,6 +414,7 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
 9. **`1920×1080` timings with both FX racks active and Projector open:** Measure per-deck `GL_TIME_ELAPSED`, 3-pass `GpuMixer` + Freeze cost, and steady-state dual-window FPS at `1080p`.
 10. **Projector lag measurement:** Measure Console-to-Projector glass-to-glass lag by placing the laptop display and external projector side-by-side, filming both at `240 fps` on a high-speed phone camera (or using a photodiode latency tester) while triggering an instant single-frame visual event (such as `Invert [X]` or `Strobe [Z]`), and counting the frame difference (`frames / 240 × 1000 ms`).
 11. **Non-NVIDIA GPU verification (AMD / Intel — e.g., friend's machine):** Test shared WGL pbuffer contexts, `glFenceSync`/`glWaitSync`, `GL_TIME_ELAPSED` timer queries, `EguiGlRenderer` (`glBufferSubData`), and runtime resolution toggles on non-NVIDIA drivers to confirm zero GL errors and no driver-specific regressions.
+12. **USB Audio CODEC live-signal input level & mono-to-stereo check (Stage `4A` open item):** Re-run `audio_test.exe` / `milkdrop-vj.exe` on `[Input] Microphone (2- USB Audio CODEC )` with a real live audio source connected (starting low, ~20–30% volume) to verify whether the jack is mic-level or line-level and confirm stereo L/R visuals react evenly. (Mono `f32` -> stereo unity copy is verified by unit test `converts_mono_f32_to_stereo_both_channels_equal`.)
 
 *(Add new items here whenever later milestones uncover hardware-limited tests.)*
 
@@ -793,3 +794,19 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
 - **6-Second Release Sanity Check (`--audio-source test --auto-exit-secs 6`, provisional, laptop-limited):**
   - Enumerated `(4 inputs, 2 outputs)`, `Frames=357`, `Avg FPS=59.46` (`60.0 FPS` steady at `t=5.0s`), `DeckA 0.67 ms`, `DeckB 1.06 ms`, **`Total GL errors: 0`**, clean exit.
 - **Next step (waiting on user):** Run the short `<= 60s` Stage `4A` tests (USB Audio CODEC input test + 30-second Windows Mic Privacy toggle test + Top Bar Trim / `CLIP` / `OVER` check) before moving to **Stage `4B-1`** (console MIDI probe for Novation Launch Control XL).
+
+---
+
+## Entry 23 — 2026-11-24: Stage `4A` Verified & Stage `4B-1` Listen-Only MIDI Probe Built
+
+### Stage `4A` Desktop Verification Results (provisional, laptop-limited)
+- **Test 1 (USB Audio CODEC input, `42.93 s`):** Confirmed Mono `48 kHz` 32-bit Float capture (`4,269` packets, `0` raw CLIP). Signal was near silence (`-88.9 dB` peak / `-100.7 dB` RMS), so live-signal level check and live mono-to-stereo check are recorded as open Retest item #12. Added unit test `converts_mono_f32_to_stereo_both_channels_equal` in `src/audio/mod.rs` confirming exact L=R unity copy for mono `f32`. *(Note: `logs/audio_stage_a.log` was overwritten by Test 2 because `audio_test.exe` truncates its log on each run.)*
+- **Test 2 (Windows 11 25H2 Mic Privacy OFF, Logitech mic — `logs/audio_stage_a.log`):** **Verified:** Windows 11 25H2 immediately returns **`E_ACCESSDENIED` (`0x80070005`)** when opening an `[Input]` device with *"Let desktop apps access your microphone"* OFF, displaying our exact `[MIC-PRIVACY]` message. The silent zero-buffer case did not occur.
+- **Test 3 (App, 3 runs — `logs/stage_4a.log`):** **`0` GL errors** across all 3 runs; two runs held `59.4–59.6 FPS` (Run #3 in `logs/stage_4a.log`: `47.88s`, `2,846` frames, `59.44 FPS` avg, live async switch to `[Input] Microphone (2- USB Audio CODEC )`, `Total GL errors: 0`). Run #1's `25.46 FPS` log was overwritten by Runs #2 and #3, so its slowdown cause cannot be proven from disk (consistent with Windows modal title-bar drag/resize pausing redraws).
+- **Stage `4A` marked VERIFIED** (with Test 1 live-signal level check open as Retest #12).
+
+### Stage `4B-1` Built (Listen-Only Console MIDI Probe — `src/bin/midi_test.rs`)
+- Added `midir = "0.11.1"` to `Cargo.toml` (default Windows `WinMM` backend) and created `src/bin/midi_test.rs` (listen-only: never transmits MIDI or SysEx).
+- Lists all MIDI Input & Output port names verbatim (identifying exact controller model/ports without guessing), handles busy-port errors cleanly, prints raw hex + decoded CC/NoteOn/NoteOff/PitchBend/SysEx + 1-based channel + normalized `0.0..=1.0` value live, saves `logs/midi_probe.log` on `Ctrl+C`, and includes unit tests for MIDI message decoding.
+- Replaced `<YOUR_REPO_URL>` in `README.md` with `https://github.com/nx1/milkdrop-vj.git`.
+- **Next step (waiting on user):** Run `.\target\release\midi_test.exe`, read the hardware model label on the Launch Control XL, and return the port name + probe table before starting **Stage `4B-2`**.

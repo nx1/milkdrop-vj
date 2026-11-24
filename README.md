@@ -71,7 +71,7 @@ You need a 64-bit Windows 10/11 machine with an OpenGL 3.3+ GPU (dedicated NVIDI
 ### 2. Clone the Repository & Install `libprojectM`
 
 ```powershell
-git clone <YOUR_REPO_URL> C:\dev\vj
+git clone https://github.com/nx1/milkdrop-vj.git C:\dev\vj
 cd C:\dev\vj
 
 # Builds and installs libprojectM 4.1.8 + GLEW into .\vcpkg_installed\x64-windows\
