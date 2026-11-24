@@ -643,7 +643,19 @@ Deck states use the **exact same badge weights** as `DeckAirState::from_weight` 
   - **Soft Takeover (Pickup):** Catches a physical control when **either** (a) it comes within deadband (`<= 0.03`) of the on-screen value **or** (b) its movement crosses from one side of the on-screen value to the other (`(prev - target) * (curr - target) <= 0.0`), so fast fader throws never skip past the catch point!
   - **MIDI Learn:** Explicit toggle mode inside the `Keys / MIDI` modal, pauses all live hotkeys, exits cleanly on `Esc`, and warns immediately if a physical `(channel, kind, number)` is already bound to another target.
 - **Template Recommendation:** Use **Factory Template 1** (default out-of-the-box hardware template, zero setup required in Novation Components; no SysEx needed for `4B-1`/`4B-2` input). We ship a separate default mapping profile (`novation_launch_control_xl.json`) that MIDI Learn can freely override.
-- **Launch Control XL Reference Status:** The official **Novation Launch Control XL Programmer's Reference Guide** defines 16 templates (`00h–07h` User, `08h–0Fh` Factory) and SysEx header `F0h 00h 20h 29h 02h 11h` (`77h` template, `78h` Set LEDs). Because the original MK1, MK2, and Launch Control XL 3 differ (especially in LED protocols), **every CC, Note, channel, side-button, arrow, and LED value below is marked *unverified — to confirm by `4B-1` probe***.
+- **Launch Control XL Hardware Probe Verified (`logs/midi_probe.log`, 2026-11-24):**
+  - **Exact Ports (Windows WinMM):** Input: `Launch Control XL` (plus `MIDIIN2 (Launch Control XL)`); Output: `Launch Control XL` (plus `MIDIOUT2 (Launch Control XL)`).
+  - **Confirmed SysEx Protocol:** Pressing Factory Template 1 emitted `F0 00 20 29 02 11 77 08 F7` (`02 11` = Launch Control XL MK1/MK2 protocol, `77` = template notification, `08` = Factory Template 1).
+  - **Confirmed Control Map (observed on `Ch 1` / User Template 1; exact same CC & Note numbers):**
+    - **Knob Row 1 (Send A, 1–8):** `CC 13–20`
+    - **Knob Row 2 (Send B, 1–8):** `CC 29–36`
+    - **Knob Row 3 (Pan/Dev, 1–8):** `CC 49–56`
+    - **8 Faders (1–8, bottom `0` → top `127`):** `CC 77–84`
+    - **Track Focus Pads (Row 1, 1–8):** `Note 41–44, 57–60` (`NoteOn 127` / `NoteOff 0`)
+    - **Track Control Pads (Row 2, 1–8):** `Note 73–76, 89–92` (`NoteOn 127` / `NoteOff 0`)
+    - **Side Buttons (Device / Mute / Solo / Record Arm):** `Note 105, 106, 107, 108` (`NoteOn 127` / `NoteOff 0`)
+    - **4 Arrows (Send Up/Down, Track Left/Right):** `CC 104, 105, 106, 107` (`127` press / `0` release)
+  - **Still unverified until `4B-3`:** LED velocity color bytes & LED index table (not tested in listen-only `4B-1`), and `midir` `winrt` port-sharing behavior.
 
 #### Approved Novation Launch Control XL Default Layout (All CC/Note/Channel Numbers: *To Confirm by `4B-1` Probe*)
 *(Strict rule: Faders & Knobs = continuous values only; Buttons = toggles & triggers only; Mirrored Deck A / Deck B EQ on Faders 1–3 & 6–8; Crossfader on Fader 4 (`Bottom / 0.0 = 100% Deck A` -> `Top / 1.0 = 100% Deck B`, matching the on-screen slider `Left A (0.0)` -> `Right B (1.0)`); Fader 5 spare; Knob Row 2 reserved for future per-deck RGB gain from Issue `#1`; Knob Row 3 spare.)*

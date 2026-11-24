@@ -2,8 +2,8 @@
 
 > **Where We Are Now (Updated 2026-11-24 — Stage `4A` Verified; Stage `4B-1` MIDI Probe Built)**
 > - **Milestones 1, 2, 3, & Stage `4A`:** Complete and verified (`0` GL errors across all stages). Stage `4A` verified Windows 11 25H2 Mic Privacy returns `E_ACCESSDENIED` (`0x80070005`) on Input open (zero-buffer case did not occur) and confirmed `59.4–59.6 FPS` steady with `0` GL errors; Test 1 live-signal level check on USB Audio CODEC is logged as an open retest item (#12).
-> - **Stage `4B-1` (Built & Tested — Listen-Only MIDI Probe `src/bin/midi_test.rs`):** Lists exact MIDI Input/Output port names (`midir 0.11.1`, WinMM), listens read-only without sending any MIDI/SysEx, decodes CC/Note/PitchBend/SysEx live, and saves `logs/midi_probe.log`.
-> - **Next Step (Waiting on User):** Run `.\target\release\midi_test.exe` with the Novation Launch Control XL, read its model label, and send the observed port name + filled probe table before building **Stage `4B-2`** (MIDI Learn, Soft Takeover, Load Safety).
+> - **Stage `4B-1` (Verified — `logs/midi_probe.log`, `3,569` messages, `35.66 s`):** Confirmed exact Windows WinMM ports (`Launch Control XL` / `MIDIIN2` / `MIDIOUT2`), verified all 36 CCs (`13–20`, `29–36`, `49–56`, `77–84`, arrows `104–107`) and 20 Notes (`41–44`, `57–60`, `73–76`, `89–92`, side `105–108`) on `Ch 1`, and verified MK1/MK2 SysEx template-change frame `F0 00 20 29 02 11 77 08 F7` (Factory Template 1).
+> - **Next Step (Waiting on User):** Confirm hardware model label + preferred default template channel (`Ch 1` User Template 1 vs. `Ch 9` Factory Template 1), then start **Stage `4B-2`** (MIDI engine, MIDI Learn, Soft Takeover, Load Safety modifier, hot-plug safety).
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -809,4 +809,8 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
 - Added `midir = "0.11.1"` to `Cargo.toml` (default Windows `WinMM` backend) and created `src/bin/midi_test.rs` (listen-only: never transmits MIDI or SysEx).
 - Lists all MIDI Input & Output port names verbatim (identifying exact controller model/ports without guessing), handles busy-port errors cleanly, prints raw hex + decoded CC/NoteOn/NoteOff/PitchBend/SysEx + 1-based channel + normalized `0.0..=1.0` value live, saves `logs/midi_probe.log` on `Ctrl+C`, and includes unit tests for MIDI message decoding.
 - Replaced `<YOUR_REPO_URL>` in `README.md` with `https://github.com/nx1/milkdrop-vj.git`.
-- **Next step (waiting on user):** Run `.\target\release\midi_test.exe`, read the hardware model label on the Launch Control XL, and return the port name + probe table before starting **Stage `4B-2`**.
+- **Stage `4B-1` Hardware Probe Verified (`logs/midi_probe.log`, `35.66 s`, `3,569` messages):**
+  - **Ports:** Input `Launch Control XL` (+ `MIDIIN2 (Launch Control XL)`); Output `Launch Control XL` (+ `MIDIOUT2 (Launch Control XL)`).
+  - **Verified Control Map (`Ch 1` observed; all 56 physical controls confirmed):** Knobs `CC 13–20`, `CC 29–36`, `CC 49–56`; Faders `CC 77–84` (`0` bottom → `127` top); Track Focus `Notes 41–44, 57–60`; Track Control `Notes 73–76, 89–92`; Side buttons (`Device/Mute/Solo/Record Arm`) `Notes 105–108`; Arrows `CC 104–107` (`127`/`0`).
+  - **Verified SysEx:** Switching to Factory Template 1 emitted `F0 00 20 29 02 11 77 08 F7` (confirming the classic MK1/MK2 `02 11` SysEx header).
+- **Next step (waiting on user):** Confirm unit model label + whether to default the Launch Control XL profile to `Ch 1` (User Template 1) or `Ch 9` (Factory Template 1), then begin **Stage `4B-2`**.
