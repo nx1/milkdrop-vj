@@ -598,10 +598,15 @@ Deck states use the **exact same badge weights** as `DeckAirState::from_weight` 
 *(Note: `CUE + CUE`, `ON-AIR + ON-AIR`, and `MIXED + CUE/ON-AIR` cannot occur mathematically because `w_A + w_B = 1.0`.)*
 
 ### 14.3 Commit-Time Re-Check, Pending Banner, & UI Rules
-- **Pending Banner behavior (chosen: Stay Armed Until Commit or Cancel — NO silent timeout):** A silent timeout mid-set risks dropping a queued preset right as you prepare a drop. Keeping the yellow banner armed until you explicitly click **`[Commit]`**, press **`Ctrl+Enter`**, or cancel with **`Esc` / `×`** keeps the VJ 100% in control.
-- **Commit-time re-check:** When you trigger Commit, we re-evaluate `DeckAirState` **right then**:
-  - If the queued deck is now **`CUE`** (`<= 0.05`, e.g., because you faded across to the newly loaded deck), load it immediately with 1 click/press (plus apply optional Blend / smooth Crossfader glide / FX routes).
-  - If any queued deck is still **`ON-AIR` or `MIXED`**, apply normal Load Safety (`CONFIRM?` second click on mouse, or `Ctrl+Enter` on keyboard).
+- **Pending Banner behavior (Stay Armed Until Commit or Cancel — NO silent timeout, ZERO layout shift at `1280×720 pt`):**
+  - A silent timeout mid-set risks dropping a queued deck unexpectedly. The pending state stays armed until you explicitly click **`[Commit]`**, press **`Ctrl+Enter`**, or cancel (`Esc` / `×`).
+  - **Zero height shift at `1280×720 pt`:** Render the pending banner as a floating overlay strip (or inside the existing Browser toolbar area) showing which deck(s) are queued (`Pending Scene "Warm Glow": Deck A queued — [Commit] [Cancel]`), so the `1280×720 pt` layout height never changes.
+- **Commit click = Load Safety confirmation (no second confirm):** Because the pending strip already shows the scene name and queued deck(s), clicking **`[Commit]`** (or pressing `Ctrl+Enter`) **is** your explicit confirmation — no second `[CONFIRM?]` click needed. At commit time, we still re-check `DeckAirState` (and re-verify both `.milk` files exist on disk): if the queued deck is now `CUE`, it loads directly; if still `ON-AIR`/`MIXED`, Commit executes the confirmed load cleanly.
+- **Cancellation & replacement rules:**
+  - Manually loading any preset into a queued deck, or triggering another Scene, immediately cancels or replaces the pending part and shows a clear toast naming what was cancelled (e.g., `Cancelled pending Scene "Warm Glow" (Deck A loaded manually)`).
+  - **Crossfader glide override:** If a Scene includes an optional Crossfader target, it glides smoothly over `1.5 s`. If you touch/move the crossfader (mouse, keyboard, or MIDI) during the glide, **your move wins immediately and the glide cancels**.
+  - **Fading Blackout safety:** While Emergency Blackout is still fading (`0.0 < blackout_alpha < 0.99`), treat Blackout as **OFF** and queue normally.
+  - **File-existence checks:** Verify both Deck A and Deck B `.milk` files exist on disk at **Save**, at **Queue**, and at **Commit** (show a clear toast naming any missing file rather than half-loading silently).
 - **Clear row labeling & `Enter` safety:** Every Scene row in the Preset Browser displays a bold cyan **`SCENE`** badge (vs. normal preset rows), so pressing `Enter` never surprises the operator.
 - **Modal hotkey pause:** The **Save Scene** dialog pauses all live performance hotkeys (matching `Keys` and `Playlists` modals), and closes on `Esc`.
 
@@ -610,10 +615,10 @@ Deck states use the **exact same badge weights** as `DeckAirState::from_weight` 
 ## 15. Milestone 4 Detailed Plan (Stages `4A` & `4B`)
 
 ### 15.1 Stage `4A` — Audio Input Devices (Line-In / USB Interfaces)
-- **Windows 11 25H2 Microphone Privacy Check (Verified):**
-  - Classic Win32 desktop apps capturing audio via WASAPI are gated by **Windows Settings → Privacy & security → Microphone → Let desktop apps access your microphone** (Microsoft Support: [Turn on app permissions for your microphone in Windows](https://support.microsoft.com/en-us/windows/turn-on-app-permissions-for-your-microphone-in-windows-94991183-f69d-b4cf-4679-c98ca45f577a)).
-  - When this toggle is OFF, WASAPI capture either fails `IAudioClient::Initialize` with `E_ACCESSDENIED` (`0x80070005`) or opens and delivers **continuous zero-filled buffers** (all samples exactly `0.0`).
-  - **Detection in `4A`:** Catch `E_ACCESSDENIED` explicitly, AND when capturing an Input device that delivers `>= 2 seconds` of exact bit-zero (`max_abs == 0.0`) packets, replace generic `SILENCE` with an amber warning pill **`MIC BLOCKED?`** + tooltip/toast pointing directly to *Settings → Privacy & security → Microphone → Let desktop apps access your microphone*.
+- **Windows 11 25H2 Microphone Privacy Check (Documented vs. Inferred):**
+  - **Documented by Microsoft:** Classic Win32 desktop apps capturing audio via microphone/input APIs are gated by **Settings → Privacy & security → Microphone → Let desktop apps access your microphone** ([Turn on app permissions for your microphone in Windows](https://support.microsoft.com/en-us/windows/turn-on-app-permissions-for-your-microphone-in-windows-94991183-f69d-b4cf-4679-c98ca45f577a)).
+  - **Inferred / to confirm in our 30-second test:** Depending on driver/build, disabling that toggle causes WASAPI capture either to fail with `E_ACCESSDENIED` (`0x80070005`) or to open and deliver exact bit-zero (`0.0`) buffers.
+  - **Detection in `4A` (Input devices ONLY — NEVER on Loopback):** Silence on an Output Loopback device is normal whenever music is paused and must **never** trigger this warning. Only on an **`[Input]`** device, if initialization fails with `E_ACCESSDENIED` (`0x80070005`) OR captured input packets are exact bit-zero (`max_abs == 0.0`) continuously for `>= 2.0 seconds`, show **`MIC BLOCKED?`** with a tooltip/toast pointing to *Settings → Privacy & security → Microphone → Let desktop apps access your microphone*.
 - **Absolute vs. Relative Audio Level in `libprojectM 4.1.8` (Verified in Local Source):**
   - `Loudness.cpp` lines 49–50 (`bass`, `mid`, `treb`, `vol`): computes `m_current / m_longAverage` (relative ratio around `1.0`), **except** when `|m_longAverage| < 0.001f`, where output locks to flat `1.0f` (very quiet line-in stops reacting!).
   - `PCM.cpp` lines 23–26 & `CustomWaveform.cpp` lines 103–110 (`waveformLeft/Right`, `spectrumLeft/Right`): uses **raw absolute PCM amplitude** (`128.0f * sample`).
@@ -633,33 +638,32 @@ Deck states use the **exact same badge weights** as `DeckAirState::from_weight` 
   - **Plan:** Test `midir 0.11.1` in `4B-1` (`midi_test.exe`) and verify whether `winrt` works cleanly with your Launch Control XL; if any port open fails because another app holds it, display a clear Top Bar toast/status: **`MIDI port busy — close Novation Components or other MIDI apps`**.
 - **Threading, Load Safety, Soft Takeover, & MIDI Learn:**
   - **Thread rule:** The `midir` callback thread NEVER touches OpenGL. It pushes parsed events into a lock-free/bounded `mpsc` channel drained once per frame on the main thread, coalescing duplicate CC updates per `(channel, cc)` so knob floods never lag the UI.
-  - **Load Safety on MIDI:** Every MIDI load trigger goes through the **exact same `DeckAirState` Load Safety** as the keyboard. Without a modifier, pressing a Hot-Bank pad for an `ON-AIR`/`MIXED` deck is blocked with a clear toast. Holding the dedicated **Modifier side button (`Device`)** acts as **Force On-Air** (`Ctrl` equivalent), and holding **`Mute` + pad** (or double-tapping within 3 s, matching `[CONFIRM?]`) confirms safely — exact modifier combo confirmed once the `4B-1` probe verifies all side buttons!
+  - **Load Safety on MIDI:** Every MIDI load trigger goes through the **exact same `DeckAirState` Load Safety** as the keyboard. Without a modifier, pressing a Hot-Bank pad for an `ON-AIR`/`MIXED` deck is blocked with a clear toast. Holding the **`Device`** side button + pressing a Hot-Bank pad performs a **Force Load On-Air (using the normal smooth transition)**. Hard Cut stays keyboard-only (`Shift`) for now.
+  - **Channel + Number Keying & Last-Seen Channel Display:** Every MIDI binding in `mappings.json` is keyed by **`(channel, kind, number)`**. The UI displays the **last-seen MIDI channel** (e.g., `MIDI: Ch 9`) so accidentally switching templates on the Launch Control XL is immediately obvious.
   - **Soft Takeover (Pickup):** Catches a physical control when **either** (a) it comes within deadband (`<= 0.03`) of the on-screen value **or** (b) its movement crosses from one side of the on-screen value to the other (`(prev - target) * (curr - target) <= 0.0`), so fast fader throws never skip past the catch point!
-  - **MIDI Learn:** Explicit toggle mode inside the `Keys / MIDI` modal, pauses all live hotkeys, exits cleanly on `Esc`, and warns immediately if a physical CC/Note is already bound to another target.
-- **Template Recommendation:** Use **Factory Template 1** (default out-of-the-box hardware template, zero setup required in Novation Components; no SysEx needed for `4B-1`/`4B-2` input). We ship a separate default mapping profile (`presets_midi/novation_launch_control_xl.json` or built-in preset loader in `mappings.json`) that MIDI Learn can freely override.
+  - **MIDI Learn:** Explicit toggle mode inside the `Keys / MIDI` modal, pauses all live hotkeys, exits cleanly on `Esc`, and warns immediately if a physical `(channel, kind, number)` is already bound to another target.
+- **Template Recommendation:** Use **Factory Template 1** (default out-of-the-box hardware template, zero setup required in Novation Components; no SysEx needed for `4B-1`/`4B-2` input). We ship a separate default mapping profile (`novation_launch_control_xl.json`) that MIDI Learn can freely override.
 - **Launch Control XL Reference Status:** The official **Novation Launch Control XL Programmer's Reference Guide** defines 16 templates (`00h–07h` User, `08h–0Fh` Factory) and SysEx header `F0h 00h 20h 29h 02h 11h` (`77h` template, `78h` Set LEDs). Because the original MK1, MK2, and Launch Control XL 3 differ (especially in LED protocols), **every CC, Note, channel, side-button, arrow, and LED value below is marked *unverified — to confirm by `4B-1` probe***.
 
-#### Definitive Proposed Novation Launch Control XL Default Layout (All CC/Note Numbers: *To Confirm by `4B-1` Probe*)
-*(Strict rule: Faders & Knobs = continuous values only; Buttons = toggles & triggers only; Mirrored Deck A / Deck B EQ; Crossfader on long center fader.)*
+#### Approved Novation Launch Control XL Default Layout (All CC/Note/Channel Numbers: *To Confirm by `4B-1` Probe*)
+*(Strict rule: Faders & Knobs = continuous values only; Buttons = toggles & triggers only; Mirrored Deck A / Deck B EQ on Faders 1–3 & 6–8; Crossfader on Fader 4 (`Bottom / 0.0 = 100% Deck A` -> `Top / 1.0 = 100% Deck B`, matching the on-screen slider `Left A (0.0)` -> `Right B (1.0)`); Fader 5 spare; Knob Row 2 reserved for future per-deck RGB gain from Issue `#1`; Knob Row 3 spare.)*
 
 | Row / Control | Col 1 | Col 2 | Col 3 | Col 4 | Col 5 | Col 6 | Col 7 | Col 8 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Knob Row 1 (Send A — FX1 & Master)** *(CC 13–20, to confirm)* | **FX1 Hue** | **FX1 Kaleidoscope** | *(Spare)* | **Input Trim Gain** | **Beat Pulse Strength** | *(Spare)* | *(Spare)* | *(Spare)* |
-| **Knob Row 2 (Send B — Mirrored EQ)** *(CC 29–36, to confirm)* | **Deck A Bass EQ** | **Deck A Mid EQ** | **Deck A Treble EQ** | *(Spare)* | *(Spare)* | **Deck B Treble EQ** | **Deck B Mid EQ** | **Deck B Bass EQ** |
-| **Knob Row 3 (Pan/Dev — Reserved Continuous)** *(CC 49–56, to confirm)* | *(Spare / Future Deck A FX/RGB)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare / Future Deck B FX/RGB)* |
-| **8 Long Faders** *(CC 77–84, to confirm)* | **Deck A Bass EQ** *(alt: Spare if EQ on knobs)* | **Deck A Mid EQ** | **Deck A Treble EQ** | **Master Crossfader** *(center-left long throw)* | **Input Trim Gain** *(or Spare)* | **Deck B Treble EQ** | **Deck B Mid EQ** | **Deck B Bass EQ** |
+| **Knob Row 2 (Send B — Reserved)** *(CC 29–36, to confirm)* | *(Reserved: Deck A R — `#1`)* | *(Reserved: Deck A G — `#1`)* | *(Reserved: Deck A B — `#1`)* | *(Spare)* | *(Spare)* | *(Reserved: Deck B R — `#1`)* | *(Reserved: Deck B G — `#1`)* | *(Reserved: Deck B B — `#1`)* |
+| **Knob Row 3 (Pan/Dev — Spare)** *(CC 49–56, to confirm)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* |
+| **8 Long Faders** *(CC 77–84, to confirm)* | **Deck A Bass EQ** | **Deck A Mid EQ** | **Deck A Treble EQ** | **Master Crossfader** *(Bottom `0.0` = A, Top `1.0` = B)* | *(Spare)* | **Deck B Treble EQ** | **Deck B Mid EQ** | **Deck B Bass EQ** |
 | **Button Row 1 (Track Focus — Hot Banks)** *(Notes 41–44, 57–60, to confirm)* | **Deck A Bank 1** | **Deck A Bank 2** | **Deck A Bank 3** | **Deck A Bank 4** | **Deck B Bank 1** | **Deck B Bank 2** | **Deck B Bank 3** | **Deck B Bank 4** |
 | **Button Row 2 (Track Control — Kills & FX)** *(Notes 73–76, 89–92, to confirm)* | **Deck A Bass Kill** | **Deck A Mid Kill** | **Deck A Treble Kill** | **FX2 Strobe (Hold)** | **FX2 Freeze (Hold)** | **Deck B Treble Kill** | **Deck B Mid Kill** | **Deck B Bass Kill** |
 
 **Right-Side Buttons & Arrows** *(CC 104–107 & Notes 105–108, to confirm by `4B-1` probe)*:
-- **Device:** **Modifier (Hold = Force On-Air / Confirm)**
-- **Mute:** **Emergency Blackout (Toggle)**
+- **Device:** **Modifier** — hold **`Device` + Hot-Bank Pad** to **Force Load On-Air** (using the normal smooth transition). Hard Cut remains keyboard-only (`Shift`) for now.
+- **Mute:** **Emergency Blackout (Toggle)** *(clearly reflected by the red `BLACKOUT` badge on-screen)*
 - **Solo:** **Tap Tempo (Trigger)**
 - **Record Arm:** **Manual Beat Pulse (Trigger)**
 - **Track Up / Down:** **Preset Browser Previous / Next row**
-- **Track Left / Right:** **Cycle Blend Mode** / **FX1 Invert (Hold)** *(or Load Off-Air Deck)*
-
-*(Note on EQ placement: Above shows mirrored Deck A `[Bass, Mid, Treble]` and Deck B `[Treble, Mid, Bass]` on **Faders 1–3 & 6–8** so your hands have long-throw DJ faders + Crossfader on Fader 4, leaving Knob Row 2 completely free — or if you prefer EQ on Knob Row 2 instead of Faders, just say which one and we lock it in!)*
+- **Track Left / Right:** **Cycle Blend Mode** / **FX1 Invert (Hold)**
 
 ---
 

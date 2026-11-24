@@ -24,11 +24,11 @@ For full background, design specs, and benchmarks, see [docs/project_research_an
   - `3B` **Done:** Manual Beat Pulse (`Space`), Tap Tempo (`T`), phase-locked Auto-Pulse (`src/audio/beat_pulse.rs`), and `egui 0.37` slider double-click reset helper (`slider_double_clicked()` in `src/ui.rs`).
   - `3C` & `3C+` **Done:** Two live GPU Effect Racks (`FX1` Hue/Kaleidoscope `[C]`/Invert `[X]` + `FX2` BPM Strobe `[Z]`/Freeze `[V]`/Beat Zoom-Punch) with Traktor-style per-unit routing (`A` / `B` / `M`), 3-pass `GpuMixer` with live Cue-deck FX previews and independent Freeze FBOs (`Deck A`, `Deck B`, `Master`), and focus-loss momentary key safety.
   - `3D` **Done:** Hot-Preset Banks (`1`–`4` Deck A, `5`–`8` Deck B) persisted in `hot_banks.json` (`src/hot_banks.rs`), with Load Safety (`Ctrl+1..8` Force On-Air, `Shift+1..8` Hard Cut) and right-click assign/clear menus.
-- **Planned Backlog:** Playlist Scenes (Matched Pairs — save Deck A + Deck B preset pairs + optional Blend Mode, Crossfader, and FX routing inside `playlists.json`).
-- **Milestone 4 (Next):**
-  - `4A`: Audio input devices (Line-In / USB audio interfaces alongside Loopback in the existing device dropdown, plus Control Bus input gain & clip indicator).
-  - `4B`: USB MIDI (`midir`) + MIDI Learn + Soft Takeover (pickup) for Novation Launch Control XL (console MIDI probe first; LED feedback in a separate follow-up sub-stage).
-- **Later Milestone (Planned):** Cross-platform `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, optional NDI for Resolume) and macOS port.
+- **Milestone 4 (In Progress):**
+  - `4A` **(Active):** Audio input devices (`[Input]` + `[Loopback]` in existing dropdown, compact Top Bar Trim Gain, raw `CLIP` & post-gain `OVER`, Input-only mic-privacy warning, `#[cfg(windows)]` seams).
+  - `4B`: USB MIDI (`midir`) with Novation Launch Control XL (`4B-1` console probe -> `4B-2` MIDI Learn, Soft Takeover, Load Safety modifier -> `4B-3` optional LED feedback).
+- **Post-M4 Approved Order:** Scenes (matched Deck A + B pairs in `playlists.json`) -> Hide Preset + Session Restore -> `4B-3` LEDs -> `--preflight` -> Portable Windows release zip (if needed). See [docs/issue_triage.md](docs/issue_triage.md) for triaged GitHub issues `#1`–`#12`.
+- **Later Milestone (Planned):** Cross-platform `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, opt-in NDI for Resolume), per-deck RGB gain (`#1`), and macOS port.
 
 ---
 

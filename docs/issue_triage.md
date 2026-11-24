@@ -1,0 +1,36 @@
+# GitHub Issue Triage (`#1`–`#12`)
+
+**Triaged:** `2026-11-24` · **Author of issues:** `viatekh` (Tekh) · **Bug reports:** `0` · **Feature requests:** `12`
+
+All technical claims below were verified directly against the codebase on `main` (`e628d0f` on `origin/main`) and local `libprojectM 4.1.8` sources.
+
+---
+
+## Triage Summary Table
+
+| # | Summary | Verdict | Reason | Date |
+| :---: | :--- | :--- | :--- | :---: |
+| **#1** | Per-deck & master RGB gain, `0.25×–4×` animation speed, and MIDI soft takeover on the Control Bus. | **Split: RGB after `4B`; Soft Takeover in `4B`; Speed deferred** | RGB gain fits `src/mixer.rs` cleanly (Knob Row 2 reserved on Launch Control XL); soft takeover is already in `4B`. We found no time-scale API in `libprojectM 4.1.8` (`TimeKeeper.cpp` reads wall-clock time; `projectm_set_fps` is an informational hint only). | 2026-11-24 |
+| **#2** | Per-deck & master Syphon (macOS) and NDI video output behind `VideoOutput`, with optional alpha. | **Schedule in Later Milestone (Video Output & macOS)** | `src/mixer.rs` already maintains separate Deck A, Deck B, and Master textures. Keep NDI strictly opt-in (`--features ndi`) so fresh clones never require the proprietary NDI SDK. Coordinate with Tekh's Mac work. | 2026-11-24 |
+| **#3** | Heavy optimisation for Resolume co-existence (CUE throttling, render scale, zero-copy outputs, `egui` throttle, perf HUD/benchmark). | **Schedule in Later Milestone (Resolume co-existence)** | Complexity badge and `--auto-exit-secs`/`GL_TIME_ELAPSED` already exist. Must never freeze live CUE previews or break the Single-VSync rule; needs non-NVIDIA & macOS measurements. | 2026-11-24 |
+| **#4** | DMX control (Art-Net / sACN in) on Control Bus + Avolites Titan `.d4` & GDTF personality files. | **Backlog (post-Milestone 4)** | Clean fit for `ControlBus` via a background UDP thread (no OpenGL calls off-thread), after `4B` MIDI proves external hardware control. Tekh can test on Titan. | 2026-11-24 |
+| **#5** | Extra GPU effects (RGB delay/split, trails/feedback, pixelate, posterise, edge detect) per deck & master. | **Backlog (post-Milestone 4)** | Mirror/Kaleidoscope, Hue, Invert, Strobe, Freeze, Beat Zoom, and Traktor per-deck `A`/`B`/`M` routing are already built on `origin/main` (`3C`/`3C+`). Extra shaders layer cleanly into `src/mixer.rs` later. | 2026-11-24 |
+| **#6** | Basic mode / Advanced mode UI toggle driving the same Control Bus. | **Backlog (Later)** | Wait until advanced modulation, DMX, and multi-output controls exist; must preserve the `1280×720 pt` minimum layout contract. | 2026-11-24 |
+| **#7** | Layering 4+ presets with alpha & masks beyond the 2-deck crossfader. | **Not for the core 2-deck console for now; revisit once Resolume output exists** | `BlendMode::LumaKey` already exists, but 4+ `libprojectM` instances double GPU/CPU load and outgrow the 3-column `1280×720 pt` Traktor UI. Sending per-deck Spout/Syphon feeds into Resolume (`#2`) solves multi-layer alpha cleanly first. | 2026-11-24 |
+| **#8** | Granular audio input (gain, FFT view, N custom frequency bands routed to any parameter, multichannel channel select). | **Split: Input select & Trim Gain in `4A`; FFT & band routing in Backlog** | 3-band Linkwitz-Riley Visual EQ is already on `origin/main` (`3A`), and `4A` adds audio input devices + compact Trim Gain + `CLIP`/`OVER`. Custom N-band modulation and multichannel selection go to Backlog. | 2026-11-24 |
+| **#9** | Preset duplication & saving variants (sidecar JSON referencing base `.milk` + app settings; optional `.milk` equation editing). | **Backlog (after Scenes)** | Sidecar JSON aligns with our `playlists.json` **Scenes** (2-deck matched pairs) design; single-preset sidecar variants can extend it later. Never overwrite original library `.milk` files. | 2026-11-24 |
+| **#10** | Tight Resolume Arena/Avenue integration (per-deck Spout/Syphon/NDI, OSC in/out, Ableton Link). | **Schedule in Later Milestone (Video Output & macOS)** | Umbrella over `#2` and `#11`. Build Spout/Syphon first (`#2`), then OSC in/out on `ControlBus`, then Ableton Link strictly as an opt-in Cargo feature (`rusty_link` is GPL-2.0+). | 2026-11-24 |
+| **#11** | Global auto-BPM, Ableton Link, MIDI clock in/out, beat-synced LFOs on Control Bus, beat-synced preset changes. | **Split: MIDI clock post-`4B`; Auto-BPM, LFOs & opt-in Link in Later Milestone / Backlog** | Tap Tempo (`T`), BPM readout, Auto-Pulse, and BPM Strobe are already on `origin/main` (`3B`/`3C`). Ableton Link must stay an opt-in Cargo feature (GPL), and any automatic preset switching must stay strictly opt-in. | 2026-11-24 |
+| **#12** | Smart preset sorting by energy/colour/speed & mood auto-play. | **Backlog (static `.milk` text analysis only — no automatic GPU rendering)** | No automatic GPU rendering of ~9,805 presets (hours of GPU/thermal load). Static `.milk` text analysis with zero GPU load (building on our existing `preset_meta.rs` weight badge) is feasible in the Backlog alongside manual tags. | 2026-11-24 |
+
+---
+
+## Draft Replies for Tekh (User to Review & Post)
+
+- **Intro:** *"Awesome list of ideas, Tekh! Milestone 3 (`3A`–`3D`) is now live on `origin/main` (per-deck 3-band Visual EQ, Tap Tempo/Auto-Pulse, FX1/FX2 with Traktor `A`/`B`/`M` routing, and Hot-Preset Banks `1`–`8`), so parts of `#5`, `#8`, and `#11` are already built. Also: which OS/GPU are you developing on, and which files is your `mac` branch touching so we avoid merge conflicts in `main.rs` and `ui.rs`?"*
+- **#1:** *"Per-deck/master RGB gain fits cleanly in `src/mixer.rs` (we've already reserved Knob Row 2 on the Launch Control XL layout for it after `4B`), and MIDI soft takeover is in `4B`. On speed: we found no time-scale API in `libprojectM` 4.1.8 (`TimeKeeper.cpp` reads wall-clock time directly) — tell us if you find one, and we'll revisit!"*
+- **#2, #3, #10:** *"These align with our Later Milestone (Resolume + macOS). Good news: `src/mixer.rs` already renders separate Deck A, Deck B, and Master textures, which makes per-deck Spout/Syphon clean later. Let's keep NDI and Ableton Link as opt-in Cargo features so fresh clones stay lightweight."*
+- **#5, #8, #11:** *"Parts of these are already live on `origin/main` (Mirror/Kaleid/Hue/Invert/Strobe/Freeze + per-deck `A`/`B`/`M` routing, 3-band Visual EQ, and Tap Tempo/Auto-Pulse), and Stage `4A` (audio inputs + Trim Gain) is starting now. Extra shaders, FFT band routing, MIDI clock, and LFOs are logged in the post-Milestone 4 backlog."*
+- **#4, #6, #9:** *"All three fit our Control Bus architecture cleanly. We're building 2-deck Scenes in `playlists.json` after Milestone 4 (similar to `#9` sidecars), and `#4` (DMX Art-Net/sACN) + `#6` (Basic/Advanced mode) are in the backlog — would love your Titan testing when we reach `#4`."*
+- **#7:** *"Not for the core 2-deck console for now, so we keep the 2-deck Traktor UI tight and locked at 60 FPS — let's revisit once Resolume per-deck output (`#2`) exists, since feeding Deck A and Deck B into Resolume gives you unlimited alpha layers right away."*
+- **#12:** *"Logged in the backlog for static `.milk` text analysis only (zero GPU load, extending our existing weight badge) plus manual tags — we won't do automatic offscreen GPU rendering of all 9,805 presets."*

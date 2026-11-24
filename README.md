@@ -39,9 +39,9 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 | **Milestone 1** | Dual `libprojectM 4.1.8` OpenGL engine + WASAPI Loopback audio + lock-free ring buffer | **Complete** |
 | **Milestone 2 (`2A-1` – `2B`)** | Control Bus, dark-venue `egui` console, GPU mixer (5 blend modes + Blackout), remappable keys, 10k-preset browser + Favorites/Playlists, Top Bar audio switcher & `720p`/`1080p` toggle, Borderless Fullscreen Projector Output | **Complete** |
 | **Milestone 3 (`3A` – `3D`)** | Per-deck 3-band Visual EQ + Kills (`Q`/`W`/`E`, `I`/`O`/`P`), Beat Pulse (`Space`) + Tap Tempo (`T`) + Auto-Pulse, 2 GPU Effect Racks with Traktor `A`/`B`/`M` routing, Hot-Preset Banks (`1`–`8`, `hot_banks.json`) | **Complete** |
-| **Backlog (Planned)** | **Playlist Scenes (Matched Pairs):** save Deck A + Deck B preset pairs (plus optional Blend Mode, Crossfader, and FX routing) in `playlists.json` for safe recall | Planned |
-| **Milestone 4** | **4A:** Audio input devices (Line-In / USB interfaces in existing dropdown + input gain & clip indicator) · **4B:** USB MIDI (`midir`) + MIDI Learn + Soft Takeover (Novation Launch Control XL) | **Next** |
-| **Later Milestone** | **Video Output & macOS Port:** swappable `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, optional NDI for Resolume) + macOS port | Planned |
+| **Milestone 4** | **4A:** Audio input devices (Line-In / USB interfaces in existing dropdown + compact Trim Gain, raw `CLIP` & post-gain `OVER`) · **4B:** USB MIDI (`midir`) + MIDI Learn + Soft Takeover (Novation Launch Control XL) | **In Progress (`4A`)** |
+| **Post-M4 Polish** | **Scenes** (matched Deck A + B pairs in `playlists.json`), **Hide Preset** flag, **Session Restore**, **`4B-3` LED feedback**, **`--preflight`** pre-gig check, and **Portable Release Folder** *(if needed for Windows testing)* | Planned |
+| **Later Milestone** | **Video Output & macOS Port:** swappable `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, opt-in NDI for Resolume), per-deck RGB gain (`#1`), and macOS port (see [docs/issue_triage.md](docs/issue_triage.md)) | Planned |
 
 For full architecture notes, benchmarks, and UI specifications, read [docs/project_research_and_design.md](docs/project_research_and_design.md).
 
