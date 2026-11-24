@@ -383,13 +383,14 @@ The **Dell Precision 7740** has both an **Intel integrated GPU (iGPU)** and an *
 | Preset Browser (background scan + disk cache, search, calibrated complexity badge, Deck A/B load + Load Safety guard) | **Milestone 2 (`2A-4`)** | Tested with a few hundred presets (gitignored). |
 | Top Bar (audio device dropdown w/ non-blocking restart, Live/Test switch, runtime resolution toggle) | **Milestone 2 (`2A-5`)** | Default `1280×720` during dev; 5-toggle test now, 20-toggle on Section 12 list. |
 | Borderless Fullscreen Projector Output Window (2nd monitor + swap-interval rule) | **Milestone 2 (`2B`)** | 30–60s test on a real external monitor. |
-| **Per-deck 3-band Visual EQ & Kill switches (`Q`/`W`/`E`, `I`/`O`/`P`)** | **Milestone 3** | **Not in Milestone 2.** |
-| **Manual Beat Pulse (`Spacebar`) & Tap Tempo (`T`)** | **Milestone 3** | **Not in Milestone 2.** |
-| **Two GPU Effect Racks (Hue, Mirror/Kaleidoscope, Invert, Strobe, Freeze)** | **Milestone 3** | **Not in Milestone 2** (Emergency Blackout is already in `2A-2`). |
-| **Hot-Preset Banks (`1`–`8`)** | **Milestone 3** | **Not in Milestone 2.** |
-| **Line-In / USB audio interface input (`AudioSource` backend #2)** | **Milestone 4** | **Not in Milestone 2.** |
-| **USB MIDI (`midir`) + one-click MIDI Learn** | **Milestone 4** | **Not in Milestone 2** (Control Bus + `mappings.json` already ready). |
-| **Spout2 Output (`VideoOutput` trait) & Preset License-Folder Filtering** | **Milestone 4** | **Not in Milestone 2.** |
+| **Per-deck 3-band Visual EQ & Kill switches (`Q`/`W`/`E`, `I`/`O`/`P`)** | **Milestone 3 (`3A` — Complete)** | Linkwitz-Riley `LR2` crossover on private PCM copy. |
+| **Manual Beat Pulse (`Spacebar`) & Tap Tempo (`T`)** | **Milestone 3 (`3B` — Complete)** | Damped `70 Hz` pulse + phase-locked Auto-Pulse + slider double-click fix. |
+| **Two GPU Effect Racks (Hue, Kaleidoscope, Invert, Strobe, Freeze, Beat Zoom) + Traktor `A`/`B`/`M` Routing** | **Milestone 3 (`3C` / `3C+` — Complete)** | 3-pass `GpuMixer` with live Cue-deck FX previews and per-target Freeze FBOs. |
+| **Hot-Preset Banks (`1`–`8`)** | **Milestone 3 (`3D` — Complete)** | Persisted in `hot_banks.json` with Load Safety (`Ctrl`/`Shift` modifiers). |
+| **Playlist Scenes (Matched Deck A + Deck B Pairs)** | **Backlog (Design Pending Approval)** | Save known-good preset pairs (+ optional blend/FX) in `playlists.json`. |
+| **Audio Input Devices (Line-In / USB audio interface in existing dropdown + Gain / Clip)** | **Milestone 4 (`4A` — Next)** | Lists both Capture (`Input`) and Loopback (`Output (loopback)`) devices. |
+| **USB MIDI (`midir`) + MIDI Learn + Soft Takeover (Novation Launch Control XL)** | **Milestone 4 (`4B` — Next)** | Console probe tool first; LED feedback as a separate follow-up sub-stage. |
+| **Video Output (`VideoOutput` trait: Spout2 / Syphon / NDI for Resolume) & macOS Port** | **Later Milestone (Research Only)** | Deferred until Windows audio-input + MIDI milestones are complete. |
 
 ### Milestone Details
 
@@ -404,12 +405,13 @@ The **Dell Precision 7740** has both an **Intel integrated GPU (iGPU)** and an *
    - **`2A-4`:** Preset browser (background scanner + disk cache, search, calibrated complexity badge, load to Deck A or Deck B).
    - **`2A-5`:** Top bar (audio device dropdown with unplug-safe non-blocking restart, Live/Test source switch, runtime resolution toggle).
    - **`2B`:** Borderless fullscreen Projector Output window on a second monitor.
-3. **Milestone 3 — Human-in-the-Loop Performance Controls**
-   - Add per-deck 3-band Visual EQ + Kill switches, Manual Beat Pulse (`Spacebar`), Tap Tempo (`T`), two GPU Effect Racks (Hue, Mirror/Kaleidoscope, Invert, Strobe, Freeze, Blackout), and Hot-Preset banks (`1`–`8`)—all wired into the existing Control Bus.
-4. **Milestone 4 — Hardware & Pro Extensions**
-   - Add Line-In / USB audio interface input (`AudioSource` backend #2).
-   - Add USB MIDI (`midir`) + one-click MIDI Learn writing to `mappings.json`.
-   - Add Spout2 output (`VideoOutput` trait) and preset tagging/licensing folders.
+3. **Milestone 3 — Human-in-the-Loop Performance Controls (COMPLETE)**
+   - Built per-deck 3-band Linkwitz-Riley Visual EQ + Kill switches (`3A`), Manual Beat Pulse (`Space`) + Tap Tempo (`T`) + Auto-Pulse (`3B`), two GPU Effect Racks with Traktor-style `A`/`B`/`M` routing (`3C`/`3C+`), and Hot-Preset Banks `1`–`8` (`3D`).
+4. **Milestone 4 — Audio Inputs & Hardware MIDI Control (NEXT)**
+   - **`4A`:** Add Windows audio input (Capture) devices alongside Output (Loopback) devices in the existing Top Bar dropdown, plus Control Bus input gain and clip indicator.
+   - **`4B`:** Add USB MIDI (`midir`) with a console probe tool first (identifying the exact Novation Launch Control XL model and message map), MIDI Learn writing to `mappings.json`, non-motorized Soft Takeover (pickup) with UI indicator, and hot-plug/unplug safety. Optional LED feedback follows in a separate sub-stage.
+5. **Later Milestone — Video Output (Resolume) & macOS Port (PLANNED)**
+   - Add a swappable `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, optional NDI) for Resolume integration, and port the engine/audio/OpenGL layers to macOS.
 
 ---
 
@@ -451,7 +453,11 @@ Re-run the following tests once stronger hardware is available:
 4. **Thermals and GPU clock behavior** over a long run (including named CPU sensor identification).
 5. **Projector output:** which GPU drives the external display, lag, and VSync behavior.
 6. **Full preset library scan time** across the full `presets-cream-of-the-crop` library (~9,795 presets).
-7. **Resolution toggle stress test:** 20 runtime resolution toggles in a row (checking GL errors and memory growth).
+7. **Resolution toggle stress test — DONE (provisional, laptop-limited):** 24 consecutive live `720p ↔ 1080p` toggles verified in `logs/stage_2a5.log` with `0` GL errors and flat `124.5 MiB` working set.
+8. **1-hour+ live soak with full Milestone 3 pipeline:** Visual EQ, FX1/FX2 routed across Deck A/B/Master, Projector open, and periodic preset switching.
+9. **`1920×1080` timings with both FX racks active and Projector open.**
+10. **Projector lag measurement:** Side-by-side `240 fps` high-speed camera test (or photodiode) measuring glass-to-glass frames between Control Console and external Projector on an instant visual flash (`Invert [X]` / `Strobe [Z]`).
+11. **Non-NVIDIA GPU test (AMD / Intel):** Verify shared WGL pbuffers, fence sync, `GL_TIME_ELAPSED`, and `EguiGlRenderer` on non-NVIDIA drivers.
 
 *(Append additional items here as later milestones uncover hardware-limited checks.)*
 

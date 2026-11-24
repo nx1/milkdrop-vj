@@ -14,11 +14,11 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 - **Emergency Blackout:** Smooth `0.4 s` fade-to-black panic toggle (`Backspace`) on the Master output.
 - **Live Windows System Audio (WASAPI Loopback):** Captures music playing out of Windows speakers/headphones/USB audio interfaces via a lock-free ring buffer, with live **Audio Source** switching (`Live WASAPI` ↔ `Test Audio`), an **unplug-safe Audio Device dropdown** with non-blocking background reconnect and one-click **`Retry`** on `DEVICE LOST`, and automatic silence handling.
 - **Runtime Resolution Toggle (`720p` ↔ `1080p`):** Switch both decks and the Master FBO cleanly between `1280x720` and `1920x1080` live in the Top Bar with zero OpenGL errors.
-- **Borderless Fullscreen Projector Output:** Open a clean, cursor-hidden borderless fullscreen output on any external monitor or projector (plus a `1280x720` Windowed Preview option), using GPU-only cross-context fence sync, aspect-preserving letterboxing, forwarded hotkeys, and a Single-VSync rule so dual windows hold locked `60 FPS`.
+- **Borderless Fullscreen Projector Output:** Open a clean, cursor-hidden borderless fullscreen output on any external monitor or projector (plus a `1280x720` Windowed Preview option), using GPU-only cross-context fence sync, aspect-preserving letterboxing, forwarded hotkeys, and a Single-VSync rule so dual windows hold locked `60.0–60.1 FPS` (`logs/stage_2b.log`, *provisional, laptop-limited*).
 - **Keyboard-First Controls & Unified Control Bus:** Every live control reads and writes normalized values (`0.0` to `1.0`) through `mappings.json`. Remap any key in the app (**`Keys`** button), including UK/European ISO `\` keyboard support.
 - **Load Safety Guard:** Prevents accidentally overwriting a live (`ON-AIR` or `MIXED`) deck with a single stray keypress or click (requires a 2-click **`CONFIRM?`** on mouse, or **`Ctrl+A` / `Ctrl+B`** on keyboard).
 - **10,000-Preset Browser, Favorites, & Curated Playlists:**
-  - Non-blocking background scanner + local `preset_cache.json` disk cache (loads ~9,800 presets in ~1.6 s once cached).
+  - Non-blocking background scanner + local `preset_cache.json` disk cache (loads `9,805` cached presets in `~1.60 s` — `logs/stage_2a4b.log`, *provisional, laptop-limited*).
   - Live multi-word search (`/`), estimated load filter (**`Weight:`** `Light` / `Med` / `Heavy`), and **`Folder:`** filter.
   - One-click **Favorites (`*` / `FAV`)** and ordered **Curated Playlists** saved to `playlists.json` (with `< Prev` / `Next >` stepping through your playlist order).
 - **Live Safety Telemetry:** Non-blocking `GL_TIME_ELAPSED` GPU render timers per deck, asynchronous `32x18` PBO blank-deck detection (warns if a broken preset stays black for 2+ seconds), and preset-load stall logging.
@@ -39,8 +39,9 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 | **Milestone 1** | Dual `libprojectM 4.1.8` OpenGL engine + WASAPI Loopback audio + lock-free ring buffer | **Complete** |
 | **Milestone 2 (`2A-1` – `2B`)** | Control Bus, dark-venue `egui` console, GPU mixer (5 blend modes + Blackout), remappable keys, 10k-preset browser + Favorites/Playlists, Top Bar audio switcher & `720p`/`1080p` toggle, Borderless Fullscreen Projector Output | **Complete** |
 | **Milestone 3 (`3A` – `3D`)** | Per-deck 3-band Visual EQ + Kills (`Q`/`W`/`E`, `I`/`O`/`P`), Beat Pulse (`Space`) + Tap Tempo (`T`) + Auto-Pulse, 2 GPU Effect Racks with Traktor `A`/`B`/`M` routing, Hot-Preset Banks (`1`–`8`, `hot_banks.json`) | **Complete** |
-| **Backlog (Planned)** | **Playlist Preset Combinations ("Scenes / Matched Pairs"):** save Deck A + Deck B pairs (plus Blend Mode / FX routing) in playlists for quick recall | Planned |
-| **Milestone 4** | Line-In / USB audio interface input (`4A`), USB MIDI (`midir`) + MIDI Learn (`4B`), Spout2 GPU output (`4C`) | **Next** |
+| **Backlog (Planned)** | **Playlist Scenes (Matched Pairs):** save Deck A + Deck B preset pairs (plus optional Blend Mode, Crossfader, and FX routing) in `playlists.json` for safe recall | Planned |
+| **Milestone 4** | **4A:** Audio input devices (Line-In / USB interfaces in existing dropdown + input gain & clip indicator) · **4B:** USB MIDI (`midir`) + MIDI Learn + Soft Takeover (Novation Launch Control XL) | **Next** |
+| **Later Milestone** | **Video Output & macOS Port:** swappable `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, optional NDI for Resolume) + macOS port | Planned |
 
 For full architecture notes, benchmarks, and UI specifications, read [docs/project_research_and_design.md](docs/project_research_and_design.md).
 
