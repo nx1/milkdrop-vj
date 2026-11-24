@@ -61,6 +61,9 @@ pub mod param {
     pub const MASTER_FX2_ROUTE_B: &str = "master.fx2.route_b";
     pub const MASTER_FX2_ROUTE_MASTER: &str = "master.fx2.route_master";
 
+    // Milestone 4 (4A): Software Input Trim Gain (`0.0..=1.0` -> `-24 dB .. +24 dB`, `0.5` = `0 dB`).
+    pub const AUDIO_INPUT_GAIN: &str = "audio.input_gain";
+
     // One-shot trigger targets (queued as actions rather than stored as continuous values).
     pub const DECK_A_PREV_PRESET: &str = "deck_a.prev_preset";
     pub const DECK_A_NEXT_PRESET: &str = "deck_a.next_preset";
@@ -1008,6 +1011,8 @@ impl ControlBus {
         params.insert(param::MASTER_FX2_ROUTE_A.to_string(), 0.0);
         params.insert(param::MASTER_FX2_ROUTE_B.to_string(), 0.0);
         params.insert(param::MASTER_FX2_ROUTE_MASTER.to_string(), 1.0);
+        // Milestone 4 (4A): Audio Input Trim Gain (`0.5` = `0.0 dB` unity).
+        params.insert(param::AUDIO_INPUT_GAIN.to_string(), 0.5);
 
         Self {
             params,

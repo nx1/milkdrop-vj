@@ -25,8 +25,8 @@ use wasapi::{
 };
 
 use crate::audio::{
-    convert_raw_bytes_to_stereo_f32, AudioDeviceInfo, AudioReadResult, AudioSource,
-    AudioStreamFormat, NativeSampleType,
+    convert_raw_bytes_to_stereo_f32, AudioDeviceInfo, AudioDeviceKind, AudioReadResult,
+    AudioSource, AudioStreamFormat, NativeSampleType,
 };
 
 /// Active WASAPI capture handles held only while `start()` is running.
@@ -77,43 +77,70 @@ impl AudioSource for WasapiLoopbackSource {
         let enumerator = DeviceEnumerator::new()
             .map_err(|e| format!("Failed to create WASAPI DeviceEnumerator: {e}"))?;
 
-        let default_id = enumerator
+        let mut devices = Vec::new();
+
+        // 1. Active Windows Render (output) endpoints — captured via WASAPI Loopback.
+        let default_render_id = enumerator
             .get_default_device(Direction::Render)
             .ok()
             .and_then(|d| d.get_id().ok());
-
-        let collection = enumerator
+        let render_col = enumerator
             .get_device_collection(Direction::Render)
             .map_err(|e| format!("Failed to enumerate Windows output devices: {e}"))?;
 
-        let mut devices = Vec::new();
-        for item in &collection {
-            let dev = match item {
-                Ok(d) => d,
-                Err(_) => continue,
-            };
-            // Only list currently active (plugged-in, enabled) playback endpoints.
-            let state = match dev.get_state() {
-                Ok(s) => s,
-                Err(_) => continue,
-            };
+        let mut render_devices = Vec::new();
+        for item in &render_col {
+            let Ok(dev) = item else { continue };
+            let Ok(state) = dev.get_state() else { continue };
             if !matches!(state, DeviceState::Active) {
                 continue;
             }
             let id = dev.get_id().unwrap_or_default();
             let name = dev
                 .get_friendlyname()
-                .unwrap_or_else(|_| "<Unnamed Windows Audio Device>".to_string());
-            let is_default = default_id.as_deref() == Some(id.as_str());
-            devices.push(AudioDeviceInfo {
+                .unwrap_or_else(|_| "<Unnamed Windows Output Device>".to_string());
+            let is_default = default_render_id.as_deref() == Some(id.as_str());
+            render_devices.push(AudioDeviceInfo {
                 id,
                 name,
+                kind: AudioDeviceKind::OutputLoopback,
                 is_default,
             });
         }
+        render_devices.sort_by(|a, b| b.is_default.cmp(&a.is_default).then(a.name.cmp(&b.name)));
+        devices.extend(render_devices);
 
-        // Put the Windows default output device first for convenience.
-        devices.sort_by(|a, b| b.is_default.cmp(&a.is_default).then(a.name.cmp(&b.name)));
+        // 2. Active Windows Capture (input) endpoints — Line-In, USB audio interfaces, microphones.
+        if let Ok(capture_col) = enumerator.get_device_collection(Direction::Capture) {
+            let default_capture_id = enumerator
+                .get_default_device(Direction::Capture)
+                .ok()
+                .and_then(|d| d.get_id().ok());
+
+            let mut capture_devices = Vec::new();
+            for item in &capture_col {
+                let Ok(dev) = item else { continue };
+                let Ok(state) = dev.get_state() else { continue };
+                if !matches!(state, DeviceState::Active) {
+                    continue;
+                }
+                let id = dev.get_id().unwrap_or_default();
+                let name = dev
+                    .get_friendlyname()
+                    .unwrap_or_else(|_| "<Unnamed Windows Input Device>".to_string());
+                let is_default = default_capture_id.as_deref() == Some(id.as_str());
+                capture_devices.push(AudioDeviceInfo {
+                    id,
+                    name,
+                    kind: AudioDeviceKind::Input,
+                    is_default,
+                });
+            }
+            capture_devices
+                .sort_by(|a, b| b.is_default.cmp(&a.is_default).then(a.name.cmp(&b.name)));
+            devices.extend(capture_devices);
+        }
+
         Ok(devices)
     }
 
@@ -129,27 +156,57 @@ impl AudioSource for WasapiLoopbackSource {
         let enumerator = DeviceEnumerator::new()
             .map_err(|e| format!("Failed to create WASAPI DeviceEnumerator: {e}"))?;
 
-        let device = match &self.selected_device_id {
-            Some(id) => enumerator
-                .get_device(id)
-                .map_err(|e| format!("Failed to open selected audio device `{id}`: {e}"))?,
-            None => enumerator
-                .get_default_device(Direction::Render)
-                .map_err(|e| format!("Failed to open default Windows output device: {e}"))?,
+        let (device, is_input_endpoint) = match &self.selected_device_id {
+            Some(id) => {
+                let dev = enumerator
+                    .get_device(id)
+                    .map_err(|e| format!("Failed to open selected audio device `{id}`: {e}"))?;
+                let is_input = matches!(dev.get_direction(), Direction::Capture);
+                (dev, is_input)
+            }
+            None => {
+                let dev = enumerator
+                    .get_default_device(Direction::Render)
+                    .map_err(|e| format!("Failed to open default Windows output device: {e}"))?;
+                (dev, false)
+            }
+        };
+
+        let device_kind = if is_input_endpoint {
+            AudioDeviceKind::Input
+        } else {
+            AudioDeviceKind::OutputLoopback
+        };
+        let mode_prefix = if is_input_endpoint {
+            "WASAPI Input"
+        } else {
+            "WASAPI Loopback"
         };
 
         let device_name = device
             .get_friendlyname()
-            .unwrap_or_else(|_| "<Unknown Output Device>".to_string());
+            .unwrap_or_else(|_| "<Unknown Audio Device>".to_string());
+
+        let format_access_error = |base: String| -> String {
+            if is_input_endpoint && is_access_denied_error(&base) {
+                format!(
+                    "[MIC-PRIVACY] Access denied opening Input `{device_name}` ({base}). \
+                     Enable Windows Settings -> Privacy & security -> Microphone -> \
+                     \"Let desktop apps access your microphone\"."
+                )
+            } else {
+                base
+            }
+        };
 
         let mut audio_client = device
             .get_iaudioclient()
-            .map_err(|e| format!("Failed to get IAudioClient for `{device_name}`: {e}"))?;
+            .map_err(|e| format_access_error(format!("Failed to get IAudioClient for `{device_name}`: {e}")))?;
 
         // Read the device's exact native Windows mix format (sample rate, channels, bit depth).
         let native_fmt = audio_client
             .get_mixformat()
-            .map_err(|e| format!("Failed to query native mix format for `{device_name}`: {e}"))?;
+            .map_err(|e| format_access_error(format!("Failed to query native mix format for `{device_name}`: {e}")))?;
 
         let native_sample_rate = native_fmt.get_samplespersec();
         let native_channels = native_fmt.get_nchannels();
@@ -159,8 +216,9 @@ impl AudioSource for WasapiLoopbackSource {
             .get_device_period()
             .map_err(|e| format!("Failed to query WASAPI device period: {e}"))?;
 
-        // Try event-driven shared loopback first (lowest latency, clean 20 ms silence timeout).
-        // If a driver refuses event-driven loopback, fall back to PollingShared cleanly.
+        // Try event-driven shared mode first (lowest latency, clean 20 ms silence timeout).
+        // In `wasapi-rs`, `Direction::Capture` on a Render device enables Loopback automatically,
+        // while `Direction::Capture` on a Capture device opens standard Line-In / Mic capture.
         let event_mode = StreamMode::EventsShared {
             autoconvert: false,
             buffer_duration_hns: def_period_hns * 2,
@@ -176,14 +234,18 @@ impl AudioSource for WasapiLoopbackSource {
                 let h = audio_client
                     .set_get_eventhandle()
                     .map_err(|e| format!("Failed to create WASAPI event handle: {e}"))?;
-                (Some(h), "WASAPI Loopback (EventsShared, native format)".to_string())
+                (Some(h), format!("{mode_prefix} (EventsShared, native format)"))
             }
             Err(ev_err) => {
+                let ev_str = ev_err.to_string();
+                if is_input_endpoint && is_access_denied_error(&ev_str) {
+                    return Err(format_access_error(ev_str));
+                }
                 // Re-acquire a fresh IAudioClient for PollingShared fallback.
                 audio_client = device.get_iaudioclient().map_err(|e| {
-                    format!(
+                    format_access_error(format!(
                         "EventsShared failed ({ev_err}) and re-opening IAudioClient failed: {e}"
-                    )
+                    ))
                 })?;
                 let poll_mode = StreamMode::PollingShared {
                     autoconvert: false,
@@ -192,11 +254,11 @@ impl AudioSource for WasapiLoopbackSource {
                 audio_client
                     .initialize_client(&native_fmt, Direction::Capture, poll_mode, None)
                     .map_err(|poll_err| {
-                        format!(
+                        format_access_error(format!(
                             "Both EventsShared ({ev_err}) and PollingShared ({poll_err}) failed on `{device_name}`"
-                        )
+                        ))
                     })?;
-                (None, "WASAPI Loopback (PollingShared fallback, native format)".to_string())
+                (None, format!("{mode_prefix} (PollingShared fallback, native format)"))
             }
         };
 
@@ -206,7 +268,7 @@ impl AudioSource for WasapiLoopbackSource {
 
         audio_client
             .start_stream()
-            .map_err(|e| format!("Failed to start WASAPI loopback stream: {e}"))?;
+            .map_err(|e| format_access_error(format!("Failed to start {mode_prefix} stream: {e}")))?;
 
         self.active = Some(ActiveCapture {
             audio_client,
@@ -222,6 +284,7 @@ impl AudioSource for WasapiLoopbackSource {
 
         Ok(AudioStreamFormat {
             device_name,
+            device_kind,
             native_sample_rate,
             native_channels,
             native_sample_type,
@@ -378,6 +441,16 @@ impl Drop for WasapiLoopbackSource {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+/// Checks whether a Windows WASAPI error string indicates `E_ACCESSDENIED` (`0x80070005`),
+/// which occurs when Windows Microphone Privacy blocks desktop apps from capturing an Input device.
+pub fn is_access_denied_error(err: &str) -> bool {
+    let lower = err.to_lowercase();
+    lower.contains("0x80070005")
+        || lower.contains("e_accessdenied")
+        || lower.contains("access is denied")
+        || lower.contains("[mic-privacy]")
 }
 
 /// Inspects a Windows `WaveFormat` to identify its sample encoding (`Float32`, `Int16`, `Int24`, `Int32`).

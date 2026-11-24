@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use milkdrop_vj::audio::test_source::{TestAudioSource, TEST_SOURCE_DEVICE_ID};
 use milkdrop_vj::audio::wasapi_loopback::WasapiLoopbackSource;
-use milkdrop_vj::audio::AudioSource;
+use milkdrop_vj::audio::{AudioDeviceKind, AudioSource, CLIP_THRESHOLD};
 
 static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
 
@@ -92,13 +92,14 @@ fn main() {
         .list_devices()
         .expect("Failed to list Windows playback devices");
 
-    println!("=== Stage A: Windows WASAPI Loopback & AudioSource Console Tool ===");
-    println!("Active Windows output devices (for loopback capture):");
-    log_line(&mut log, "Enumerated active Windows output devices:");
+    println!("=== Stage 4A: Windows WASAPI Input & Loopback Console Tool ===");
+    println!("Active Windows audio endpoints ([Loopback] = system output, [Input] = Line-In/USB/Mic):");
+    log_line(&mut log, "Enumerated active Windows audio endpoints:");
 
     for (idx, dev) in devices.iter().enumerate() {
         let def_tag = if dev.is_default { " [DEFAULT]" } else { "" };
-        let line = format!("  [{}] {}{}", idx + 1, dev.name, def_tag);
+        let kind_tag = dev.kind.short_tag();
+        let line = format!("  [{}] {} {}{}", idx + 1, kind_tag, dev.name, def_tag);
         println!("{line}");
         log_line(&mut log, &format!("{line} (id={})", dev.id));
     }
@@ -136,7 +137,16 @@ fn main() {
         Box::new(wasapi_src)
     };
 
-    let fmt = source.start().expect("Failed to start audio capture");
+    let fmt = match source.start() {
+        Ok(f) => f,
+        Err(err) => {
+            let msg = format!("[START-ERROR] {err}");
+            eprintln!("{msg}");
+            log_line(&mut log, &msg);
+            std::process::exit(1);
+        }
+    };
+    let is_input_device = fmt.device_kind == AudioDeviceKind::Input;
 
     let fmt_block = format!(
         "\n--- Active Audio Stream ---\n\
@@ -184,6 +194,8 @@ fn main() {
     let mut saw_silence_state = false;
     let mut device_lost_logged = false;
     let mut last_status_tag = String::new();
+    let mut input_zero_since: Option<Instant> = None;
+    let mut raw_clip_events = 0u64;
 
     while !STOP_REQUESTED.load(Ordering::Relaxed) {
         let res = match source.read_pcm_stereo(&mut pcm_buf) {
@@ -273,12 +285,35 @@ fn main() {
                 0.0
             };
             let pkts_per_sec = window_packets as f64 / ui_dt;
+            let raw_peak = window_peak_l.max(window_peak_r);
+            let raw_clip = raw_peak >= CLIP_THRESHOLD;
+            if raw_clip {
+                raw_clip_events += 1;
+            }
+
+            // Input-only bit-zero privacy heuristic (NEVER raised on Loopback devices!).
+            let input_mic_blocked = if is_input_device && res.device_lost_error.is_none() {
+                if raw_peak == 0.0 {
+                    let since = input_zero_since.get_or_insert_with(Instant::now);
+                    since.elapsed() >= Duration::from_secs(2)
+                } else {
+                    input_zero_since = None;
+                    false
+                }
+            } else {
+                input_zero_since = None;
+                false
+            };
 
             let status = if res.device_lost_error.is_some() {
                 "DEVICE LOST   "
+            } else if input_mic_blocked {
+                "MIC BLOCKED?  "
             } else if res.silence_injected {
                 "SILENCE(0pkt) "
-            } else if window_peak_l < 1e-5 && window_peak_r < 1e-5 {
+            } else if raw_clip {
+                "LIVE [CLIP!]  "
+            } else if raw_peak < 1e-5 {
                 "LIVE(quiet)   "
             } else {
                 "LIVE          "
@@ -342,18 +377,23 @@ fn main() {
     source.stop();
     let elapsed = start_time.elapsed().as_secs_f64();
     let summary = format!(
-        "\n\n=== Stage A Summary ===\n\
+        "\n\n=== Stage 4A Audio Summary ===\n\
+         Device:                {} ({})\n\
          Duration:              {:.2}s\n\
          Total reads:           {} (live={}, silence_injected={})\n\
          Total WASAPI packets:  {}\n\
+         Raw CLIP windows:      {}\n\
          Silence observed:      {}\n\
          Device-lost handled:   {}\n\
          Log saved to:          {}",
+        fmt.device_name,
+        fmt.device_kind.short_tag(),
         elapsed,
         total_reads,
         live_reads,
         silence_reads,
         total_packets,
+        raw_clip_events,
         saw_silence_state,
         device_lost_logged,
         log_path.display()

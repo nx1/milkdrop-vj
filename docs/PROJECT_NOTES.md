@@ -1,9 +1,9 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-11-24 — Milestones 1–3 Complete; Planning Scenes & Milestone 4)**
-> - **Milestones 1, 2, & 3:** All complete and verified on desktop (`0` GL errors across every stage; `27/27` unit tests, Release 0 warnings). Includes dual `libprojectM 4.1.8` decks, WASAPI loopback, 5-mode GPU mixer, 9,805-preset browser + Favorites/Playlists, Borderless Fullscreen Projector, 3-band Visual EQ, Beat Pulse/Tap Tempo, 2 GPU Effect Racks with Traktor `A`/`B`/`M` routing, and Hot-Preset Banks (`1`–`8`, `hot_banks.json`).
-> - **Backlog & Triage:** **Scenes** (matched Deck A + B pairs in playlists) designed and awaiting approval. **Friend's GitHub issues (#1–#12):** Triaged and awaiting user approval.
-> - **Next Up (Milestone 4):** **4A** Audio input devices (Line-In / USB interface in existing dropdown) -> **4B** USB MIDI (`midir`) with Novation Launch Control XL -> **Later Milestone:** Video output (`VideoOutput` trait for Resolume: Spout/Syphon/NDI) & macOS port.
+> **Where We Are Now (Updated 2026-11-24 — Stage `4A` Built & Ready to Test; Issues `#1`–`#12` Triaged)**
+> - **Milestones 1, 2, & 3:** Complete and verified (`0` GL errors across all stages; already pushed to `origin/main` at `e628d0f`).
+> - **Stage `4A` (Built & Verified — `30/30` unit tests, Release 0 warnings, `0` GL errors):** Added Windows Capture `[Input]` endpoints alongside `[Loopback]` in the Top Bar dropdown and `audio_test.exe`, compact Control Bus `Trim` slider (`-24..+24 dB`), separate pre-gain raw **`CLIP`** and post-gain **`OVER`** indicators, Input-only **`MIC BLOCKED?`** privacy warning, and `#[cfg(windows)]` seams (`Cargo.toml` + `src/audio/mod.rs`).
+> - **Issue Triage & Specs:** All 12 issues from `viatekh` saved in [issue_triage.md](issue_triage.md); revised **Scenes** and **Launch Control XL (`4B`)** specs finalized in [project_research_and_design.md](project_research_and_design.md).
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -772,3 +772,24 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
 - Recorded the revised **Scenes** spec (Section 14), **Milestone 4A/4B** detailed spec + Launch Control XL layout (Section 15), and **Later Milestone** verified/unverified platform audit (Section 16) in `docs/project_research_and_design.md`.
 - Read and triaged all 12 open GitHub issues (`#1`–`#12`) from `viatekh` (all 12 are feature requests; 0 bug reports). Verified key technical claims directly against our codebase and `libprojectM 4.1.8` source (notably confirming `libprojectM 4.1.8` has no time-step scale API for Issue #1's speed request, and noting that Milestone 3 already implemented parts of `#5`, `#8`, and `#11`).
 - **Next step (waiting on user):** Confirm issue triage/replies, revised Scenes design, and final Launch Control XL EQ placement (Faders vs. Knobs) before starting the approved order of work (Portable release folder → Stage `4A` → Stage `4B-1`/`4B-2` → Scenes → Hide/Session Restore → `4B-3` → `--preflight`).
+
+---
+
+## Entry 22 — 2026-11-24: Milestone 4 Stage `4A` Built (Audio Input Devices, Trim Gain, Raw `CLIP` / Post `OVER`, & `#[cfg(windows)]` Seams)
+
+### What Was Built (Zero Warnings, `30/30` Unit Tests Passed)
+- **Unified `[Input]` + `[Loopback]` Enumeration & Capture (`src/audio/mod.rs`, `src/audio/wasapi_loopback.rs`, `src/bin/audio_test.rs`):**
+  - Added `AudioDeviceKind::{OutputLoopback, Input}` (`[Loopback]` / `[Input]`) to `AudioDeviceInfo` and `AudioStreamFormat`.
+  - Extended `WasapiLoopbackSource` to list and open both active Windows `Direction::Render` (Loopback) and `Direction::Capture` (Input: Line-In / USB / Mic) endpoints while keeping System Default Output Loopback as the startup default.
+  - Updated `audio_test.exe` to list both `[Loopback]` and `[Input]` endpoints, flag `RAW CLIP`, and detect Input-only `MIC BLOCKED?`.
+- **Control Bus Input Trim Gain & Dual Clip Indicators (`src/audio/mod.rs`, `src/control/mod.rs`, `src/ui.rs`, `src/main.rs`):**
+  - Added `param::AUDIO_INPUT_GAIN` (`0.0..=1.0` -> `-24 dB .. +24 dB`, `0.5` = `0.0 dB` unity) and unit-tested `apply_input_trim_and_measure()` (3 new unit tests verifying unity/endpoints, pre-gain hardware `CLIP` even under negative digital trim, and post-gain software `OVER` with safe `-1.0..=1.0` clamping).
+  - Placed a compact Top Bar `Trim` slider (double-click resets to `0 dB`, fits inside `1280×720 pt` minimum) alongside red **`CLIP`** (pre-gain raw, `1.5 s` latch) and amber **`OVER`** (post-gain, `1.5 s` latch) pills.
+- **Input-Only Windows Microphone Privacy Warning (`src/audio/wasapi_loopback.rs`, `src/main.rs`, `src/ui.rs`):**
+  - Strictly scoped to `AudioDeviceKind::Input` devices (silence on Output Loopback NEVER triggers this warning).
+  - Flags **`MIC BLOCKED?`** with a direct pointer to *Windows Settings → Privacy & security → Microphone → Let desktop apps access your microphone* on `E_ACCESSDENIED` (`0x80070005`) or `>= 2.0 s` of continuous exact bit-zero (`0.0`) input packets.
+- **Cross-Platform Seams (`Cargo.toml`, `src/audio/mod.rs`, `src/metrics.rs`):**
+  - Moved `wasapi = "0.27.0"` under `[target.'cfg(windows)'.dependencies]`, gated `wasapi_loopback` & `capture_thread` with `#[cfg(target_os = "windows")]`, and verified `metrics.rs` already provides a `#[cfg(not(target_os = "windows"))]` stub. (No macOS claims and no ASIO feature.)
+- **6-Second Release Sanity Check (`--audio-source test --auto-exit-secs 6`, provisional, laptop-limited):**
+  - Enumerated `(4 inputs, 2 outputs)`, `Frames=357`, `Avg FPS=59.46` (`60.0 FPS` steady at `t=5.0s`), `DeckA 0.67 ms`, `DeckB 1.06 ms`, **`Total GL errors: 0`**, clean exit.
+- **Next step (waiting on user):** Run the short `<= 60s` Stage `4A` tests (USB Audio CODEC input test + 30-second Windows Mic Privacy toggle test + Top Bar Trim / `CLIP` / `OVER` check) before moving to **Stage `4B-1`** (console MIDI probe for Novation Launch Control XL).

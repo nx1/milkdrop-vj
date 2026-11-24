@@ -60,8 +60,10 @@ use milkdrop_vj::audio::capture_thread::{
     AsyncAudioSwitch, AsyncDeviceListRefresh, AudioSwitchOutcome, LiveAudioCapture,
 };
 use milkdrop_vj::audio::visual_eq::{VisualEqParams, VisualEqProcessor};
-use milkdrop_vj::audio::wasapi_loopback::WasapiLoopbackSource;
-use milkdrop_vj::audio::{AudioDeviceInfo, AudioSource};
+use milkdrop_vj::audio::wasapi_loopback::{is_access_denied_error, WasapiLoopbackSource};
+use milkdrop_vj::audio::{
+    apply_input_trim_and_measure, AudioDeviceInfo, AudioDeviceKind, AudioSource,
+};
 use milkdrop_vj::control::{
     normalize_modifiers, param, ControlBus, MappingMode, MappingsConfig, BLEND_MODE_COUNT,
 };
@@ -181,15 +183,21 @@ struct ConsoleState {
     audio_device_refresh: Option<AsyncDeviceListRefresh>,
     last_device_refresh_at: Instant,
     audio_device_name: String,
+    audio_device_kind: AudioDeviceKind,
     audio_sample_rate: u32,
     last_wasapi_packets: u64,
     last_packet_time: Instant,
     audio_peak_db: f32,
+    audio_mic_access_denied: bool,
+    input_zero_since: Option<Instant>,
+    raw_clip_until: Option<Instant>,
+    post_over_until: Option<Instant>,
     audio_age_stats: TimingStats,
     synth_gen: TestAudioGenerator,
     live_pcm_buf: Vec<f32>,
     synth_pcm_buf: Vec<f32>,
     silence_pcm_buf: Vec<f32>,
+    trimmed_pcm_buf: Vec<f32>,
     eq_deck_a: VisualEqProcessor,
     eq_deck_b: VisualEqProcessor,
     eq_buf_a: Vec<f32>,
@@ -244,7 +252,7 @@ impl ConsoleState {
     fn initialize(event_loop: &ActiveEventLoop, config: CliConfig) -> Result<Self, String> {
         let mut logger = GlErrorLogger::open(&config.log_path)?;
         logger.log_info(
-            "Milestone 3 Stage 3D: Hot-Preset Banks (1-4 Deck A, 5-8 Deck B, Load Safety & hot_banks.json)",
+            "Milestone 4 Stage 4A: Audio Input Devices (Line-In/USB + Loopback), Trim Gain, Raw CLIP & Post-Gain OVER",
         );
         logger.log_info(&format!(
             "Deck render resolution: {}x{} (default 1280x720 per Light-Load Rules) | measure_gpu={}",
@@ -343,7 +351,7 @@ impl ConsoleState {
 
         let window_attrs = Window::default_attributes()
             .with_title(format!(
-                "MilkDrop VJ — Stage 3D Console, FX Racks & Hot Banks ({}x{} decks)",
+                "MilkDrop VJ — Stage 4A Console & Audio Inputs ({}x{} decks)",
                 config.deck_width, config.deck_height
             ))
             .with_inner_size(LogicalSize::new(1440.0, 860.0))
@@ -535,6 +543,10 @@ impl ConsoleState {
                     )
                 }
             };
+        let audio_device_kind = live_capture
+            .as_ref()
+            .map(|c| c.format().device_kind)
+            .unwrap_or(AudioDeviceKind::OutputLoopback);
         let audio_device_refresh = Some(AsyncDeviceListRefresh::spawn());
 
         let max_pcm = max_pcm_samples_per_channel();
@@ -592,15 +604,21 @@ impl ConsoleState {
             audio_device_refresh,
             last_device_refresh_at: now,
             audio_device_name,
+            audio_device_kind,
             audio_sample_rate,
             last_wasapi_packets: 0,
             last_packet_time: now,
             audio_peak_db: -100.0,
+            audio_mic_access_denied: false,
+            input_zero_since: None,
+            raw_clip_until: None,
+            post_over_until: None,
             audio_age_stats: TimingStats::default(),
             synth_gen: TestAudioGenerator::new(48_000.0),
             live_pcm_buf: Vec::with_capacity(4096 * 2),
             synth_pcm_buf: vec![0.0_f32; 800 * 2],
             silence_pcm_buf: vec![0.0_f32; 800 * 2],
+            trimmed_pcm_buf: Vec::with_capacity(4096 * 2),
             eq_deck_a: VisualEqProcessor::new(audio_sample_rate),
             eq_deck_b: VisualEqProcessor::new(audio_sample_rate),
             eq_buf_a: Vec::with_capacity(4096 * 2),
@@ -662,10 +680,17 @@ impl ConsoleState {
                 self.audio_device_refresh = None;
                 match result {
                     Ok(devices) => {
-                        let count = devices.len();
+                        let in_cnt = devices
+                            .iter()
+                            .filter(|d| d.kind == AudioDeviceKind::Input)
+                            .count();
+                        let out_cnt = devices
+                            .iter()
+                            .filter(|d| d.kind == AudioDeviceKind::OutputLoopback)
+                            .count();
                         self.audio_devices = devices;
                         self.logger.log_info(&format!(
-                            "[AUDIO] Refreshed active Windows output devices ({count} found)"
+                            "[AUDIO] Refreshed active Windows audio endpoints ({in_cnt} inputs, {out_cnt} outputs)"
                         ));
                     }
                     Err(err) => {
@@ -693,19 +718,29 @@ impl ConsoleState {
                             return;
                         }
                         let fmt = capture.format().clone();
-                        self.audio_device_name = fmt.device_name.clone();
+                        self.audio_device_name = if fmt.device_kind == AudioDeviceKind::Input {
+                            format!("[Input] {}", fmt.device_name)
+                        } else {
+                            fmt.device_name.clone()
+                        };
+                        self.audio_device_kind = fmt.device_kind;
                         self.audio_sample_rate = fmt.output_sample_rate;
                         self.selected_audio_device_id = requested_device_id;
                         self.last_wasapi_packets = 0;
                         self.last_packet_time = Instant::now();
                         self.device_lost_logged = false;
+                        self.audio_mic_access_denied = false;
+                        self.input_zero_since = None;
                         self.live_capture = Some(capture);
                         let msg = format!(
-                            "Audio active: {} ({} Hz)",
-                            fmt.device_name, fmt.output_sample_rate
+                            "Audio active: {} {} ({} Hz)",
+                            fmt.device_kind.short_tag(),
+                            fmt.device_name,
+                            fmt.output_sample_rate
                         );
                         self.logger.log_info(&format!(
-                            "[AUDIO] Live WASAPI switched cleanly: `{}` ({} Hz, {} ch -> {} Hz stereo)",
+                            "[AUDIO] Live WASAPI switched cleanly: {} `{}` ({} Hz, {} ch -> {} Hz stereo)",
+                            fmt.device_kind.short_tag(),
                             fmt.device_name,
                             fmt.native_sample_rate,
                             fmt.native_channels,
@@ -725,10 +760,17 @@ impl ConsoleState {
                         }
                         self.live_capture = None;
                         self.device_lost_logged = true;
+                        self.audio_mic_access_denied = is_access_denied_error(&error);
                         self.logger
                             .log_info(&format!("[AUDIO-ERROR] Live WASAPI switch failed: {error}"));
-                        self.interact
-                            .show_toast(format!("Audio switch failed: {error}"));
+                        if self.audio_mic_access_denied {
+                            self.interact.show_toast(
+                                "Mic access blocked — enable Windows Settings -> Privacy & security -> Microphone -> Let desktop apps access your microphone",
+                            );
+                        } else {
+                            self.interact
+                                .show_toast(format!("Audio switch failed: {error}"));
+                        }
                         // Refresh device list so an unplugged endpoint disappears cleanly.
                         self.trigger_device_list_refresh(true);
                     }
@@ -754,6 +796,13 @@ impl ConsoleState {
         let old = self.live_capture.take();
         self.audio_device_name = label.clone();
         self.device_lost_logged = false;
+        self.audio_mic_access_denied = false;
+        self.input_zero_since = None;
+        self.audio_device_kind = device_id
+            .as_deref()
+            .and_then(|id| self.audio_devices.iter().find(|d| d.id == id))
+            .map(|d| d.kind)
+            .unwrap_or(AudioDeviceKind::OutputLoopback);
         self.audio_switch_handle = Some(AsyncAudioSwitch::spawn_live_switch(
             old,
             device_id,
@@ -992,7 +1041,7 @@ impl ConsoleState {
         self.config.deck_width = new_w;
         self.config.deck_height = new_h;
         self.window.set_title(&format!(
-            "MilkDrop VJ — Stage 3D Console, FX Racks & Hot Banks ({new_w}x{new_h} decks)"
+            "MilkDrop VJ — Stage 4A Console & Audio Inputs ({new_w}x{new_h} decks)"
         ));
 
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -1943,8 +1992,8 @@ impl ConsoleState {
         self.process_bus_triggers();
 
         // 2. Gather live audio (non-blocking ring drain) or synthetic test audio.
-        let (audio_slice_len, is_live_buf, audio_badge) = self.collect_audio_for_frame();
-        let pcm_slice: &[f32] = if is_live_buf {
+        let (audio_slice_len, is_live_buf, mut audio_badge) = self.collect_audio_for_frame();
+        let raw_pcm_slice: &[f32] = if is_live_buf {
             &self.live_pcm_buf[..audio_slice_len]
         } else if self.audio_mode == AudioMode::SyntheticTest {
             &self.synth_pcm_buf
@@ -1952,10 +2001,43 @@ impl ConsoleState {
             &self.silence_pcm_buf
         };
 
-        // Update smooth top-bar peak level meter (`dBFS`).
-        let frame_peak = pcm_slice
-            .iter()
-            .fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+        // 2a. Apply Control Bus Input Trim Gain (`-24..+24 dB`) into reusable scratch buffer,
+        //     measuring hardware `CLIP` BEFORE gain and software `OVER` AFTER gain.
+        self.trimmed_pcm_buf.clear();
+        self.trimmed_pcm_buf.extend_from_slice(raw_pcm_slice);
+        let trim_stats = apply_input_trim_and_measure(
+            &mut self.trimmed_pcm_buf,
+            self.bus.get(param::AUDIO_INPUT_GAIN),
+        );
+        if trim_stats.raw_clipped {
+            self.raw_clip_until = Some(frame_start + Duration::from_millis(1500));
+        }
+        if trim_stats.post_over {
+            self.post_over_until = Some(frame_start + Duration::from_millis(1500));
+        }
+
+        // Input-only Windows Mic Privacy heuristic (NEVER triggered on Output Loopback devices!).
+        if self.audio_mode == AudioMode::LiveWasapi
+            && self.audio_device_kind == AudioDeviceKind::Input
+        {
+            if self.audio_mic_access_denied {
+                audio_badge = AudioBadgeState::MicBlocked;
+            } else if matches!(audio_badge, AudioBadgeState::Live | AudioBadgeState::Silence) {
+                if trim_stats.raw_peak == 0.0 {
+                    let since = self.input_zero_since.get_or_insert(frame_start);
+                    if frame_start.duration_since(*since) >= Duration::from_secs(2) {
+                        audio_badge = AudioBadgeState::MicBlocked;
+                    }
+                } else {
+                    self.input_zero_since = None;
+                }
+            }
+        } else {
+            self.input_zero_since = None;
+        }
+
+        // Update smooth top-bar peak level meter (`dBFS`, post-trim).
+        let frame_peak = trim_stats.post_peak.min(1.0);
         let instant_db = if frame_peak > 1e-5 {
             20.0 * frame_peak.log10()
         } else {
@@ -1987,13 +2069,13 @@ impl ConsoleState {
             treble_kill: self.bus.get_bool(param::DECK_B_EQ_TREBLE_KILL),
         };
         self.eq_deck_a.process_stereo(
-            pcm_slice,
+            &self.trimmed_pcm_buf,
             &mut self.eq_buf_a,
             self.audio_sample_rate,
             eq_params_a,
         );
         self.eq_deck_b.process_stereo(
-            pcm_slice,
+            &self.trimmed_pcm_buf,
             &mut self.eq_buf_b,
             self.audio_sample_rate,
             eq_params_b,
@@ -2222,6 +2304,14 @@ impl ConsoleState {
             audio_devices_refreshing: self.audio_device_refresh.is_some(),
             audio_sample_rate: self.audio_sample_rate,
             audio_peak_db: self.audio_peak_db,
+            audio_raw_clip: self
+                .raw_clip_until
+                .map(|t| frame_start < t)
+                .unwrap_or(false),
+            audio_post_over: self
+                .post_over_until
+                .map(|t| frame_start < t)
+                .unwrap_or(false),
             audio_state: audio_badge,
             deck_res_label: &deck_res_label,
             deck_is_1080p: self.config.deck_height >= 1080,
@@ -2381,6 +2471,8 @@ impl ConsoleState {
                     } else {
                         (0, false, badge)
                     }
+                } else if self.audio_mic_access_denied {
+                    (0, false, AudioBadgeState::MicBlocked)
                 } else {
                     (0, false, AudioBadgeState::DeviceLost)
                 }
@@ -2444,7 +2536,7 @@ impl ConsoleState {
         };
         let end_mem = current_process_memory_mb();
 
-        self.logger.log_info("=== Stage 3D Shutdown Summary (provisional, laptop-limited) ===");
+        self.logger.log_info("=== Stage 4A Shutdown Summary (provisional, laptop-limited) ===");
         self.logger.log_info(&format!(
             "Elapsed: {:.2}s | Frames: {} | Avg FPS: {:.2} | Total GL errors: {}",
             elapsed,
@@ -2511,7 +2603,7 @@ impl ConsoleState {
         self.live_capture.take();
 
         println!(
-            "Stage 3D closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
+            "Stage 4A closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
             self.frame_count,
             avg_fps,
             self.presets.len(),
@@ -2784,7 +2876,7 @@ fn parse_cli_args() -> Result<CliConfig, String> {
         auto_exit_secs: None,
         test_res_toggles: 0,
         test_projector_windowed: false,
-        log_path: PathBuf::from("logs").join("stage_3d.log"),
+        log_path: PathBuf::from("logs").join("stage_4a.log"),
     };
 
     let mut args = std::env::args().skip(1);

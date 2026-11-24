@@ -5,7 +5,8 @@
 //! generated test audio without changing a single line of Deck or UI code.
 
 use crate::audio::{
-    AudioDeviceInfo, AudioReadResult, AudioSource, AudioStreamFormat, NativeSampleType,
+    AudioDeviceInfo, AudioDeviceKind, AudioReadResult, AudioSource, AudioStreamFormat,
+    NativeSampleType,
 };
 use crate::test_audio::TestAudioGenerator;
 
@@ -39,6 +40,7 @@ impl AudioSource for TestAudioSource {
         Ok(vec![AudioDeviceInfo {
             id: TEST_SOURCE_DEVICE_ID.to_string(),
             name: "Synthetic Test Signal (200-2000Hz Sweep + 120 BPM Bass Pulse + Noise)".to_string(),
+            kind: AudioDeviceKind::OutputLoopback,
             is_default: false,
         }])
     }
@@ -55,6 +57,7 @@ impl AudioSource for TestAudioSource {
         self.running = true;
         Ok(AudioStreamFormat {
             device_name: "Synthetic Test Signal".to_string(),
+            device_kind: AudioDeviceKind::OutputLoopback,
             native_sample_rate: self.sample_rate,
             native_channels: 2,
             native_sample_type: NativeSampleType::Float32,

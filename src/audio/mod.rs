@@ -8,20 +8,110 @@
 //! - External Line-In / USB DJ mixer capture (Milestone 4)
 
 pub mod beat_pulse;
+#[cfg(target_os = "windows")]
 pub mod capture_thread;
 pub mod ring_buffer;
 pub mod test_source;
 pub mod visual_eq;
+#[cfg(target_os = "windows")]
 pub mod wasapi_loopback;
 
-/// Describes one selectable audio endpoint (for example, laptop speakers or a USB DJ output).
+/// Distinguishes a hardware Capture input (Line-In / USB interface / Mic) from
+/// a Render output tapped via system Loopback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioDeviceKind {
+    OutputLoopback,
+    Input,
+}
+
+impl AudioDeviceKind {
+    pub fn short_tag(self) -> &'static str {
+        match self {
+            Self::OutputLoopback => "[Loopback]",
+            Self::Input => "[Input]",
+        }
+    }
+}
+
+/// Minimum and maximum software Input Trim Gain range in decibels (`-24 dB` .. `+24 dB`).
+pub const INPUT_GAIN_MIN_DB: f32 = -24.0;
+pub const INPUT_GAIN_MAX_DB: f32 = 24.0;
+/// Full-scale threshold (`~ -0.1 dBFS`) used to trigger raw `CLIP` and post-gain `OVER` warnings.
+pub const CLIP_THRESHOLD: f32 = 0.99;
+
+/// Maps a normalized Control Bus gain value (`0.0..=1.0`) linearly to decibels (`-24.0..=+24.0 dB`).
+/// `0.5` maps to exact `0.0 dB` (unity).
+pub fn input_gain_norm_to_db(norm: f32) -> f32 {
+    let n = norm.clamp(0.0, 1.0);
+    if (n - 0.5).abs() < 1e-4 {
+        0.0
+    } else {
+        INPUT_GAIN_MIN_DB + n * (INPUT_GAIN_MAX_DB - INPUT_GAIN_MIN_DB)
+    }
+}
+
+/// Converts a normalized Control Bus gain value (`0.0..=1.0`) into a linear amplitude multiplier.
+pub fn input_gain_norm_to_linear(norm: f32) -> f32 {
+    let db = input_gain_norm_to_db(norm);
+    if db == 0.0 {
+        1.0
+    } else {
+        10.0_f32.powf(db / 20.0)
+    }
+}
+
+/// Pre-gain (`raw`) and post-gain (`post`) peak & clip measurements for one PCM frame buffer.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct InputTrimStats {
+    /// Peak absolute sample amplitude BEFORE digital trim gain (detects hardware input clipping).
+    pub raw_peak: f32,
+    /// Peak absolute sample amplitude AFTER digital trim gain (before final `-1.0..=1.0` clamp).
+    pub post_peak: f32,
+    /// True if any raw sample hit `>= CLIP_THRESHOLD` BEFORE gain (digital gain cannot fix this!).
+    pub raw_clipped: bool,
+    /// True if any trimmed sample hit `>= CLIP_THRESHOLD` AFTER gain (lower the Trim slider).
+    pub post_over: bool,
+}
+
+/// Applies software Input Trim Gain (`gain_norm` in `0.0..=1.0`) in-place to `samples`,
+/// measuring raw hardware `CLIP` before gain and software `OVER` after gain, and clamping
+/// output samples safely to `-1.0..=1.0`.
+pub fn apply_input_trim_and_measure(samples: &mut [f32], gain_norm: f32) -> InputTrimStats {
+    let gain = input_gain_norm_to_linear(gain_norm);
+    let mut raw_peak = 0.0_f32;
+    let mut post_peak = 0.0_f32;
+
+    for s in samples.iter_mut() {
+        let raw_abs = s.abs();
+        if raw_abs > raw_peak {
+            raw_peak = raw_abs;
+        }
+        let gained = *s * gain;
+        let post_abs = gained.abs();
+        if post_abs > post_peak {
+            post_peak = post_abs;
+        }
+        *s = gained.clamp(-1.0, 1.0);
+    }
+
+    InputTrimStats {
+        raw_peak,
+        post_peak,
+        raw_clipped: raw_peak >= CLIP_THRESHOLD,
+        post_over: post_peak >= CLIP_THRESHOLD,
+    }
+}
+
+/// Describes one selectable audio endpoint (for example, laptop speakers or a USB DJ input).
 #[derive(Debug, Clone)]
 pub struct AudioDeviceInfo {
     /// Stable OS identifier passed to `AudioSource::select_device()`.
     pub id: String,
     /// Human-readable name shown to the user (for example `"Speakers (Realtek Audio)"`).
     pub name: String,
-    /// True if Windows currently treats this device as the default playback endpoint.
+    /// Whether this endpoint is a hardware Input (`Capture`) or an Output Loopback (`Render`).
+    pub kind: AudioDeviceKind,
+    /// True if the OS currently treats this device as the default endpoint of its kind.
     pub is_default: bool,
 }
 
@@ -49,6 +139,7 @@ impl std::fmt::Display for NativeSampleType {
 #[derive(Debug, Clone)]
 pub struct AudioStreamFormat {
     pub device_name: String,
+    pub device_kind: AudioDeviceKind,
     pub native_sample_rate: u32,
     pub native_channels: u16,
     pub native_sample_type: NativeSampleType,
@@ -231,5 +322,41 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert!(out[0] > out[1], "Left channel should be stronger than Right");
         assert!(out[0] <= 1.0 && out[1] >= 0.0);
+    }
+
+    #[test]
+    fn input_gain_mapping_hits_unity_and_endpoints() {
+        assert_eq!(input_gain_norm_to_db(0.5), 0.0);
+        assert_eq!(input_gain_norm_to_linear(0.5), 1.0);
+        assert!((input_gain_norm_to_db(0.0) - (-24.0)).abs() < 1e-4);
+        assert!((input_gain_norm_to_db(1.0) - 24.0).abs() < 1e-4);
+        assert!(input_gain_norm_to_linear(0.75) > 3.9 && input_gain_norm_to_linear(0.75) < 4.0);
+    }
+
+    #[test]
+    fn raw_clip_detected_before_negative_trim_gain() {
+        // Hardware input hits 1.0 (full-scale clip), but user lowered Trim to -12 dB (`norm = 0.25`).
+        let mut samples = [1.0_f32, -0.995, 0.2, -0.2];
+        let stats = apply_input_trim_and_measure(&mut samples, 0.25);
+        assert!(
+            stats.raw_clipped,
+            "Raw hardware clip MUST be flagged even when digital trim lowers the output"
+        );
+        assert!(
+            !stats.post_over,
+            "Post-gain signal was attenuated well below 0.99 so OVER should stay false"
+        );
+        assert!(samples[0] < 0.3 && samples[0] > 0.2);
+    }
+
+    #[test]
+    fn post_gain_over_detected_and_clamped_without_raw_clip() {
+        // Quiet raw signal (0.30) boosted by +12 dB (`norm = 0.75`, ~3.98x -> ~1.19) triggers OVER.
+        let mut samples = [0.30_f32, -0.30, 0.10, -0.10];
+        let stats = apply_input_trim_and_measure(&mut samples, 0.75);
+        assert!(!stats.raw_clipped, "Raw 0.30 signal did not clip hardware");
+        assert!(stats.post_over, "Boosted ~1.19 signal MUST trigger post-gain OVER");
+        assert_eq!(samples[0], 1.0, "Output must be clamped safely to +1.0");
+        assert_eq!(samples[1], -1.0, "Output must be clamped safely to -1.0");
     }
 }

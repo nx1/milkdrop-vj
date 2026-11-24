@@ -22,7 +22,7 @@ use egui::{
 use crate::mixer::{BlendMode, DeckAirState};
 use crate::projector::{DisplayMonitorInfo, ProjectorTarget};
 use crate::render_deck::BlankDeckStatus;
-use milkdrop_vj::audio::AudioDeviceInfo;
+use milkdrop_vj::audio::{input_gain_norm_to_db, AudioDeviceInfo, AudioDeviceKind};
 use milkdrop_vj::control::{param, ControlBus, MappingMode, BLEND_MODE_COUNT};
 use milkdrop_vj::hot_banks::{HotBankStore, HOT_BANK_SLOTS_PER_DECK};
 use milkdrop_vj::playlists::{CollectionFilter, PlaylistStore};
@@ -252,6 +252,7 @@ pub enum AudioBadgeState {
     Live,
     Test,
     Silence,
+    MicBlocked,
     Switching,
     DeviceLost,
 }
@@ -287,6 +288,8 @@ pub struct ConsoleUiState<'a> {
     pub audio_devices_refreshing: bool,
     pub audio_sample_rate: u32,
     pub audio_peak_db: f32,
+    pub audio_raw_clip: bool,
+    pub audio_post_over: bool,
     pub audio_state: AudioBadgeState,
     pub deck_res_label: &'a str,
     pub deck_is_1080p: bool,
@@ -376,7 +379,7 @@ pub fn draw_console_ui(
                 .stroke(Stroke::new(1.0, BORDER_SUBTLE)),
         )
         .show(ui, |ui| {
-            draw_top_bar(ui, state, interact);
+            draw_top_bar(ui, state, bus, interact);
         });
 
     // 2. BOTTOM STATUS STRIP — fixed 28 pt height.
@@ -928,17 +931,20 @@ fn draw_fx_racks_bar(ui: &mut egui::Ui, bus: &mut ControlBus, beat_bpm: Option<f
 fn draw_top_bar(
     ui: &mut egui::Ui,
     state: &ConsoleUiState<'_>,
+    bus: &mut ControlBus,
     interact: &mut UiInteractionState,
 ) {
     ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+
         // 1. LIVE Audio Source Switch (`Live WASAPI` <-> `Test Audio`).
         egui::ComboBox::from_id_salt("top_audio_source")
             .selected_text(RichText::new(state.audio_source_label).strong())
-            .width(114.0)
+            .width(102.0)
             .show_ui(ui, |ui| {
                 if ui
                     .selectable_label(state.audio_is_live, "Live WASAPI")
-                    .on_hover_text("Capture real Windows system audio via WASAPI Loopback")
+                    .on_hover_text("Capture Windows system audio (Loopback) or Line-In / USB Input")
                     .clicked()
                     && !state.audio_is_live
                 {
@@ -958,16 +964,16 @@ fn draw_top_bar(
                 }
             });
 
-        // 2. LIVE Unplug-Safe Audio Device Dropdown (non-blocking background restart).
-        let dev_short = truncate_chars(state.audio_device_name, 22);
+        // 2. LIVE Unplug-Safe Audio Device Dropdown (Inputs + Output Loopbacks, non-blocking restart).
+        let dev_short = truncate_chars(state.audio_device_name, 20);
         ui.add_enabled_ui(state.audio_is_live, |ui| {
             let combo_resp = egui::ComboBox::from_id_salt("top_audio_device")
                 .selected_text(RichText::new(dev_short).strong())
-                .width(196.0)
+                .width(176.0)
                 .show_ui(ui, |ui| {
                     let is_sys_default = state.audio_selected_device_id.is_none();
                     if ui
-                        .selectable_label(is_sys_default, "System Default (Windows)")
+                        .selectable_label(is_sys_default, "[Loopback] System Default (Windows)")
                         .on_hover_text("Capture whichever output device Windows uses by default")
                         .clicked()
                     {
@@ -978,22 +984,72 @@ fn draw_top_bar(
                                 label: "System Default".to_string(),
                             });
                     }
-                    ui.separator();
 
-                    if state.audio_devices.is_empty() {
+                    let inputs: Vec<&AudioDeviceInfo> = state
+                        .audio_devices
+                        .iter()
+                        .filter(|d| d.kind == AudioDeviceKind::Input)
+                        .collect();
+                    let outputs: Vec<&AudioDeviceInfo> = state
+                        .audio_devices
+                        .iter()
+                        .filter(|d| d.kind == AudioDeviceKind::OutputLoopback)
+                        .collect();
+
+                    ui.separator();
+                    ui.label(
+                        RichText::new("Inputs (Line-In / USB / Mic):")
+                            .font(FontId::proportional(12.5))
+                            .strong()
+                            .color(ACCENT_DECK_A),
+                    );
+                    if inputs.is_empty() {
                         ui.label(
-                            RichText::new("(No active output devices detected)")
+                            RichText::new("  (No active input devices detected)")
                                 .color(TEXT_MUTED)
-                                .font(FontId::proportional(13.0)),
+                                .font(FontId::proportional(12.5)),
                         );
                     } else {
-                        for dev in state.audio_devices {
+                        for dev in inputs {
                             let selected =
                                 state.audio_selected_device_id == Some(dev.id.as_str());
                             let label = if dev.is_default {
-                                format!("{} [Default]", dev.name)
+                                format!("[Input] {} [Default]", dev.name)
                             } else {
-                                dev.name.clone()
+                                format!("[Input] {}", dev.name)
+                            };
+                            if ui.selectable_label(selected, label).clicked() {
+                                interact
+                                    .top_bar_actions
+                                    .push(TopBarAction::SelectAudioDevice {
+                                        device_id: Some(dev.id.clone()),
+                                        label: format!("[Input] {}", dev.name),
+                                    });
+                            }
+                        }
+                    }
+
+                    ui.separator();
+                    ui.label(
+                        RichText::new("Outputs (System Loopback):")
+                            .font(FontId::proportional(12.5))
+                            .strong()
+                            .color(COLOR_OK),
+                    );
+                    if outputs.is_empty() {
+                        ui.label(
+                            RichText::new("  (No active output devices detected)")
+                                .color(TEXT_MUTED)
+                                .font(FontId::proportional(12.5)),
+                        );
+                    } else {
+                        for dev in outputs {
+                            let selected =
+                                state.audio_selected_device_id == Some(dev.id.as_str());
+                            let label = if dev.is_default {
+                                format!("[Loopback] {} [Default]", dev.name)
+                            } else {
+                                format!("[Loopback] {}", dev.name)
                             };
                             if ui.selectable_label(selected, label).clicked() {
                                 interact
@@ -1025,7 +1081,7 @@ fn draw_top_bar(
                     }
                     if ui
                         .button("Reconnect Audio")
-                        .on_hover_text("Restart WASAPI loopback capture on the selected device")
+                        .on_hover_text("Restart WASAPI capture on the selected device")
                         .clicked()
                     {
                         interact
@@ -1043,9 +1099,77 @@ fn draw_top_bar(
             }
         });
 
+        // 3. Stage 4A Compact Input Trim Gain Slider (-24..+24 dB, double-click resets to 0 dB).
+        let mut trim_norm = bus.get(param::AUDIO_INPUT_GAIN);
+        let trim_db = input_gain_norm_to_db(trim_norm);
+        ui.label(
+            RichText::new(format!("{trim_db:+3.0}dB"))
+                .font(FontId::monospace(12.0))
+                .color(if trim_db.abs() > 0.4 {
+                    ACCENT_DECK_A
+                } else {
+                    TEXT_MUTED
+                }),
+        )
+        .on_hover_text(
+            "Input Trim Gain (-24 dB to +24 dB, through Control Bus).\n\
+             Adjusts waveform/spectrum level and very quiet inputs (speakers unchanged).\n\
+             Double-click slider to reset to 0 dB.",
+        );
+        ui.spacing_mut().slider_width = 52.0;
+        let trim_resp = ui
+            .add(egui::Slider::new(&mut trim_norm, 0.0..=1.0).show_value(false))
+            .on_hover_text(format!(
+                "Input Trim Gain: {trim_db:+.1} dB (double-click to reset to 0.0 dB)"
+            ));
+        if slider_double_clicked(ui, &trim_resp) {
+            bus.set(param::AUDIO_INPUT_GAIN, 0.5);
+        } else if trim_resp.changed() {
+            bus.set(param::AUDIO_INPUT_GAIN, trim_norm);
+        }
+
         draw_peak_meter(ui, state.audio_peak_db);
+
+        // Separate Pre-Gain Hardware `CLIP` (red) and Post-Gain Software `OVER` (amber) indicators.
+        if state.audio_raw_clip {
+            Frame::new()
+                .fill(COLOR_ALERT)
+                .corner_radius(CornerRadius::same(4))
+                .inner_margin(Margin::symmetric(5, 2))
+                .show(ui, |ui| {
+                    ui.label(
+                        RichText::new("CLIP")
+                            .font(FontId::monospace(11.5))
+                            .strong()
+                            .color(Color32::WHITE),
+                    )
+                    .on_hover_text(
+                        "Hardware input is clipping BEFORE software Trim! Turn down your mixer/interface gain or Windows input level.",
+                    );
+                });
+        } else if state.audio_post_over {
+            Frame::new()
+                .fill(COLOR_WARN)
+                .corner_radius(CornerRadius::same(4))
+                .inner_margin(Margin::symmetric(5, 2))
+                .show(ui, |ui| {
+                    ui.label(
+                        RichText::new("OVER")
+                            .font(FontId::monospace(11.5))
+                            .strong()
+                            .color(Color32::BLACK),
+                    )
+                    .on_hover_text(
+                        "Signal exceeded full scale AFTER software Trim. Lower the Trim slider.",
+                    );
+                });
+        }
+
         draw_audio_status_pill(ui, state.audio_state);
-        if state.audio_state == AudioBadgeState::DeviceLost {
+        if matches!(
+            state.audio_state,
+            AudioBadgeState::DeviceLost | AudioBadgeState::MicBlocked
+        ) {
             let retry_btn = egui::Button::new(
                 RichText::new("Retry")
                     .strong()
@@ -1054,7 +1178,7 @@ fn draw_top_bar(
             .fill(COLOR_WARN);
             if ui
                 .add(retry_btn)
-                .on_hover_text("Reconnect WASAPI loopback capture (non-blocking)")
+                .on_hover_text("Reconnect WASAPI capture (non-blocking)")
                 .clicked()
             {
                 interact
@@ -1236,7 +1360,7 @@ fn draw_top_bar(
 }
 
 fn draw_peak_meter(ui: &mut egui::Ui, peak_db: f32) {
-    let desired = Vec2::new(96.0, 22.0);
+    let desired = Vec2::new(82.0, 22.0);
     let (rect, _resp) = ui.allocate_exact_size(desired, egui::Sense::hover());
     let painter = ui.painter();
     painter.rect_filled(rect, 3.0, Color32::from_rgb(16, 20, 26));
@@ -1279,22 +1403,56 @@ fn draw_peak_meter(ui: &mut egui::Ui, peak_db: f32) {
 }
 
 fn draw_audio_status_pill(ui: &mut egui::Ui, status: AudioBadgeState) {
-    let (label, bg, fg, font_size) = match status {
-        AudioBadgeState::Live => ("LIVE", Color32::from_rgb(16, 70, 44), COLOR_OK, 16.0),
-        AudioBadgeState::Test => ("TEST", Color32::from_rgb(14, 60, 74), ACCENT_DECK_A, 16.0),
-        AudioBadgeState::Silence => ("SILENCE", Color32::from_rgb(88, 62, 12), COLOR_WARN, 16.0),
+    let (label, bg, fg, font_size, tip) = match status {
+        AudioBadgeState::Live => (
+            "LIVE",
+            Color32::from_rgb(16, 70, 44),
+            COLOR_OK,
+            15.0,
+            "Audio packets are arriving normally.",
+        ),
+        AudioBadgeState::Test => (
+            "TEST",
+            Color32::from_rgb(14, 60, 74),
+            ACCENT_DECK_A,
+            15.0,
+            "Built-in synthetic test audio signal.",
+        ),
+        AudioBadgeState::Silence => (
+            "SILENCE",
+            Color32::from_rgb(88, 62, 12),
+            COLOR_WARN,
+            15.0,
+            "No loopback packets arriving (normal when music is paused).",
+        ),
+        AudioBadgeState::MicBlocked => (
+            "MIC BLOCKED?",
+            Color32::from_rgb(145, 58, 12),
+            Color32::WHITE,
+            14.5,
+            "Input device returned access denied or >=2s of exact bit-zero samples.\n\
+             Check Windows Settings -> Privacy & security -> Microphone ->\n\
+             \"Let desktop apps access your microphone\" (ON).",
+        ),
         AudioBadgeState::Switching => (
             "SWITCHING...",
             Color32::from_rgb(14, 60, 74),
             ACCENT_DECK_A,
-            15.0,
+            14.5,
+            "Restarting audio capture off-thread...",
         ),
-        AudioBadgeState::DeviceLost => ("! DEVICE LOST !", COLOR_ALERT, Color32::WHITE, 17.5),
+        AudioBadgeState::DeviceLost => (
+            "! DEVICE LOST !",
+            COLOR_ALERT,
+            Color32::WHITE,
+            15.5,
+            "Audio endpoint was unplugged or invalidated by Windows. Click Retry or pick another device.",
+        ),
     };
     Frame::new()
         .fill(bg)
         .corner_radius(CornerRadius::same(5))
-        .inner_margin(Margin::symmetric(10, 4))
+        .inner_margin(Margin::symmetric(8, 3))
         .stroke(Stroke::new(1.5, fg))
         .show(ui, |ui| {
             ui.label(
@@ -1302,7 +1460,8 @@ fn draw_audio_status_pill(ui: &mut egui::Ui, status: AudioBadgeState) {
                     .font(FontId::proportional(font_size))
                     .strong()
                     .color(fg),
-            );
+            )
+            .on_hover_text(tip);
         });
 }
 
