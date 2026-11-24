@@ -22,6 +22,13 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
   - Live multi-word search (`/`), estimated load filter (**`Weight:`** `Light` / `Med` / `Heavy`), and **`Folder:`** filter.
   - One-click **Favorites (`*` / `FAV`)** and ordered **Curated Playlists** saved to `playlists.json` (with `< Prev` / `Next >` stepping through your playlist order).
 - **Live Safety Telemetry:** Non-blocking `GL_TIME_ELAPSED` GPU render timers per deck, asynchronous `32x18` PBO blank-deck detection (warns if a broken preset stays black for 2+ seconds), and preset-load stall logging.
+- **Per-Deck 3-Band Visual EQ & Kill Switches:** Splits each deck's private audio copy into **Bass (`< 250 Hz`)**, **Mid (`250–2,500 Hz`)**, and **Treble (`> 2,500 Hz`)** using Linkwitz-Riley (`LR2`) crossovers with **`Q`/`W`/`E`** (Deck A) and **`I`/`O`/`P`** (Deck B) instant kills, double-click slider resets, and one-click **`0dB`** reset (speakers are never altered).
+- **Manual Beat Pulse (`Space`), Tap Tempo (`T`), & Auto-Pulse:** Injects a damped `70 Hz` visual bass kick into both decks on demand or on a phase-locked BPM beat grid so visuals still punch during quiet intros or Bass Kill.
+- **Two Live GPU Effect Racks with Traktor-Style Routing (`A` / `B` / `M`):**
+  - **FX1 (Color & Geometry):** Luminance-preserving **Hue Shift (`0°–360°`)**, **Mirror / Kaleidoscope (`[C]`, `2x`–`8x`)**, and **Color Invert (`[X]`)**.
+  - **FX2 (Performance & Punch):** BPM-synced (or `12 Hz`) **Strobe (`[Z]`)**, independent per-target **Frame Freeze (`[V]`)** with live FX1/Strobe on top, and **Beat Zoom-Punch** synced to `Space` / Auto-Pulse.
+  - Route **FX1** and **FX2** independently to **Deck A**, **Deck B**, **`A + B`**, or **Master** (from the FX bar or column headers) with **live Cue-deck FX previews** before moving the crossfader.
+- **Hot-Preset Banks (`1`–`4` Deck A, `5`–`8` Deck B):** 4 instant-recall pads per deck saved to local `hot_banks.json`, with Load Safety (`Ctrl+1..8` Force On-Air, `Shift+1..8` Hard Cut) and right-click assign/clear menus.
 
 ---
 
@@ -31,8 +38,9 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 | :--- | :--- | :--- |
 | **Milestone 1** | Dual `libprojectM 4.1.8` OpenGL engine + WASAPI Loopback audio + lock-free ring buffer | **Complete** |
 | **Milestone 2 (`2A-1` – `2B`)** | Control Bus, dark-venue `egui` console, GPU mixer (5 blend modes + Blackout), remappable keys, 10k-preset browser + Favorites/Playlists, Top Bar audio switcher & `720p`/`1080p` toggle, Borderless Fullscreen Projector Output | **Complete** |
-| **Milestone 3** | Per-deck 3-band Visual EQ + Kill switches (`Q`/`W`/`E`, `I`/`O`/`P`), Manual Beat Pulse (`Space`), Tap Tempo (`T`), 2 GPU Effect Racks, Hot-Preset Banks (`1`–`8`) | **Next** |
-| **Milestone 4** | Line-In / USB audio interface input, USB MIDI (`midir`) + MIDI Learn, Spout2 output | Planned |
+| **Milestone 3 (`3A` – `3D`)** | Per-deck 3-band Visual EQ + Kills (`Q`/`W`/`E`, `I`/`O`/`P`), Beat Pulse (`Space`) + Tap Tempo (`T`) + Auto-Pulse, 2 GPU Effect Racks with Traktor `A`/`B`/`M` routing, Hot-Preset Banks (`1`–`8`, `hot_banks.json`) | **Complete** |
+| **Backlog (Planned)** | **Playlist Preset Combinations ("Scenes / Matched Pairs"):** save Deck A + Deck B pairs (plus Blend Mode / FX routing) in playlists for quick recall | Planned |
+| **Milestone 4** | Line-In / USB audio interface input (`4A`), USB MIDI (`midir`) + MIDI Learn (`4B`), Spout2 GPU output (`4C`) | **Next** |
 
 For full architecture notes, benchmarks, and UI specifications, read [docs/project_research_and_design.md](docs/project_research_and_design.md).
 
@@ -123,6 +131,11 @@ All live shortcuts can be remapped inside the app via the top-bar **`Keys`** but
 | **`↑`** / **`↓`** | Select previous / next preset row in the filtered browser list |
 | **`Enter`** | Load selected preset into whichever deck is off-air (`CUE`, `<= 5%` weight). Hold **`Shift`** for Hard Cut |
 | **`A`** / **`B`** | Load selected preset into Deck A / Deck B (blocked if live; use **`Ctrl+A`** / **`Ctrl+B`** to force load; add **`Shift`** for Hard Cut) |
+| **`Q`** / **`W`** / **`E`** | Deck A Visual EQ: Bass / Mid / Treble Kill toggle |
+| **`I`** / **`O`** / **`P`** | Deck B Visual EQ: Bass / Mid / Treble Kill toggle |
+| **`Space`** / **`T`** | Manual Beat Pulse (`70 Hz` visual kick) / Tap Tempo (sets BPM & Auto-Pulse phase) |
+| **`Z`** / **`X`** / **`C`** / **`V`** | Hold for momentary **Strobe** / **Invert** / **Kaleidoscope** / **Freeze** (click bar buttons to latch) |
+| **`1`–`4`** / **`5`–`8`** | Recall Hot-Preset Banks for Deck A (`1`–`4`) / Deck B (`5`–`8`). Add **`Ctrl`** to force on-air, **`Shift`** for Hard Cut |
 | **`/`** | Focus the Search box (**Typing Mode** — pauses all live performance hotkeys with an amber banner) |
 | **`Esc`** | Exit Typing Mode or close modals (second `Esc` clears search; `Esc` never quits the app) |
 
@@ -151,22 +164,23 @@ All live shortcuts can be remapped inside the app via the top-bar **`Keys`** but
     ├── ui.rs                        # Dark-venue egui 0.37 console, Keys modal, Playlists modal
     ├── egui_renderer.rs             # Zero-reallocation OpenGL 3.3 batched renderer (avoids NVIDIA WGL leak)
     ├── render_deck.rs               # Per-deck WGL pbuffer context, GL 5.3 fence sync, GPU timers, blank PBO
-    ├── mixer.rs                     # GPU Master FBO, 5 blend shaders, DeckAirState, 0.4s blackout fade
+    ├── mixer.rs                     # 3-pass GPU mixer (per-deck FX1/FX2, 5 blends, 3 Freeze FBOs, blackout)
     ├── projector.rs                 # Borderless fullscreen Projector window, shared GL context, letterboxing
     ├── deck.rs                      # Safe Rust wrapper around libprojectM C FFI + PCM chunking
     ├── gl_state.rs                  # Saves/restores OpenGL state around libprojectM calls
     ├── gl_log.rs                    # Per-frame OpenGL error logger & telemetry log writer
     ├── metrics.rs                   # Frame timing statistics & Windows process memory sampler
-    ├── control/mod.rs               # Unified Control Bus (0.0..=1.0) & mappings.json persistence
+    ├── control/mod.rs               # Unified Control Bus (0.0..=1.0), FX routing, & mappings.json
+    ├── hot_banks.rs                 # Persistent Hot-Preset Banks (`1`-`8`, hot_banks.json)
     ├── preset_browser.rs            # Background scanner thread, preset_cache.json, fast filter
     ├── preset_meta.rs               # Static .milk complexity estimator (enabled shapecode num_inst)
     ├── playlists.rs                 # Favorites & curated playlists (playlists.json)
-    ├── audio/                       # AudioSource trait, WASAPI Loopback, lock-free SPSC ring buffer
+    ├── audio/                       # AudioSource trait, WASAPI Loopback, ring buffer, Visual EQ, Beat Pulse
     ├── test_audio.rs                # Synthetic beat & harmonic audio generator (--audio-source test)
     └── bin/audio_test.rs            # Standalone console audio meter utility
 ```
 
-**Local files kept out of Git (`.gitignore`):** `target/`, `vcpkg_installed/`, `presets/`, `logs/`, `mappings.json`, `preset_cache.json`, and `playlists.json`.
+**Local files kept out of Git (`.gitignore`):** `target/`, `vcpkg_installed/`, `presets/`, `logs/`, `mappings.json`, `preset_cache.json`, `playlists.json`, and `hot_banks.json`.
 
 ---
 

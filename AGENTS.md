@@ -19,8 +19,13 @@ For full background, design specs, and benchmarks, see [docs/project_research_an
   - `2A-4` & `2A-4b` **Done:** Background `preset-scanner` thread + `preset_cache.json` (with 1,000-file checkpoints), live Search / `Weight:` / `Folder:` filters, virtualized `ScrollArea::show_rows` (handles 9,800+ presets cleanly), Favorites (`*` / `FAV`) & ordered Curated Playlists (`playlists.json`).
   - `2A-5` **Done:** Top bar — live audio device dropdown (non-blocking background capture-thread restart, unplug-safe), `Live WASAPI` ↔ `Test Audio` switch, and runtime `1280x720` ↔ `1920x1080` deck resolution toggle.
   - `2B` **Done:** Borderless fullscreen Projector Output window (`src/projector.rs`) with shared GL context, GL 5.3 Master fence sync, aspect-preserving letterboxing, hotkey forwarding, and Single-VSync rule (`Projector=Wait(1), Console=DontWait`).
-- **Milestone 3 (Next):** Per-deck 3-band Visual EQ + Kill switches (`Q`/`W`/`E`, `I`/`O`/`P`), Manual Beat Pulse (`Space`), Tap Tempo (`T`), 2 GPU Effect Racks, Hot-Preset Banks (`1`–`8`).
-- **Milestone 4 (Planned):** Line-In / USB audio interface input (`AudioSource` backend #2), USB MIDI (`midir`) + MIDI Learn, Spout2 output (`VideoOutput` trait).
+- **Milestone 3 (Complete — All 4 Sub-Stages + Traktor FX Routing Verified on Desktop):**
+  - `3A` **Done:** Per-deck 3-band Linkwitz-Riley (`LR2`) Visual EQ (`src/audio/visual_eq.rs`), `Q`/`W`/`E` & `I`/`O`/`P` kills, automatic `mappings.json` target migration (`merge_missing_default_targets()`).
+  - `3B` **Done:** Manual Beat Pulse (`Space`), Tap Tempo (`T`), phase-locked Auto-Pulse (`src/audio/beat_pulse.rs`), and `egui 0.37` slider double-click reset helper (`slider_double_clicked()` in `src/ui.rs`).
+  - `3C` & `3C+` **Done:** Two live GPU Effect Racks (`FX1` Hue/Kaleidoscope `[C]`/Invert `[X]` + `FX2` BPM Strobe `[Z]`/Freeze `[V]`/Beat Zoom-Punch) with Traktor-style per-unit routing (`A` / `B` / `M`), 3-pass `GpuMixer` with live Cue-deck FX previews and independent Freeze FBOs (`Deck A`, `Deck B`, `Master`), and focus-loss momentary key safety.
+  - `3D` **Done:** Hot-Preset Banks (`1`–`4` Deck A, `5`–`8` Deck B) persisted in `hot_banks.json` (`src/hot_banks.rs`), with Load Safety (`Ctrl+1..8` Force On-Air, `Shift+1..8` Hard Cut) and right-click assign/clear menus.
+- **Planned Backlog:** Playlist Preset Combinations ("Scenes / Matched Pairs" — save Deck A + Deck B preset pairs + optional Blend Mode / FX routing inside `playlists.json`).
+- **Milestone 4 (Next):** Line-In / USB audio interface input (`AudioSource` backend #2), USB MIDI (`midir`) + MIDI Learn, Spout2 output (`VideoOutput` trait).
 
 ---
 
@@ -57,7 +62,7 @@ These rules exist because each one solved a real, measured bug on Windows / Open
 ## 3. Repository & Working Conventions
 
 - **Plain Language (ISO 24495-1):** Write comments, docs, commit messages, and user explanations in clear, concise plain English. Explain non-obvious Rust or OpenGL concepts plainly.
-- **Keep Local Data Out of Git:** Never commit `target/`, `vcpkg_installed/`, `presets/`, `logs/`, `mappings.json`, `preset_cache.json`, or `playlists.json`.
+- **Keep Local Data Out of Git:** Never commit `target/`, `vcpkg_installed/`, `presets/`, `logs/`, `mappings.json`, `preset_cache.json`, `playlists.json`, or `hot_banks.json`.
 - **Measure Performance in Release Only:** Never compare Debug timings. When running on a constrained laptop, default to `1280x720` per deck and short `<= 60s` test runs, and label laptop benchmarks as *provisional, laptop-limited*.
 - **No Silent Workarounds:** If a build, OpenGL check, or test fails, report the exact error rather than hiding it.
 
