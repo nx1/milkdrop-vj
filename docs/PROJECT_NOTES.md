@@ -814,3 +814,28 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
   - **Verified Control Map (`Ch 1` observed; all 56 physical controls confirmed):** Knobs `CC 13–20`, `CC 29–36`, `CC 49–56`; Faders `CC 77–84` (`0` bottom → `127` top); Track Focus `Notes 41–44, 57–60`; Track Control `Notes 73–76, 89–92`; Side buttons (`Device/Mute/Solo/Record Arm`) `Notes 105–108`; Arrows `CC 104–107` (`127`/`0`).
   - **Verified SysEx:** Switching to Factory Template 1 emitted `F0 00 20 29 02 11 77 08 F7` (confirming the classic MK1/MK2 `02 11` SysEx header).
 - **Next step (waiting on user):** Confirm unit model label + whether to default the Launch Control XL profile to `Ch 1` (User Template 1) or `Ch 9` (Factory Template 1), then begin **Stage `4B-2`**.
+
+---
+
+## Entry 24 — 2026-11-24: Milestone 4 Stage `4B-2` Built (USB MIDI Input Engine, Launch Control XL MK2 Profile, Soft Takeover, & MIDI Learn)
+
+### What Was Built (Zero Warnings, `37/37` Unit Tests Passed)
+- **User Confirmed Hardware:** **Novation Launch Control XL MK2** on **User Template #1 (`Ch 1`)**.
+- **Non-Blocking USB MIDI Engine, Coalescing, & Soft Takeover (`src/midi/mod.rs`):**
+  - Background worker thread (`midi-input-worker` using `midir 0.11.1`) handles WinMM port scanning, automatic connection to `Launch Control XL` (skipping `MIDIIN2`), hot-unplug detection + automatic reconnect on replug, and clear port-busy errors (`"MIDI port busy — close Novation Components or other MIDI apps"`). Zero OpenGL calls off the main thread.
+  - Per-frame CC coalescing (`coalesce_midi_events`) collapses fader/knob/pitch-bend floods to the latest value per `(channel, kind, number)` while keeping exact press/release order for buttons and CC arrows (`CC 104–107`).
+  - **Soft Takeover (Pickup):** `SoftTakeoverState` prevents sudden value jumps by requiring every continuous fader/knob to enter the deadband (`<= 0.03`) or cross the current Control Bus value before taking control; re-arms automatically whenever mouse/keyboard moves a slider or the controller reconnects.
+  - 4 new unit tests verify MIDI decoding (CC, NoteOn/Off, NoteOn vel=0, PitchBend), CC coalescing vs button ordering, Soft Takeover deadband + fast crossing + external-move re-arming, and Launch Control XL port selection.
+- **Launch Control XL MK2 Default Profile & `mappings.json` (`midi_profiles/novation_launch_control_xl_mk2.json`, `src/control/mod.rs`):**
+  - Added all 35 verified `Ch 1` Launch Control XL MK2 bindings (Faders 1–3 Deck A EQ, Fader 4 Crossfader, Faders 6–8 mirrored Deck B EQ; Knob Row 1 Hue/Kaleid/Trim/Beat Strength; Knob Row 2 `CC 29–36` reserved for Issue `#1` RGB gain; Track Focus Notes `41–44`/`57–60` Hot Banks 1–4 A/B; Track Control Notes `73–75`/`90–92` mirrored EQ Kills, `76` Strobe, `89` Freeze; Side Notes `105` `Device` Force On-Air modifier, `106` Blackout, `107` Tap Tempo, `108` Beat Pulse; Arrows `CC 104–107` Browser Prev/Next, Blend Mode Cycle, Invert Hold).
+  - Auto-upgrades older 2-entry placeholder `mappings.json` files on load without disturbing custom keyboard or MIDI remaps (verified in unit tests).
+- **Dark-Venue MIDI UI, Pickup Cues, & MIDI Learn Modal (`src/ui.rs`, `src/main.rs`):**
+  - **Top Bar `MIDI` menu:** Shows green `MIDI Ch1` (or `MIDI ON` / amber `MIDI BUSY` / muted `MIDI`), always displays **last-seen MIDI channel** (flagging template mismatches away from `Ch 1`), lists detected ports + `Auto (Launch Control XL)` / `Disconnect` / `Refresh MIDI Ports`, and links straight to `MIDI Learn`. Fits cleanly inside `1280×720 pt`.
+  - **Pickup indicators:** Amber `PICKUP [Ch1 CC 80]: Master Crossfader — move DOWN (...)` status-strip readout plus amber outline and physical-position marker tick directly on sliders waiting for pickup.
+  - **Keys & MIDI Modal (`mappings.json`):** Two tabs (**Keyboard** | **MIDI Learn**), explicit capture mode (`Esc` cancels, pauses live keys & MIDI), `(channel, kind, number)` conflict warning, `+ Add Mapping`, `x` delete, and `Load Launch Control XL MK2 Defaults`.
+  - **Load Safety & Unplug Safety:** Holding `Device` (`Note 105`) + a Hot-Bank pad performs Force Load On-Air with normal smooth transition (`hard_cut = false`); unplugging or disconnecting immediately releases held momentary MIDI FX and resets Soft Takeover.
+- **6-Second Release Sanity Check (`--audio-source test --auto-exit-secs 6`, provisional, laptop-limited):**
+  - Auto-connected live to hardware: `[MIDI] MIDI connected: Launch Control XL`.
+  - `mappings.json` auto-upgraded to `35 keys, 35 MIDI`.
+  - `Frames=358`, `Avg FPS=59.55` (`60.1 FPS` steady at `t=5.0s`), `DeckA=0.78 ms`, `DeckB=1.04 ms`, **`Total GL errors: 0`**, clean exit.
+- **Next step (waiting on user):** Run the `<= 60s` Launch Control XL MK2 desktop verification checklist (faders, Soft Takeover pickup, Hot Banks + `Device` Load Safety, Kills, Strobe/Freeze, Arrows, MIDI Learn, and unplug/replug test).

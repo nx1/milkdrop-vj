@@ -71,8 +71,13 @@ pub mod param {
     pub const DECK_B_NEXT_PRESET: &str = "deck_b.next_preset";
     pub const DECK_A_TEST_BLANK: &str = "deck_a.test_blank";
     pub const BROWSER_LOAD_OFF_AIR: &str = "browser.load_off_air";
+    pub const BROWSER_SELECT_PREV: &str = "browser.select_prev";
+    pub const BROWSER_SELECT_NEXT: &str = "browser.select_next";
     pub const DECK_A_LOAD_SELECTED: &str = "deck_a.load_selected";
     pub const DECK_B_LOAD_SELECTED: &str = "deck_b.load_selected";
+
+    // Milestone 4 (4B-2): MIDI Load Safety modifier (hold Device + Hot Bank pad to Force Load On-Air).
+    pub const MIDI_MODIFIER_FORCE: &str = "midi.modifier_force";
 
     // Milestone 3 (3D): Hot-Preset Banks (`1`–`4` Deck A, `5`–`8` Deck B).
     pub const DECK_A_HOT_BANK_1: &str = "deck_a.hot_bank_1";
@@ -167,7 +172,7 @@ pub struct KeyboardMapping {
     pub force_on_air: bool,
 }
 
-/// One MIDI binding stored in `mappings.json` (parsed and preserved now; driven by `midir` in Milestone 4).
+/// One MIDI binding stored in `mappings.json` (keyed by `(channel, kind, number)`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MidiMapping {
     pub device: String,
@@ -182,6 +187,8 @@ pub struct MidiMapping {
     pub max: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<usize>,
 }
 
 fn is_false(v: &bool) -> bool {
@@ -592,31 +599,89 @@ impl Default for MappingsConfig {
                     force_on_air: false,
                 },
             ],
-            midi: vec![
-                MidiMapping {
-                    device: "*".to_string(),
-                    channel: 1,
-                    kind: "cc".to_string(),
-                    number: 1,
-                    target: param::MIXER_CROSSFADER.to_string(),
-                    mode: MappingMode::Continuous,
-                    min: Some(0.0),
-                    max: Some(1.0),
-                    value: None,
-                },
-                MidiMapping {
-                    device: "*".to_string(),
-                    channel: 1,
-                    kind: "note".to_string(),
-                    number: 36,
-                    target: param::MASTER_BLACKOUT.to_string(),
-                    mode: MappingMode::Toggle,
-                    min: None,
-                    max: None,
-                    value: Some(1.0),
-                },
-            ],
+            midi: Self::launch_control_xl_mk2_defaults(),
         }
+    }
+}
+
+/// Human-readable short label for any canonical Control Bus target (used in MIDI Learn & Pickup hints).
+pub fn target_display_name(target: &str) -> String {
+    match target {
+        param::MIXER_CROSSFADER => "Master Crossfader".to_string(),
+        param::MIXER_BLEND_MODE => "Blend Mode".to_string(),
+        param::MASTER_BLACKOUT => "Emergency Blackout".to_string(),
+        param::AUDIO_INPUT_GAIN => "Input Trim Gain".to_string(),
+        param::DECK_A_EQ_BASS => "Deck A EQ: Bass".to_string(),
+        param::DECK_A_EQ_MID => "Deck A EQ: Mid".to_string(),
+        param::DECK_A_EQ_TREBLE => "Deck A EQ: Treble".to_string(),
+        param::DECK_B_EQ_BASS => "Deck B EQ: Bass".to_string(),
+        param::DECK_B_EQ_MID => "Deck B EQ: Mid".to_string(),
+        param::DECK_B_EQ_TREBLE => "Deck B EQ: Treble".to_string(),
+        param::DECK_A_EQ_BASS_KILL => "Deck A EQ: Bass Kill".to_string(),
+        param::DECK_A_EQ_MID_KILL => "Deck A EQ: Mid Kill".to_string(),
+        param::DECK_A_EQ_TREBLE_KILL => "Deck A EQ: Treble Kill".to_string(),
+        param::DECK_B_EQ_BASS_KILL => "Deck B EQ: Bass Kill".to_string(),
+        param::DECK_B_EQ_MID_KILL => "Deck B EQ: Mid Kill".to_string(),
+        param::DECK_B_EQ_TREBLE_KILL => "Deck B EQ: Treble Kill".to_string(),
+        param::MASTER_FX_HUE => "FX1: Hue Shift".to_string(),
+        param::MASTER_FX_KALEIDOSCOPE => "FX1: Kaleidoscope".to_string(),
+        param::MASTER_FX_INVERT => "FX1: Color Invert".to_string(),
+        param::MASTER_FX_STROBE => "FX2: Strobe".to_string(),
+        param::MASTER_FX_FREEZE => "FX2: Freeze Frame".to_string(),
+        param::MASTER_FX_ZOOM_PUNCH => "FX2: Beat Zoom-Punch".to_string(),
+        param::MASTER_FX1_ROUTE_A => "FX1 Route: Deck A".to_string(),
+        param::MASTER_FX1_ROUTE_B => "FX1 Route: Deck B".to_string(),
+        param::MASTER_FX1_ROUTE_MASTER => "FX1 Route: Master".to_string(),
+        param::MASTER_FX2_ROUTE_A => "FX2 Route: Deck A".to_string(),
+        param::MASTER_FX2_ROUTE_B => "FX2 Route: Deck B".to_string(),
+        param::MASTER_FX2_ROUTE_MASTER => "FX2 Route: Master".to_string(),
+        param::MASTER_BEAT_PULSE => "Master: Manual Beat Pulse".to_string(),
+        param::MASTER_TAP_TEMPO => "Master: Tap Tempo".to_string(),
+        param::MASTER_BEAT_AUTO => "Master: Auto-Pulse Toggle".to_string(),
+        param::MASTER_BEAT_STRENGTH => "Master: Beat Pulse Strength".to_string(),
+        param::BROWSER_SELECT_PREV => "Browser: Previous Row".to_string(),
+        param::BROWSER_SELECT_NEXT => "Browser: Next Row".to_string(),
+        param::BROWSER_LOAD_OFF_AIR => "Browser: Load Off-Air Deck".to_string(),
+        param::DECK_A_LOAD_SELECTED => "Deck A: Load Selected Preset".to_string(),
+        param::DECK_B_LOAD_SELECTED => "Deck B: Load Selected Preset".to_string(),
+        param::DECK_A_HOT_BANK_1 => "Deck A: Hot-Preset Bank 1".to_string(),
+        param::DECK_A_HOT_BANK_2 => "Deck A: Hot-Preset Bank 2".to_string(),
+        param::DECK_A_HOT_BANK_3 => "Deck A: Hot-Preset Bank 3".to_string(),
+        param::DECK_A_HOT_BANK_4 => "Deck A: Hot-Preset Bank 4".to_string(),
+        param::DECK_B_HOT_BANK_1 => "Deck B: Hot-Preset Bank 1".to_string(),
+        param::DECK_B_HOT_BANK_2 => "Deck B: Hot-Preset Bank 2".to_string(),
+        param::DECK_B_HOT_BANK_3 => "Deck B: Hot-Preset Bank 3".to_string(),
+        param::DECK_B_HOT_BANK_4 => "Deck B: Hot-Preset Bank 4".to_string(),
+        param::MIDI_MODIFIER_FORCE => "Modifier: Force Load On-Air (Hold)".to_string(),
+        other => other.to_string(),
+    }
+}
+
+impl MidiMapping {
+    /// Returns a compact `(channel, kind, number)` badge (for example `"Ch1 CC 80"`, `"Ch1 Note 41"`).
+    pub fn short_badge(&self) -> String {
+        match self.kind.to_ascii_lowercase().as_str() {
+            "cc" | "control_change" => format!("Ch{} CC {}", self.channel, self.number),
+            "note" | "note_on" | "note_off" => format!("Ch{} Note {}", self.channel, self.number),
+            "pitch_bend" | "pitchbend" => format!("Ch{} PitchBend", self.channel),
+            other => format!("Ch{} {} {}", self.channel, other, self.number),
+        }
+    }
+
+    pub fn mode_badge(&self) -> &'static str {
+        match self.mode {
+            MappingMode::Continuous => "Cont",
+            MappingMode::Trigger => "Trig",
+            MappingMode::Toggle => "Toggle",
+            MappingMode::Momentary => "Hold",
+            MappingMode::Cycle => "Cycle",
+            MappingMode::Set => "Set",
+            MappingMode::Nudge => "Nudge",
+        }
+    }
+
+    pub fn action_description(&self) -> String {
+        target_display_name(&self.target)
     }
 }
 
@@ -819,6 +884,200 @@ fn modifiers_equal(a: &[String], b: &[String]) -> bool {
 }
 
 impl MappingsConfig {
+    /// Verified Novation Launch Control XL MK2 default profile on User Template #1 (`Ch 1`).
+    /// Matches `midi_profiles/novation_launch_control_xl_mk2.json` 1:1.
+    pub fn launch_control_xl_mk2_defaults() -> Vec<MidiMapping> {
+        let dev = || "Launch Control XL".to_string();
+        let cc_cont = |number: u8, target: &str| MidiMapping {
+            device: dev(),
+            channel: 1,
+            kind: "cc".to_string(),
+            number,
+            target: target.to_string(),
+            mode: MappingMode::Continuous,
+            min: Some(0.0),
+            max: Some(1.0),
+            value: None,
+            steps: None,
+        };
+        let note_btn = |number: u8, target: &str, mode: MappingMode| MidiMapping {
+            device: dev(),
+            channel: 1,
+            kind: "note".to_string(),
+            number,
+            target: target.to_string(),
+            mode,
+            min: None,
+            max: None,
+            value: Some(1.0),
+            steps: None,
+        };
+        let cc_btn = |number: u8, target: &str, mode: MappingMode, steps: Option<usize>| MidiMapping {
+            device: dev(),
+            channel: 1,
+            kind: "cc".to_string(),
+            number,
+            target: target.to_string(),
+            mode,
+            min: None,
+            max: None,
+            value: if steps.is_some() { None } else { Some(1.0) },
+            steps,
+        };
+
+        vec![
+            // Faders 1-4 & 6-8 (Fader 5 / CC 81 left spare)
+            cc_cont(77, param::DECK_A_EQ_BASS),
+            cc_cont(78, param::DECK_A_EQ_MID),
+            cc_cont(79, param::DECK_A_EQ_TREBLE),
+            cc_cont(80, param::MIXER_CROSSFADER),
+            cc_cont(82, param::DECK_B_EQ_TREBLE),
+            cc_cont(83, param::DECK_B_EQ_MID),
+            cc_cont(84, param::DECK_B_EQ_BASS),
+            // Knob Row 1 (Knob Row 2 CC 29-36 reserved for Issue #1 per-deck RGB gain; Row 3 spare)
+            cc_cont(13, param::MASTER_FX_HUE),
+            cc_cont(14, param::MASTER_FX_KALEIDOSCOPE),
+            cc_cont(16, param::AUDIO_INPUT_GAIN),
+            cc_cont(17, param::MASTER_BEAT_STRENGTH),
+            // Track Focus Pads (Row 1): Deck A Hot Banks 1-4 + Deck B Hot Banks 1-4
+            note_btn(41, param::DECK_A_HOT_BANK_1, MappingMode::Trigger),
+            note_btn(42, param::DECK_A_HOT_BANK_2, MappingMode::Trigger),
+            note_btn(43, param::DECK_A_HOT_BANK_3, MappingMode::Trigger),
+            note_btn(44, param::DECK_A_HOT_BANK_4, MappingMode::Trigger),
+            note_btn(57, param::DECK_B_HOT_BANK_1, MappingMode::Trigger),
+            note_btn(58, param::DECK_B_HOT_BANK_2, MappingMode::Trigger),
+            note_btn(59, param::DECK_B_HOT_BANK_3, MappingMode::Trigger),
+            note_btn(60, param::DECK_B_HOT_BANK_4, MappingMode::Trigger),
+            // Track Control Pads (Row 2): EQ Kills (mirrored on Deck B) + FX2 Strobe/Freeze
+            note_btn(73, param::DECK_A_EQ_BASS_KILL, MappingMode::Toggle),
+            note_btn(74, param::DECK_A_EQ_MID_KILL, MappingMode::Toggle),
+            note_btn(75, param::DECK_A_EQ_TREBLE_KILL, MappingMode::Toggle),
+            note_btn(76, param::MASTER_FX_STROBE, MappingMode::Momentary),
+            note_btn(89, param::MASTER_FX_FREEZE, MappingMode::Momentary),
+            note_btn(90, param::DECK_B_EQ_TREBLE_KILL, MappingMode::Toggle),
+            note_btn(91, param::DECK_B_EQ_MID_KILL, MappingMode::Toggle),
+            note_btn(92, param::DECK_B_EQ_BASS_KILL, MappingMode::Toggle),
+            // Side buttons: Device (Force On-Air modifier), Mute (Blackout), Solo (Tap), Rec (Pulse)
+            note_btn(105, param::MIDI_MODIFIER_FORCE, MappingMode::Momentary),
+            note_btn(106, param::MASTER_BLACKOUT, MappingMode::Toggle),
+            note_btn(107, param::MASTER_TAP_TEMPO, MappingMode::Trigger),
+            note_btn(108, param::MASTER_BEAT_PULSE, MappingMode::Trigger),
+            // 4 Arrows (CC buttons: 127 press / 0 release)
+            cc_btn(104, param::BROWSER_SELECT_PREV, MappingMode::Trigger, None),
+            cc_btn(105, param::BROWSER_SELECT_NEXT, MappingMode::Trigger, None),
+            cc_btn(106, param::MIXER_BLEND_MODE, MappingMode::Cycle, Some(BLEND_MODE_COUNT)),
+            cc_btn(107, param::MASTER_FX_INVERT, MappingMode::Momentary, None),
+        ]
+    }
+
+    /// Curated list of Control Bus targets available under `+ Add MIDI Mapping` in MIDI Learn.
+    pub fn midi_learnable_targets() -> &'static [(&'static str, MappingMode, Option<usize>)] {
+        &[
+            (param::MIXER_CROSSFADER, MappingMode::Continuous, None),
+            (param::MIXER_BLEND_MODE, MappingMode::Cycle, Some(BLEND_MODE_COUNT)),
+            (param::MASTER_BLACKOUT, MappingMode::Toggle, None),
+            (param::AUDIO_INPUT_GAIN, MappingMode::Continuous, None),
+            (param::DECK_A_EQ_BASS, MappingMode::Continuous, None),
+            (param::DECK_A_EQ_MID, MappingMode::Continuous, None),
+            (param::DECK_A_EQ_TREBLE, MappingMode::Continuous, None),
+            (param::DECK_B_EQ_BASS, MappingMode::Continuous, None),
+            (param::DECK_B_EQ_MID, MappingMode::Continuous, None),
+            (param::DECK_B_EQ_TREBLE, MappingMode::Continuous, None),
+            (param::DECK_A_EQ_BASS_KILL, MappingMode::Toggle, None),
+            (param::DECK_A_EQ_MID_KILL, MappingMode::Toggle, None),
+            (param::DECK_A_EQ_TREBLE_KILL, MappingMode::Toggle, None),
+            (param::DECK_B_EQ_BASS_KILL, MappingMode::Toggle, None),
+            (param::DECK_B_EQ_MID_KILL, MappingMode::Toggle, None),
+            (param::DECK_B_EQ_TREBLE_KILL, MappingMode::Toggle, None),
+            (param::MASTER_FX_HUE, MappingMode::Continuous, None),
+            (param::MASTER_FX_KALEIDOSCOPE, MappingMode::Continuous, None),
+            (param::MASTER_FX_INVERT, MappingMode::Momentary, None),
+            (param::MASTER_FX_STROBE, MappingMode::Momentary, None),
+            (param::MASTER_FX_FREEZE, MappingMode::Momentary, None),
+            (param::MASTER_FX_ZOOM_PUNCH, MappingMode::Toggle, None),
+            (param::MASTER_FX1_ROUTE_A, MappingMode::Toggle, None),
+            (param::MASTER_FX1_ROUTE_B, MappingMode::Toggle, None),
+            (param::MASTER_FX1_ROUTE_MASTER, MappingMode::Toggle, None),
+            (param::MASTER_FX2_ROUTE_A, MappingMode::Toggle, None),
+            (param::MASTER_FX2_ROUTE_B, MappingMode::Toggle, None),
+            (param::MASTER_FX2_ROUTE_MASTER, MappingMode::Toggle, None),
+            (param::MASTER_BEAT_PULSE, MappingMode::Trigger, None),
+            (param::MASTER_TAP_TEMPO, MappingMode::Trigger, None),
+            (param::MASTER_BEAT_AUTO, MappingMode::Toggle, None),
+            (param::MASTER_BEAT_STRENGTH, MappingMode::Continuous, None),
+            (param::BROWSER_SELECT_PREV, MappingMode::Trigger, None),
+            (param::BROWSER_SELECT_NEXT, MappingMode::Trigger, None),
+            (param::BROWSER_LOAD_OFF_AIR, MappingMode::Trigger, None),
+            (param::DECK_A_LOAD_SELECTED, MappingMode::Trigger, None),
+            (param::DECK_B_LOAD_SELECTED, MappingMode::Trigger, None),
+            (param::DECK_A_HOT_BANK_1, MappingMode::Trigger, None),
+            (param::DECK_A_HOT_BANK_2, MappingMode::Trigger, None),
+            (param::DECK_A_HOT_BANK_3, MappingMode::Trigger, None),
+            (param::DECK_A_HOT_BANK_4, MappingMode::Trigger, None),
+            (param::DECK_B_HOT_BANK_1, MappingMode::Trigger, None),
+            (param::DECK_B_HOT_BANK_2, MappingMode::Trigger, None),
+            (param::DECK_B_HOT_BANK_3, MappingMode::Trigger, None),
+            (param::DECK_B_HOT_BANK_4, MappingMode::Trigger, None),
+            (param::MIDI_MODIFIER_FORCE, MappingMode::Momentary, None),
+        ]
+    }
+
+    /// Finds all MIDI mappings matching `(channel, kind, number)` (`channel` is 1-based `1..=16`).
+    pub fn find_midi_matches(&self, channel: u8, kind: &str, number: u8) -> Vec<MidiMapping> {
+        self.midi
+            .iter()
+            .filter(|m| {
+                m.channel == channel
+                    && m.kind.eq_ignore_ascii_case(kind)
+                    && m.number == number
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Updates `(device, channel, kind, number)` of MIDI binding `index` and returns any conflicting index.
+    pub fn remap_midi(
+        &mut self,
+        index: usize,
+        device: String,
+        channel: u8,
+        kind: String,
+        number: u8,
+    ) -> Option<usize> {
+        let conflict = self.midi.iter().enumerate().find_map(|(i, m)| {
+            if i != index
+                && m.channel == channel
+                && m.kind.eq_ignore_ascii_case(&kind)
+                && m.number == number
+            {
+                Some(i)
+            } else {
+                None
+            }
+        });
+        if let Some(slot) = self.midi.get_mut(index) {
+            slot.device = device;
+            slot.channel = channel;
+            slot.kind = kind;
+            slot.number = number;
+        }
+        conflict
+    }
+
+    /// Upgrades older Milestone 2/3 `mappings.json` files that still contain only the 2 generic
+    /// placeholder MIDI bindings (`device == "*"`) to the verified Launch Control XL MK2 profile,
+    /// without touching any user-edited MIDI mappings.
+    pub fn upgrade_legacy_placeholder_midi(&mut self) -> bool {
+        let is_legacy_placeholder = self.midi.is_empty()
+            || (self.midi.len() <= 2 && self.midi.iter().all(|m| m.device == "*"));
+        if is_legacy_placeholder {
+            self.midi = Self::launch_control_xl_mk2_defaults();
+            true
+        } else {
+            false
+        }
+    }
+
     /// Finds all keyboard mappings matching `(key_name, shift, ctrl, alt)`.
     pub fn find_keyboard_matches(
         &self,
@@ -924,7 +1183,11 @@ impl MappingsConfig {
                     path.display()
                 ));
             }
-            if cfg.merge_missing_default_targets() > 0 {
+            let mut changed = cfg.merge_missing_default_targets() > 0;
+            if cfg.upgrade_legacy_placeholder_midi() {
+                changed = true;
+            }
+            if changed {
                 cfg.save(path)?;
             }
             Ok((cfg, false))
@@ -1372,5 +1635,61 @@ mod tests {
         assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_A));
         assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_B));
         assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_MASTER));
+    }
+
+    #[test]
+    fn launch_control_xl_defaults_match_verified_hardware_and_detect_conflicts() {
+        let mut cfg = MappingsConfig::default();
+        assert_eq!(cfg.midi.len(), 35);
+
+        // Verify key Launch Control XL MK2 mappings on Ch 1:
+        // Crossfader on Fader 4 (CC 80), Deck B EQ mirrored (CC 82/83/84), Device modifier (Note 105),
+        // Arrow Left Blend Mode Cycle (CC 106).
+        let xfade = cfg.find_midi_matches(1, "cc", 80);
+        assert_eq!(xfade.len(), 1);
+        assert_eq!(xfade[0].target, param::MIXER_CROSSFADER);
+        assert_eq!(xfade[0].mode, MappingMode::Continuous);
+
+        let deck_b_treble = cfg.find_midi_matches(1, "cc", 82);
+        assert_eq!(deck_b_treble[0].target, param::DECK_B_EQ_TREBLE);
+
+        let force_mod = cfg.find_midi_matches(1, "note", 105);
+        assert_eq!(force_mod[0].target, param::MIDI_MODIFIER_FORCE);
+        assert_eq!(force_mod[0].mode, MappingMode::Momentary);
+
+        let blend_arrow = cfg.find_midi_matches(1, "cc", 106);
+        assert_eq!(blend_arrow[0].target, param::MIXER_BLEND_MODE);
+        assert_eq!(blend_arrow[0].mode, MappingMode::Cycle);
+        assert_eq!(blend_arrow[0].steps, Some(BLEND_MODE_COUNT));
+
+        // Knob Row 2 (CC 29-36) must stay unmapped (reserved for Issue #1 RGB gain).
+        for cc in 29..=36 {
+            assert!(cfg.find_midi_matches(1, "cc", cc).is_empty());
+        }
+
+        // Remapping a row onto an existing (channel, kind, number) reports the conflict index.
+        let conflict = cfg.remap_midi(0, "Launch Control XL".to_string(), 1, "cc".to_string(), 80);
+        assert!(conflict.is_some());
+
+        // Legacy 2-entry placeholder config upgrades automatically, while custom bindings stay untouched.
+        let mut legacy = MappingsConfig {
+            schema_version: 1,
+            keyboard: vec![],
+            midi: vec![MidiMapping {
+                device: "*".to_string(),
+                channel: 1,
+                kind: "cc".to_string(),
+                number: 1,
+                target: param::MIXER_CROSSFADER.to_string(),
+                mode: MappingMode::Continuous,
+                min: Some(0.0),
+                max: Some(1.0),
+                value: None,
+                steps: None,
+            }],
+        };
+        assert!(legacy.upgrade_legacy_placeholder_midi());
+        assert_eq!(legacy.midi.len(), 35);
+        assert!(!legacy.upgrade_legacy_placeholder_midi());
     }
 }

@@ -65,12 +65,17 @@ use milkdrop_vj::audio::{
     apply_input_trim_and_measure, AudioDeviceInfo, AudioDeviceKind, AudioSource,
 };
 use milkdrop_vj::control::{
-    normalize_modifiers, param, ControlBus, MappingMode, MappingsConfig, BLEND_MODE_COUNT,
+    normalize_modifiers, param, ControlBus, MappingMode, MappingsConfig, MidiMapping,
+    BLEND_MODE_COUNT,
 };
 use milkdrop_vj::deck::{
     init_gl_loader_for_projectm, max_pcm_samples_per_channel, projectm_version_string,
 };
 use milkdrop_vj::hot_banks::HotBankStore;
+use milkdrop_vj::midi::{
+    coalesce_midi_events, MidiConnectionState, MidiInputEngine, MidiMsgKind, SoftTakeoverState,
+    TakeoverOutcome,
+};
 use milkdrop_vj::playlists::{CollectionFilter, PlaylistStore};
 use milkdrop_vj::preset_browser::{
     discover_immediate_starter_presets, filter_preset_indices, PresetEntry, PresetScannerHandle,
@@ -92,8 +97,8 @@ use crate::projector::{
 use crate::render_deck::RenderDeck;
 use crate::ui::{
     apply_dark_venue_style, draw_console_ui, AudioBadgeState, ConsoleUiState, DeckUiSnapshot,
-    HotBankAction, LastLoadSummary, LoadGuardState, PlaylistAction, TopBarAction,
-    UiInteractionState,
+    HotBankAction, LastLoadSummary, LoadGuardState, MidiMappingAction, PlaylistAction,
+    TopBarAction, UiInteractionState,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,7 +163,7 @@ struct ConsoleState {
     main_context: PossiblyCurrentContext,
     main_gl: Arc<glow::Context>,
 
-    // Unified Control Bus + mappings.json + 2-click Load Safety guard + keyboard/focus state
+    // Unified Control Bus + mappings.json + 2-click Load Safety guard + keyboard/MIDI/focus state
     bus: ControlBus,
     load_guard: LoadGuardState,
     interact: UiInteractionState,
@@ -166,6 +171,18 @@ struct ConsoleState {
     held_momentary_targets: Vec<String>,
     blackout_alpha: f32,
     mappings_status: String,
+
+    // Stage 4B-2: USB MIDI input engine (background WinMM worker; zero GL calls), Soft Takeover,
+    // last-seen channel display, and Load Safety `Device` modifier.
+    midi_engine: MidiInputEngine,
+    midi_state: MidiConnectionState,
+    midi_ports: Vec<String>,
+    midi_selected_port: Option<String>,
+    midi_last_seen_channel: Option<u8>,
+    midi_last_seen_badge: Option<String>,
+    soft_takeover: SoftTakeoverState,
+    midi_force_held: bool,
+    held_midi_momentary_targets: Vec<String>,
 
     // GPU info & automated resolution-toggle test counter
     gpu_label: String,
@@ -252,7 +269,7 @@ impl ConsoleState {
     fn initialize(event_loop: &ActiveEventLoop, config: CliConfig) -> Result<Self, String> {
         let mut logger = GlErrorLogger::open(&config.log_path)?;
         logger.log_info(
-            "Milestone 4 Stage 4A: Audio Input Devices (Line-In/USB + Loopback), Trim Gain, Raw CLIP & Post-Gain OVER",
+            "Milestone 4 Stage 4B-2: USB MIDI Input Engine, Launch Control XL MK2 Profile, Soft Takeover (Pickup), & MIDI Learn",
         );
         logger.log_info(&format!(
             "Deck render resolution: {}x{} (default 1280x720 per Light-Load Rules) | measure_gpu={}",
@@ -265,17 +282,21 @@ impl ConsoleState {
         let (mappings_cfg, created_new) = MappingsConfig::load_or_create_default(mappings_path)?;
         let mappings_status = if created_new {
             format!(
-                "Bus: mappings.json created ({} keys)",
-                mappings_cfg.keyboard.len()
+                "Bus: mappings.json created ({} keys, {} MIDI)",
+                mappings_cfg.keyboard.len(),
+                mappings_cfg.midi.len()
             )
         } else {
             format!(
-                "Bus: mappings.json loaded ({} keys)",
-                mappings_cfg.keyboard.len()
+                "Bus: mappings.json ({} keys, {} MIDI)",
+                mappings_cfg.keyboard.len(),
+                mappings_cfg.midi.len()
             )
         };
         logger.log_info(&mappings_status);
         let bus = ControlBus::new(mappings_cfg);
+        let midi_engine = MidiInputEngine::start();
+        logger.log_info("[MIDI] Started non-blocking USB MIDI input worker (Auto -> Launch Control XL)");
 
         // 1b. Load Favorites & Curated Playlists (`playlists.json`, gitignored).
         let playlists_path = PathBuf::from("playlists.json");
@@ -351,7 +372,7 @@ impl ConsoleState {
 
         let window_attrs = Window::default_attributes()
             .with_title(format!(
-                "MilkDrop VJ — Stage 4A Console & Audio Inputs ({}x{} decks)",
+                "MilkDrop VJ — Stage 4B-2 Console & USB MIDI ({}x{} decks)",
                 config.deck_width, config.deck_height
             ))
             .with_inner_size(LogicalSize::new(1440.0, 860.0))
@@ -591,6 +612,15 @@ impl ConsoleState {
             held_momentary_targets: Vec::new(),
             blackout_alpha: 0.0,
             mappings_status,
+            midi_engine,
+            midi_state: MidiConnectionState::Disconnected,
+            midi_ports: Vec::new(),
+            midi_selected_port: None,
+            midi_last_seen_channel: None,
+            midi_last_seen_badge: None,
+            soft_takeover: SoftTakeoverState::new(),
+            midi_force_held: false,
+            held_midi_momentary_targets: Vec::new(),
             gpu_label,
             gpu_is_intel,
             res_toggles_done: 0,
@@ -882,6 +912,28 @@ impl ConsoleState {
                 TopBarAction::RefreshMonitors => {
                     self.pending_projector_cmd = Some(ProjectorCommand::RefreshMonitors);
                 }
+                TopBarAction::MidiSelectAuto => {
+                    self.midi_selected_port = None;
+                    self.midi_engine.select_auto();
+                    self.logger
+                        .log_info("[MIDI] Port mode -> Auto (Launch Control XL)");
+                }
+                TopBarAction::MidiSelectPort(port_name) => {
+                    self.midi_selected_port = Some(port_name.clone());
+                    self.midi_engine.select_port(port_name.clone());
+                    self.logger
+                        .log_info(&format!("[MIDI] Selecting port -> `{port_name}`"));
+                }
+                TopBarAction::MidiDisconnect => {
+                    self.midi_selected_port = None;
+                    self.midi_engine.disconnect();
+                    self.release_held_midi_controls();
+                    self.soft_takeover.reset_all();
+                    self.logger.log_info("[MIDI] User disconnected MIDI input");
+                }
+                TopBarAction::MidiRefreshPorts => {
+                    self.midi_engine.refresh_ports();
+                }
             }
         }
     }
@@ -1041,7 +1093,7 @@ impl ConsoleState {
         self.config.deck_width = new_w;
         self.config.deck_height = new_h;
         self.window.set_title(&format!(
-            "MilkDrop VJ — Stage 4A Console & Audio Inputs ({new_w}x{new_h} decks)"
+            "MilkDrop VJ — Stage 4B-2 Console & USB MIDI ({new_w}x{new_h} decks)"
         ));
 
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -1359,19 +1411,26 @@ impl ConsoleState {
         if self.interact.request_reset_defaults {
             self.interact.request_reset_defaults = false;
             self.bus.mappings = MappingsConfig::default();
+            self.soft_takeover.reset_all();
             match self.bus.mappings.save(Path::new("mappings.json")) {
                 Ok(()) => {
                     self.mappings_status = format!(
-                        "Bus: mappings.json reset ({} keys)",
-                        self.bus.mappings.keyboard.len()
+                        "Bus: mappings.json reset ({} keys, {} MIDI)",
+                        self.bus.mappings.keyboard.len(),
+                        self.bus.mappings.midi.len()
                     );
-                    self.interact.remap_feedback =
-                        Some("Restored default key bindings and saved mappings.json.".to_string());
-                    self.logger.log_info("Mappings reset to defaults and saved to mappings.json");
+                    self.interact.remap_feedback = Some(
+                        "Restored default keyboard + Launch Control XL MK2 MIDI bindings and saved mappings.json."
+                            .to_string(),
+                    );
+                    self.logger.log_info(
+                        "Mappings reset to defaults (keyboard + LCXL MK2) and saved to mappings.json",
+                    );
                 }
                 Err(e) => {
                     self.interact.remap_feedback = Some(format!("Save failed: {e}"));
-                    self.logger.log_info(&format!("[ERROR] Failed to save mappings.json: {e}"));
+                    self.logger
+                        .log_info(&format!("[ERROR] Failed to save mappings.json: {e}"));
                 }
             }
         }
@@ -1486,6 +1545,12 @@ impl ConsoleState {
                         self.load_deck_preset(false, sel_idx, smooth);
                     }
                 }
+                param::BROWSER_SELECT_PREV => {
+                    self.step_browser_selection(-1);
+                }
+                param::BROWSER_SELECT_NEXT => {
+                    self.step_browser_selection(1);
+                }
                 param::MASTER_BEAT_PULSE => {
                     let strength = self.bus.get(param::MASTER_BEAT_STRENGTH);
                     self.beat_pulse.trigger_pulse(strength);
@@ -1594,7 +1659,7 @@ impl ConsoleState {
 
         if air_state.is_protected() && !force_on_air {
             self.interact.show_toast(format!(
-                "{deck_lbl} is ON-AIR/MIXED — press Ctrl+{hint} to force load Hot Bank [{hint}]"
+                "{deck_lbl} is ON-AIR/MIXED — press Ctrl+{hint} or hold MIDI Device + pad to force load Hot Bank [{hint}]"
             ));
             return;
         }
@@ -1658,9 +1723,17 @@ impl ConsoleState {
         let ctrl = self.modifiers.control_key();
         let alt = self.modifiers.alt_key();
 
-        // 1. Keys Remapping Modal active: capture replacement key or close on Esc; pause all live keys.
+        // 1. Keys & MIDI Learn Modal active: capture replacement key or cancel MIDI Learn on Esc; pause all live keys.
         if self.interact.keys_modal_open {
             if !pressed {
+                return true;
+            }
+            if self.interact.midi_learning_idx.is_some() {
+                if code == KeyCode::Escape {
+                    self.interact.midi_learning_idx = None;
+                    self.interact.remap_feedback = Some("MIDI Learn cancelled.".to_string());
+                    return true;
+                }
                 return true;
             }
             if let Some(idx) = self.interact.remapping_idx {
@@ -1851,6 +1924,318 @@ impl ConsoleState {
         }
     }
 
+    /// Safely releases any held momentary MIDI controls (Strobe/Freeze/Invert and Force modifier)
+    /// when a MIDI controller is unplugged, disconnected, or the app shuts down.
+    fn release_held_midi_controls(&mut self) {
+        self.midi_force_held = false;
+        for target in self.held_midi_momentary_targets.drain(..) {
+            self.bus.set(&target, 0.0);
+        }
+    }
+
+    /// Applies queued MIDI Learn modal edits (`Load Launch Control XL MK2 Defaults`, `+ Add`, `Delete`).
+    fn process_midi_mapping_actions(&mut self) {
+        if self.interact.midi_mapping_actions.is_empty() {
+            return;
+        }
+        let actions: Vec<MidiMappingAction> =
+            std::mem::take(&mut self.interact.midi_mapping_actions);
+        let mut dirty = false;
+
+        for action in actions {
+            match action {
+                MidiMappingAction::LoadLcxlDefaults => {
+                    self.bus.mappings.midi = MappingsConfig::launch_control_xl_mk2_defaults();
+                    self.soft_takeover.reset_all();
+                    self.interact.midi_learning_idx = None;
+                    dirty = true;
+                    let msg = format!(
+                        "Loaded Launch Control XL MK2 defaults ({} Ch 1 bindings) and saved mappings.json.",
+                        self.bus.mappings.midi.len()
+                    );
+                    self.logger.log_info(&format!("[MIDI] {msg}"));
+                    self.interact.remap_feedback = Some(msg.clone());
+                    self.interact.show_toast("Loaded Launch Control XL MK2 default MIDI profile");
+                }
+                MidiMappingAction::AddTargetAndLearn {
+                    target,
+                    mode,
+                    steps,
+                } => {
+                    let device = self
+                        .midi_state
+                        .connected_port_name()
+                        .unwrap_or("Launch Control XL")
+                        .to_string();
+                    let new_idx = self.bus.mappings.midi.len();
+                    let desc = milkdrop_vj::control::target_display_name(&target);
+                    self.bus.mappings.midi.push(MidiMapping {
+                        device,
+                        channel: self.midi_last_seen_channel.unwrap_or(1),
+                        kind: if mode == MappingMode::Continuous {
+                            "cc".to_string()
+                        } else {
+                            "note".to_string()
+                        },
+                        number: 0,
+                        target,
+                        mode,
+                        min: if mode == MappingMode::Continuous {
+                            Some(0.0)
+                        } else {
+                            None
+                        },
+                        max: if mode == MappingMode::Continuous {
+                            Some(1.0)
+                        } else {
+                            None
+                        },
+                        value: if mode == MappingMode::Continuous || steps.is_some() {
+                            None
+                        } else {
+                            Some(1.0)
+                        },
+                        steps,
+                    });
+                    self.interact.midi_learning_idx = Some(new_idx);
+                    self.interact.remap_feedback = Some(format!(
+                        "Added `{desc}` — move any MIDI knob, fader, or button now (Esc cancels)..."
+                    ));
+                    dirty = true;
+                }
+                MidiMappingAction::Delete(idx) => {
+                    if idx < self.bus.mappings.midi.len() {
+                        let removed = self.bus.mappings.midi.remove(idx);
+                        if let Some(learn_idx) = self.interact.midi_learning_idx {
+                            if learn_idx == idx {
+                                self.interact.midi_learning_idx = None;
+                            } else if learn_idx > idx {
+                                self.interact.midi_learning_idx = Some(learn_idx - 1);
+                            }
+                        }
+                        self.soft_takeover.reset_all();
+                        dirty = true;
+                        let msg = format!(
+                            "Removed MIDI mapping `{}` ({}).",
+                            removed.action_description(),
+                            removed.short_badge()
+                        );
+                        self.logger.log_info(&format!("[MIDI] {msg}"));
+                        self.interact.remap_feedback = Some(msg);
+                    }
+                }
+            }
+        }
+
+        if dirty {
+            match self.bus.mappings.save(Path::new("mappings.json")) {
+                Ok(()) => {
+                    self.mappings_status = format!(
+                        "Bus: mappings.json ({} keys, {} MIDI)",
+                        self.bus.mappings.keyboard.len(),
+                        self.bus.mappings.midi.len()
+                    );
+                }
+                Err(e) => {
+                    let msg = format!("Failed to save mappings.json: {e}");
+                    self.logger.log_info(&format!("[ERROR] {msg}"));
+                    self.interact.remap_feedback = Some(msg);
+                }
+            }
+        }
+    }
+
+    /// Drains non-blocking USB MIDI status updates and incoming events once per frame (main thread).
+    /// Coalesces continuous CC floods, routes MIDI Learn capture, enforces Soft Takeover (Pickup),
+    /// and applies Load Safety (`Device` modifier for Force Load On-Air).
+    fn poll_midi_events(&mut self) {
+        // 1. Apply background port/connection updates (hot-plug, unplug, port-busy).
+        for upd in self.midi_engine.drain_status_updates() {
+            if upd.connection_lost {
+                self.release_held_midi_controls();
+                self.soft_takeover.reset_all();
+            }
+            self.midi_ports = upd.ports;
+            self.midi_state = upd.state;
+            if let Some(notice) = upd.notice {
+                self.logger.log_info(&format!("[MIDI] {notice}"));
+                self.interact.show_toast(notice);
+            }
+        }
+
+        // 2. Drain raw events from the MIDI callback channel.
+        let raw_events = self.midi_engine.drain_events();
+        if raw_events.is_empty() {
+            return;
+        }
+
+        if let Some(last) = raw_events.last() {
+            self.midi_last_seen_channel = Some(last.channel);
+            self.midi_last_seen_badge = Some(last.short_badge());
+        }
+
+        // 3. Explicit MIDI Learn capture mode: pause live MIDI actions and bind the next control.
+        if let Some(learn_idx) = self.interact.midi_learning_idx {
+            // Prefer button presses (`pressed == Some(true)`) over releases so releasing a pad
+            // never accidentally binds after pressing, while continuous faders/knobs bind immediately.
+            let candidate = raw_events.iter().copied().find(|ev| match ev.kind {
+                MidiMsgKind::Note => ev.pressed == Some(true),
+                MidiMsgKind::Cc => ev.raw_value > 0,
+                MidiMsgKind::PitchBend => true,
+            });
+            if let Some(ev) = candidate {
+                let device = self
+                    .midi_state
+                    .connected_port_name()
+                    .unwrap_or("MIDI")
+                    .to_string();
+                let conflict = self.bus.mappings.remap_midi(
+                    learn_idx,
+                    device,
+                    ev.channel,
+                    ev.kind.as_str().to_string(),
+                    ev.number,
+                );
+                let badge = self
+                    .bus
+                    .mappings
+                    .midi
+                    .get(learn_idx)
+                    .map(|m| m.short_badge())
+                    .unwrap_or_default();
+                let action = self
+                    .bus
+                    .mappings
+                    .midi
+                    .get(learn_idx)
+                    .map(|m| m.action_description())
+                    .unwrap_or_default();
+                self.soft_takeover.reset_all();
+                match self.bus.mappings.save(Path::new("mappings.json")) {
+                    Ok(()) => {
+                        let conflict_note = conflict
+                            .and_then(|ci| self.bus.mappings.midi.get(ci))
+                            .map(|other| {
+                                format!(
+                                    " (WARNING: also bound to `{}`)",
+                                    other.action_description()
+                                )
+                            })
+                            .unwrap_or_default();
+                        let msg = format!("MIDI Learned `{action}` -> [{badge}]{conflict_note}");
+                        self.logger.log_info(&format!("[MIDI-LEARN] {msg}"));
+                        self.interact.remap_feedback = Some(msg.clone());
+                        self.interact.show_toast(msg);
+                        self.mappings_status = format!(
+                            "Bus: mappings.json ({} keys, {} MIDI)",
+                            self.bus.mappings.keyboard.len(),
+                            self.bus.mappings.midi.len()
+                        );
+                    }
+                    Err(e) => {
+                        let msg = format!("Failed to save mappings.json: {e}");
+                        self.logger.log_info(&format!("[ERROR] {msg}"));
+                        self.interact.remap_feedback = Some(msg);
+                    }
+                }
+                self.interact.midi_learning_idx = None;
+            }
+            return;
+        }
+
+        // 4. Coalesce continuous fader/knob/pitch-bend floods while preserving button edge order.
+        let coalesced = coalesce_midi_events(raw_events, |ev| {
+            ev.kind == MidiMsgKind::PitchBend
+                || self
+                    .bus
+                    .mappings
+                    .find_midi_matches(ev.channel, ev.kind.as_str(), ev.number)
+                    .iter()
+                    .any(|m| m.mode == MappingMode::Continuous)
+        });
+
+        // 5. Route each coalesced MIDI event through Soft Takeover and the Control Bus.
+        for ev in coalesced {
+            let matches =
+                self.bus
+                    .mappings
+                    .find_midi_matches(ev.channel, ev.kind.as_str(), ev.number);
+            if matches.is_empty() {
+                continue;
+            }
+            let key = ev.key();
+            let badge = ev.short_badge();
+
+            for mapping in matches {
+                match mapping.mode {
+                    MappingMode::Continuous => {
+                        let min_v = mapping.min.unwrap_or(0.0);
+                        let max_v = mapping.max.unwrap_or(1.0);
+                        let mapped = (min_v + (max_v - min_v) * ev.norm).clamp(0.0, 1.0);
+                        let current_bus = self.bus.get(&mapping.target);
+                        if let TakeoverOutcome::Apply(val) = self.soft_takeover.process(
+                            key,
+                            &mapping.target,
+                            mapped,
+                            current_bus,
+                            &badge,
+                        ) {
+                            self.bus.set(&mapping.target, val);
+                        }
+                    }
+                    MappingMode::Trigger => {
+                        if ev.pressed == Some(true) {
+                            // Hold `Device` (`midi.modifier_force`) + Hot Bank / Load pad for
+                            // Force Load On-Air with normal smooth transition (`hard_cut = false`).
+                            let force = self.midi_force_held
+                                && (param::parse_hot_bank_target(&mapping.target).is_some()
+                                    || mapping.target == param::DECK_A_LOAD_SELECTED
+                                    || mapping.target == param::DECK_B_LOAD_SELECTED);
+                            self.bus.trigger(&mapping.target, false, force);
+                        }
+                    }
+                    MappingMode::Toggle => {
+                        if ev.pressed == Some(true) {
+                            self.bus.toggle(&mapping.target);
+                        }
+                    }
+                    MappingMode::Momentary => {
+                        let pressed = ev.pressed.unwrap_or(false);
+                        if mapping.target == param::MIDI_MODIFIER_FORCE {
+                            self.midi_force_held = pressed;
+                        } else if pressed {
+                            self.bus.set(&mapping.target, mapping.value.unwrap_or(1.0));
+                            if !self.held_midi_momentary_targets.contains(&mapping.target) {
+                                self.held_midi_momentary_targets
+                                    .push(mapping.target.clone());
+                            }
+                        } else {
+                            self.bus.set(&mapping.target, 0.0);
+                            self.held_midi_momentary_targets
+                                .retain(|t| t != &mapping.target);
+                        }
+                    }
+                    MappingMode::Cycle => {
+                        if ev.pressed == Some(true) {
+                            let steps = mapping.steps.unwrap_or(BLEND_MODE_COUNT);
+                            self.bus.cycle(&mapping.target, steps);
+                        }
+                    }
+                    MappingMode::Set => {
+                        if ev.pressed == Some(true) {
+                            self.bus.set(&mapping.target, mapping.value.unwrap_or(0.0));
+                        }
+                    }
+                    MappingMode::Nudge => {
+                        if ev.pressed == Some(true) {
+                            self.bus.nudge(&mapping.target, mapping.value.unwrap_or(0.05));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn step_browser_selection(&mut self, delta: isize) {
         let len = self.filtered_indices.len();
         if len == 0 {
@@ -1965,13 +2350,15 @@ impl ConsoleState {
         }
         self.frame_count += 1;
 
-        // 0. Poll non-blocking background workers (preset scanner, audio switch/enum),
-        //    apply Top Bar & playlist actions, and refresh filtered preset view if needed.
+        // 0. Poll non-blocking background workers (preset scanner, audio switch/enum, USB MIDI),
+        //    apply Top Bar, playlist, hot-bank, & MIDI actions, and refresh filtered preset view.
         self.poll_preset_scanner();
         self.poll_audio_background_tasks();
         self.process_top_bar_actions();
         self.process_playlist_actions();
         self.process_hot_bank_actions();
+        self.process_midi_mapping_actions();
+        self.poll_midi_events();
         self.refresh_filtered_presets_if_needed();
 
         // Optional automated resolution-toggle verification (`--test-res-toggles N`).
@@ -2295,6 +2682,10 @@ impl ConsoleState {
             AudioMode::SyntheticTest => "Test Audio",
         };
 
+        let midi_pickup_hint = self
+            .soft_takeover
+            .latest_active_hint(|t| self.bus.get(t), Duration::from_secs(3));
+
         let ui_state = ConsoleUiState {
             audio_is_live: self.audio_mode == AudioMode::LiveWasapi,
             audio_source_label,
@@ -2353,6 +2744,14 @@ impl ConsoleState {
             scan_status: &self.scan_status,
             playlists: &self.playlists,
             hot_banks: &self.hot_banks,
+            midi_state: &self.midi_state,
+            midi_ports: &self.midi_ports,
+            midi_selected_port: self.midi_selected_port.as_deref(),
+            midi_last_seen_channel: self.midi_last_seen_channel,
+            midi_last_seen_badge: self.midi_last_seen_badge.as_deref(),
+            midi_force_held: self.midi_force_held,
+            midi_pickup_hint: midi_pickup_hint.as_ref(),
+            soft_takeover: &self.soft_takeover,
         };
 
         let bus_ref = &mut self.bus;
@@ -2536,7 +2935,8 @@ impl ConsoleState {
         };
         let end_mem = current_process_memory_mb();
 
-        self.logger.log_info("=== Stage 4A Shutdown Summary (provisional, laptop-limited) ===");
+        self.release_held_midi_controls();
+        self.logger.log_info("=== Stage 4B-2 Shutdown Summary (provisional, laptop-limited) ===");
         self.logger.log_info(&format!(
             "Elapsed: {:.2}s | Frames: {} | Avg FPS: {:.2} | Total GL errors: {}",
             elapsed,
@@ -2603,7 +3003,7 @@ impl ConsoleState {
         self.live_capture.take();
 
         println!(
-            "Stage 4A closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
+            "Stage 4B-2 closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
             self.frame_count,
             avg_fps,
             self.presets.len(),
@@ -2876,7 +3276,7 @@ fn parse_cli_args() -> Result<CliConfig, String> {
         auto_exit_secs: None,
         test_res_toggles: 0,
         test_projector_windowed: false,
-        log_path: PathBuf::from("logs").join("stage_4a.log"),
+        log_path: PathBuf::from("logs").join("stage_4b2.log"),
     };
 
     let mut args = std::env::args().skip(1);

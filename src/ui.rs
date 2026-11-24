@@ -23,8 +23,11 @@ use crate::mixer::{BlendMode, DeckAirState};
 use crate::projector::{DisplayMonitorInfo, ProjectorTarget};
 use crate::render_deck::BlankDeckStatus;
 use milkdrop_vj::audio::{input_gain_norm_to_db, AudioDeviceInfo, AudioDeviceKind};
-use milkdrop_vj::control::{param, ControlBus, MappingMode, BLEND_MODE_COUNT};
+use milkdrop_vj::control::{
+    param, target_display_name, ControlBus, MappingMode, MappingsConfig, BLEND_MODE_COUNT,
+};
 use milkdrop_vj::hot_banks::{HotBankStore, HOT_BANK_SLOTS_PER_DECK};
+use milkdrop_vj::midi::{MidiConnectionState, PickupHint, SoftTakeoverState};
 use milkdrop_vj::playlists::{CollectionFilter, PlaylistStore};
 use milkdrop_vj::preset_browser::{PresetEntry, ScanStatus, WeightFilter};
 use milkdrop_vj::preset_meta::{ComplexityTier, PresetComplexity};
@@ -117,6 +120,30 @@ pub enum TopBarAction {
     OpenProjector(ProjectorTarget),
     CloseProjector,
     RefreshMonitors,
+    MidiSelectAuto,
+    MidiSelectPort(String),
+    MidiDisconnect,
+    MidiRefreshPorts,
+}
+
+/// Active tab inside the `Keys & MIDI Mappings (mappings.json)` modal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MappingsModalTab {
+    #[default]
+    Keyboard,
+    Midi,
+}
+
+/// MIDI mapping table mutations emitted by the MIDI Learn tab and saved to `mappings.json`.
+#[derive(Debug, Clone)]
+pub enum MidiMappingAction {
+    LoadLcxlDefaults,
+    AddTargetAndLearn {
+        target: String,
+        mode: MappingMode,
+        steps: Option<usize>,
+    },
+    Delete(usize),
 }
 
 /// User curation actions emitted by UI widgets and persisted to `playlists.json` by `main.rs`.
@@ -191,14 +218,20 @@ pub struct UiInteractionState {
     pub request_focus_search: bool,
     /// Set by `Esc` or `Enter` in Typing Mode to return focus cleanly to performance keys.
     pub request_blur_search: bool,
-    /// True while the `Keyboard Mappings (mappings.json)` modal is open.
+    /// True while the `Keys & MIDI Mappings (mappings.json)` modal is open.
     pub keys_modal_open: bool,
+    /// Active tab (`Keyboard` or `MIDI Learn`) inside the Keys & MIDI modal.
+    pub mappings_tab: MappingsModalTab,
     /// Index in `bus.mappings.keyboard` currently capturing a replacement key press.
     pub remapping_idx: Option<usize>,
-    /// Status text shown inside the Keys modal (save confirmation or conflict warning).
+    /// Index in `bus.mappings.midi` currently capturing an incoming MIDI control (`MIDI Learn`).
+    pub midi_learning_idx: Option<usize>,
+    /// Status text shown inside the Keys & MIDI modal (save confirmation or conflict warning).
     pub remap_feedback: Option<String>,
-    /// Set when the user clicks `Reset Defaults` in the Keys modal.
+    /// Set when the user clicks `Reset Keyboard Defaults` in the Keys modal.
     pub request_reset_defaults: bool,
+    /// Queued MIDI mapping table edits handled and saved to `mappings.json` by `main.rs`.
+    pub midi_mapping_actions: Vec<MidiMappingAction>,
     /// True while the `Curated Playlists (playlists.json)` manager modal is open.
     pub playlists_modal_open: bool,
     /// Text buffer for creating a new playlist inside the Playlists modal.
@@ -315,6 +348,14 @@ pub struct ConsoleUiState<'a> {
     pub scan_status: &'a ScanStatus,
     pub playlists: &'a PlaylistStore,
     pub hot_banks: &'a HotBankStore,
+    pub midi_state: &'a MidiConnectionState,
+    pub midi_ports: &'a [String],
+    pub midi_selected_port: Option<&'a str>,
+    pub midi_last_seen_channel: Option<u8>,
+    pub midi_last_seen_badge: Option<&'a str>,
+    pub midi_force_held: bool,
+    pub midi_pickup_hint: Option<&'a PickupHint>,
+    pub soft_takeover: &'a SoftTakeoverState,
 }
 
 /// Applies the high-contrast dark-venue palette and larger readable typography once at startup.
@@ -438,6 +479,7 @@ pub fn draw_console_ui(
                         treble_kill: param::DECK_A_EQ_TREBLE_KILL,
                     },
                     shift_held,
+                    state.soft_takeover,
                 );
                 draw_master_mixer_column(
                     &mut cols[1],
@@ -448,6 +490,7 @@ pub fn draw_console_ui(
                     preview_h_from_stage,
                     bus,
                     interact,
+                    state.soft_takeover,
                 );
                 draw_deck_column(
                     &mut cols[2],
@@ -476,6 +519,7 @@ pub fn draw_console_ui(
                         treble_kill: param::DECK_B_EQ_TREBLE_KILL,
                     },
                     shift_held,
+                    state.soft_takeover,
                 );
             });
         });
@@ -490,7 +534,7 @@ pub fn draw_console_ui(
                 .stroke(Stroke::new(1.0, BORDER_SUBTLE)),
         )
         .show(ui, |ui| {
-            draw_fx_racks_bar(ui, bus, state.beat_bpm);
+            draw_fx_racks_bar(ui, bus, state.beat_bpm, state.soft_takeover);
         });
 
     // 4. CONDITIONAL 30 pt AMBER TYPING BANNER — shown ONLY while Search box has focus.
@@ -537,9 +581,9 @@ pub fn draw_console_ui(
             );
         });
 
-    // 6. IN-APP REMAPPABLE KEYS MODAL (`mappings.json`).
+    // 6. IN-APP REMAPPABLE KEYS & MIDI LEARN MODAL (`mappings.json`).
     if interact.keys_modal_open {
-        draw_keys_modal(ui.ctx(), bus, interact);
+        draw_keys_modal(ui.ctx(), state, bus, interact);
     }
 
     // 7. IN-APP CURATED PLAYLISTS MANAGER MODAL (`playlists.json`).
@@ -665,7 +709,12 @@ fn draw_header_fx_assign_buttons(
 }
 
 /// Compact 34 pt horizontal bar for Milestone 3 Stage `3C` GPU Effect Racks (`FX1` + `FX2`).
-fn draw_fx_racks_bar(ui: &mut egui::Ui, bus: &mut ControlBus, beat_bpm: Option<f64>) {
+fn draw_fx_racks_bar(
+    ui: &mut egui::Ui,
+    bus: &mut ControlBus,
+    beat_bpm: Option<f64>,
+    soft_takeover: &SoftTakeoverState,
+) {
     let hint_kaleid = bus
         .mappings
         .hint_for_target(param::MASTER_FX_KALEIDOSCOPE, MappingMode::Momentary);
@@ -712,6 +761,7 @@ fn draw_fx_racks_bar(ui: &mut egui::Ui, bus: &mut ControlBus, beat_bpm: Option<f
             .on_hover_text(
                 "Hue Shift (0°-360°, luminance-preserving YIQ rotation).\nDouble-click slider to reset to 0°.",
             );
+        draw_slider_pickup_overlay(ui, &hue_resp, soft_takeover, param::MASTER_FX_HUE, hue, 0.0, 1.0);
         if slider_double_clicked(ui, &hue_resp) {
             bus.set(param::MASTER_FX_HUE, 0.0);
         } else if hue_resp.changed() {
@@ -765,6 +815,15 @@ fn draw_fx_racks_bar(ui: &mut egui::Ui, bus: &mut ControlBus, beat_bpm: Option<f
             .on_hover_text(format!(
                 "Kaleidoscope symmetry: {kaleid_mode} (Off -> Mirror -> 4x -> 6x -> 8x).\nDouble-click slider to turn Off."
             ));
+        draw_slider_pickup_overlay(
+            ui,
+            &kaleid_resp,
+            soft_takeover,
+            param::MASTER_FX_KALEIDOSCOPE,
+            kaleid,
+            0.0,
+            1.0,
+        );
         if slider_double_clicked(ui, &kaleid_resp) {
             bus.set(param::MASTER_FX_KALEIDOSCOPE, 0.0);
         } else if kaleid_resp.changed() {
@@ -965,11 +1024,11 @@ fn draw_top_bar(
             });
 
         // 2. LIVE Unplug-Safe Audio Device Dropdown (Inputs + Output Loopbacks, non-blocking restart).
-        let dev_short = truncate_chars(state.audio_device_name, 20);
+        let dev_short = truncate_chars(state.audio_device_name, 18);
         ui.add_enabled_ui(state.audio_is_live, |ui| {
             let combo_resp = egui::ComboBox::from_id_salt("top_audio_device")
                 .selected_text(RichText::new(dev_short).strong())
-                .width(176.0)
+                .width(156.0)
                 .show_ui(ui, |ui| {
                     let is_sys_default = state.audio_selected_device_id.is_none();
                     if ui
@@ -1122,6 +1181,15 @@ fn draw_top_bar(
             .on_hover_text(format!(
                 "Input Trim Gain: {trim_db:+.1} dB (double-click to reset to 0.0 dB)"
             ));
+        draw_slider_pickup_overlay(
+            ui,
+            &trim_resp,
+            state.soft_takeover,
+            param::AUDIO_INPUT_GAIN,
+            trim_norm,
+            0.0,
+            1.0,
+        );
         if slider_double_clicked(ui, &trim_resp) {
             bus.set(param::AUDIO_INPUT_GAIN, 0.5);
         } else if trim_resp.changed() {
@@ -1228,7 +1296,7 @@ fn draw_top_bar(
                     );
                 });
 
-            // LIVE Stage 2A-3 Keys remapping modal toggle.
+            // LIVE Stage 2A-3 + 4B-2 Keys & MIDI Learn modal toggle.
             let keys_btn = if interact.keys_modal_open {
                 egui::Button::new(RichText::new("Keys").strong().color(Color32::BLACK))
                     .fill(ACCENT_DECK_A)
@@ -1237,11 +1305,163 @@ fn draw_top_bar(
             };
             if ui
                 .add(keys_btn)
-                .on_hover_text("View and remap keyboard shortcuts (saved to mappings.json)")
+                .on_hover_text("View and remap keyboard shortcuts & MIDI Learn (saved to mappings.json)")
                 .clicked()
             {
                 interact.keys_modal_open = !interact.keys_modal_open;
                 interact.remapping_idx = None;
+                interact.midi_learning_idx = None;
+            }
+
+            // LIVE Stage 4B-2 Compact USB MIDI Controller status & port selector menu.
+            let (midi_btn_label, midi_fill, midi_fg) = match state.midi_state {
+                MidiConnectionState::Connected { .. } => {
+                    let lbl = match state.midi_last_seen_channel {
+                        Some(ch) => format!("MIDI Ch{ch}"),
+                        None => "MIDI ON".to_string(),
+                    };
+                    (lbl, Some(COLOR_OK), Color32::BLACK)
+                }
+                MidiConnectionState::PortBusy { .. } => {
+                    ("MIDI BUSY".to_string(), Some(COLOR_WARN), Color32::BLACK)
+                }
+                MidiConnectionState::Error { .. } => {
+                    ("MIDI ERR".to_string(), Some(COLOR_ALERT), Color32::WHITE)
+                }
+                MidiConnectionState::Disconnected => ("MIDI".to_string(), None, TEXT_MUTED),
+            };
+            let midi_btn_text = RichText::new(midi_btn_label).strong().color(midi_fg);
+            let midi_menu_resp = ui.scope(|ui| {
+                if let Some(fill) = midi_fill {
+                    ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
+                    ui.visuals_mut().widgets.hovered.weak_bg_fill = fill;
+                    ui.visuals_mut().widgets.active.weak_bg_fill = fill;
+                }
+                ui.menu_button(midi_btn_text, |ui| {
+                    match state.midi_state {
+                        MidiConnectionState::Connected { port_name } => {
+                            ui.label(
+                                RichText::new(format!("Connected: {port_name}"))
+                                    .strong()
+                                    .color(COLOR_OK),
+                            );
+                        }
+                        MidiConnectionState::PortBusy { port_name, message } => {
+                            ui.label(
+                                RichText::new(format!("Port busy ({port_name}):"))
+                                    .strong()
+                                    .color(COLOR_WARN),
+                            );
+                            ui.label(
+                                RichText::new(message)
+                                    .font(FontId::proportional(12.5))
+                                    .color(TEXT_PRIMARY),
+                            );
+                        }
+                        MidiConnectionState::Error { message } => {
+                            ui.label(
+                                RichText::new(message)
+                                    .font(FontId::proportional(12.5))
+                                    .color(COLOR_ALERT),
+                            );
+                        }
+                        MidiConnectionState::Disconnected => {
+                            ui.label(
+                                RichText::new("MIDI: Not connected")
+                                    .strong()
+                                    .color(TEXT_MUTED),
+                            );
+                        }
+                    }
+
+                    // Always show last-seen MIDI channel so controller template changes are obvious.
+                    if let (Some(ch), Some(badge)) =
+                        (state.midi_last_seen_channel, state.midi_last_seen_badge)
+                    {
+                        let ch_color = if ch == 1 { ACCENT_DECK_A } else { COLOR_WARN };
+                        ui.label(
+                            RichText::new(format!("Last MIDI input: Ch {ch} ({badge})"))
+                                .font(FontId::monospace(12.5))
+                                .strong()
+                                .color(ch_color),
+                        );
+                        if ch != 1 {
+                            ui.label(
+                                RichText::new(
+                                    "Note: Default Launch Control XL profile uses Ch 1 (User Template 1).",
+                                )
+                                .font(FontId::proportional(12.0))
+                                .color(COLOR_WARN),
+                            );
+                        }
+                    } else {
+                        ui.label(
+                            RichText::new("Last MIDI input: (none yet — move a fader or pad)")
+                                .font(FontId::monospace(12.0))
+                                .color(TEXT_MUTED),
+                        );
+                    }
+
+                    ui.separator();
+                    ui.label(
+                        RichText::new("MIDI Input Port:")
+                            .font(FontId::proportional(12.5))
+                            .color(TEXT_MUTED),
+                    );
+                    let is_auto = state.midi_selected_port.is_none();
+                    if ui
+                        .selectable_label(is_auto, "Auto (Launch Control XL)")
+                        .on_hover_text(
+                            "Automatically connects to Launch Control XL and reconnects after unplug",
+                        )
+                        .clicked()
+                    {
+                        interact.top_bar_actions.push(TopBarAction::MidiSelectAuto);
+                        ui.close();
+                    }
+                    if state.midi_ports.is_empty() {
+                        ui.label(
+                            RichText::new("  (No USB MIDI controllers detected)")
+                                .font(FontId::proportional(12.5))
+                                .color(TEXT_MUTED),
+                        );
+                    } else {
+                        for port in state.midi_ports {
+                            let selected = state.midi_selected_port == Some(port.as_str())
+                                || state.midi_state.connected_port_name() == Some(port.as_str());
+                            if ui.selectable_label(selected, port).clicked() {
+                                interact
+                                    .top_bar_actions
+                                    .push(TopBarAction::MidiSelectPort(port.clone()));
+                                ui.close();
+                            }
+                        }
+                    }
+
+                    ui.separator();
+                    if state.midi_state.connected_port_name().is_some()
+                        && ui.button("Disconnect MIDI").clicked()
+                    {
+                        interact.top_bar_actions.push(TopBarAction::MidiDisconnect);
+                        ui.close();
+                    }
+                    if ui.button("Refresh MIDI Ports").clicked() {
+                        interact.top_bar_actions.push(TopBarAction::MidiRefreshPorts);
+                    }
+                    if ui
+                        .button("Open MIDI Learn / Mappings...")
+                        .on_hover_text("Map knobs, faders, and pads to any Control Bus target")
+                        .clicked()
+                    {
+                        interact.keys_modal_open = true;
+                        interact.mappings_tab = MappingsModalTab::Midi;
+                        interact.remapping_idx = None;
+                        ui.close();
+                    }
+                })
+            });
+            if midi_menu_resp.inner.response.clicked() {
+                interact.top_bar_actions.push(TopBarAction::MidiRefreshPorts);
             }
 
             // LIVE Stage 2B Projector Output menu (borderless fullscreen on external display or windowed preview).
@@ -1517,6 +1737,7 @@ fn draw_deck_column(
     test_blank_target: Option<&str>,
     eq_params: DeckEqParamNames,
     shift_held: bool,
+    soft_takeover: &SoftTakeoverState,
 ) {
     let border_color = match air_state {
         DeckAirState::OnAir => accent,
@@ -1730,7 +1951,7 @@ fn draw_deck_column(
 
             // Milestone 3 (3A): Per-Deck 3-Band Visual EQ & Kill Switches (read-only PCM copy;
             // speakers are never modified). Double-click any slider to reset to 1.0x unity.
-            draw_deck_visual_eq_strip(ui, eq_params, bus);
+            draw_deck_visual_eq_strip(ui, eq_params, bus, soft_takeover);
 
             // Milestone 3 (3D): 4 Hot-Preset Bank Pads (`1`-`4` Deck A, `5`-`8` Deck B).
             draw_deck_hot_banks_row(
@@ -1903,6 +2124,7 @@ fn draw_deck_visual_eq_strip(
     ui: &mut egui::Ui,
     eq: DeckEqParamNames,
     bus: &mut ControlBus,
+    soft_takeover: &SoftTakeoverState,
 ) {
     let hint_b = bus
         .mappings
@@ -1967,6 +2189,7 @@ fn draw_deck_visual_eq_strip(
                     "{band_desc}: {:.2}x (double-click to reset to 1.00x)",
                     v * 2.0
                 ));
+            draw_slider_pickup_overlay(ui, &resp, soft_takeover, val_param, v, 0.0, 1.0);
             if slider_double_clicked(ui, &resp) {
                 bus.set(val_param, 0.5);
             } else if resp.changed() {
@@ -2053,6 +2276,41 @@ fn slider_double_clicked(ui: &egui::Ui, resp: &egui::Response) -> bool {
     })
 }
 
+/// Paints an amber outline and a physical-position marker tick on a slider whenever Soft Takeover
+/// (MIDI Pickup) is waiting for the physical knob/fader to catch up to the on-screen value.
+fn draw_slider_pickup_overlay(
+    ui: &egui::Ui,
+    resp: &egui::Response,
+    soft_takeover: &SoftTakeoverState,
+    target: &str,
+    current_bus_val: f32,
+    range_min: f32,
+    range_max: f32,
+) {
+    let Some(hint) = soft_takeover.hint_for_target(target, current_bus_val, Duration::from_secs(3))
+    else {
+        return;
+    };
+    let rect = resp.rect;
+    let painter = ui.painter();
+    painter.rect_stroke(
+        rect.expand(1.0),
+        3.0,
+        Stroke::new(1.5, COLOR_WARN),
+        egui::StrokeKind::Outside,
+    );
+    let span = (range_max - range_min).max(1e-4);
+    let t = ((hint.physical_norm - range_min) / span).clamp(0.0, 1.0);
+    let tick_x = rect.min.x + 6.0 + (rect.width() - 12.0).max(1.0) * t;
+    painter.line_segment(
+        [
+            egui::pos2(tick_x, rect.min.y + 1.0),
+            egui::pos2(tick_x, rect.max.y - 1.0),
+        ],
+        Stroke::new(2.5, COLOR_WARN),
+    );
+}
+
 /// Live Center Column: Master Preview + 5 Blend Modes + Crossfader + Blackout + Beat Pulse/Tap Tempo.
 #[allow(clippy::too_many_arguments)]
 fn draw_master_mixer_column(
@@ -2064,6 +2322,7 @@ fn draw_master_mixer_column(
     preview_h_from_stage: f32,
     bus: &mut ControlBus,
     interact: &mut UiInteractionState,
+    soft_takeover: &SoftTakeoverState,
 ) {
     let blackout_target = bus.get_bool(param::MASTER_BLACKOUT);
     let is_darkening = blackout_target || blackout_alpha > 0.01;
@@ -2178,6 +2437,15 @@ fn draw_master_mixer_column(
                 let resp = ui
                     .add(egui::Slider::new(&mut xfade, 0.0..=1.0).show_value(false))
                     .on_hover_text("Crossfader (double-click to center; Left/Right arrows nudge 5%)");
+                draw_slider_pickup_overlay(
+                    ui,
+                    &resp,
+                    soft_takeover,
+                    param::MIXER_CROSSFADER,
+                    xfade,
+                    0.0,
+                    1.0,
+                );
                 if slider_double_clicked(ui, &resp) {
                     bus.set(param::MIXER_CROSSFADER, 0.5);
                 } else if resp.changed() {
@@ -2332,6 +2600,15 @@ fn draw_master_mixer_column(
                         "Beat pulse strength: {:.0}% (double-click to reset to 75%)",
                         strength * 100.0
                     ));
+                draw_slider_pickup_overlay(
+                    ui,
+                    &s_resp,
+                    soft_takeover,
+                    param::MASTER_BEAT_STRENGTH,
+                    strength,
+                    0.1,
+                    1.0,
+                );
                 if slider_double_clicked(ui, &s_resp) {
                     bus.set(param::MASTER_BEAT_STRENGTH, 0.75);
                 } else if s_resp.changed() {
@@ -3180,114 +3457,350 @@ fn draw_playlists_modal(
 
 fn draw_keys_modal(
     ctx: &egui::Context,
+    state: &ConsoleUiState<'_>,
     bus: &ControlBus,
     interact: &mut UiInteractionState,
 ) {
     let mut open = interact.keys_modal_open;
-    egui::Window::new("Keyboard Mappings (mappings.json)")
+    egui::Window::new("Keys & MIDI Mappings (mappings.json)")
         .open(&mut open)
         .collapsible(false)
         .resizable(true)
-        .default_width(680.0)
-        .default_height(460.0)
+        .default_width(720.0)
+        .default_height(500.0)
         .show(ctx, |ui| {
-            ui.label(
-                RichText::new(
-                    "Performance keys are paused while this window is open. Click Remap, then press your new key combo (Esc cancels).",
-                )
-                .font(FontId::proportional(13.5))
-                .color(TEXT_MUTED),
-            );
-            ui.label(
-                RichText::new(
-                    "Fixed UI navigation keys:  / = Focus Search  |  Esc = Exit Search / Close  |  Up/Down = Select Preset Row",
-                )
-                .font(FontId::monospace(12.5))
-                .color(ACCENT_DECK_A),
-            );
-            ui.separator();
-
-            ScrollArea::vertical()
-                .max_height(310.0)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    for (idx, binding) in bus.mappings.keyboard.iter().enumerate() {
-                        let is_capturing = interact.remapping_idx == Some(idx);
-                        let row_bg = if is_capturing {
-                            Color32::from_rgb(24, 64, 78)
-                        } else if idx % 2 == 0 {
-                            BG_CARD
-                        } else {
-                            Color32::from_rgb(20, 24, 31)
-                        };
-                        Frame::new()
-                            .fill(row_bg)
-                            .inner_margin(Margin::symmetric(8, 5))
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        RichText::new(binding.action_description())
-                                            .font(FontId::proportional(14.5))
-                                            .color(TEXT_PRIMARY),
-                                    );
-
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        if is_capturing {
-                                            let btn = egui::Button::new(
-                                                RichText::new("Press key... (Esc)")
-                                                    .strong()
-                                                    .color(Color32::BLACK),
-                                            )
-                                            .fill(ACCENT_DECK_A);
-                                            if ui.add(btn).clicked() {
-                                                interact.remapping_idx = None;
-                                            }
-                                        } else if ui.button("Remap").clicked() {
-                                            interact.remapping_idx = Some(idx);
-                                            interact.remap_feedback = Some(format!(
-                                                "Listening for new key for `{}`...",
-                                                binding.action_description()
-                                            ));
-                                        }
-
-                                        Frame::new()
-                                            .fill(Color32::from_rgb(16, 20, 28))
-                                            .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-                                            .corner_radius(CornerRadius::same(4))
-                                            .inner_margin(Margin::symmetric(8, 2))
-                                            .show(ui, |ui| {
-                                                ui.label(
-                                                    RichText::new(binding.short_key_badge())
-                                                        .font(FontId::monospace(13.5))
-                                                        .strong()
-                                                        .color(COLOR_WARN),
-                                                );
-                                            });
-                                    });
-                                });
-                            });
-                    }
-                });
-
-            ui.separator();
+            // Top tab bar: Keyboard vs MIDI Learn.
             ui.horizontal(|ui| {
-                if ui.button("Reset Defaults").clicked() {
-                    interact.request_reset_defaults = true;
+                let kb_active = interact.mappings_tab == MappingsModalTab::Keyboard;
+                let midi_active = interact.mappings_tab == MappingsModalTab::Midi;
+                let kb_btn = if kb_active {
+                    egui::Button::new(
+                        RichText::new(format!("Keyboard ({})", bus.mappings.keyboard.len()))
+                            .strong()
+                            .color(Color32::BLACK),
+                    )
+                    .fill(ACCENT_DECK_A)
+                } else {
+                    egui::Button::new(format!("Keyboard ({})", bus.mappings.keyboard.len()))
+                };
+                if ui.add(kb_btn).clicked() {
+                    interact.mappings_tab = MappingsModalTab::Keyboard;
+                    interact.midi_learning_idx = None;
+                }
+
+                let midi_btn = if midi_active {
+                    egui::Button::new(
+                        RichText::new(format!("MIDI Learn ({})", bus.mappings.midi.len()))
+                            .strong()
+                            .color(Color32::BLACK),
+                    )
+                    .fill(COLOR_OK)
+                } else {
+                    egui::Button::new(format!("MIDI Learn ({})", bus.mappings.midi.len()))
+                };
+                if ui.add(midi_btn).clicked() {
+                    interact.mappings_tab = MappingsModalTab::Midi;
                     interact.remapping_idx = None;
                 }
-                if let Some(msg) = &interact.remap_feedback {
+
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let last_seen_txt = match (state.midi_last_seen_channel, state.midi_last_seen_badge) {
+                        (Some(ch), Some(badge)) => (
+                            format!("Last MIDI: Ch {ch} ({badge})"),
+                            if ch == 1 { ACCENT_DECK_A } else { COLOR_WARN },
+                        ),
+                        _ => ("Last MIDI: —".to_string(), TEXT_MUTED),
+                    };
                     ui.label(
-                        RichText::new(msg)
-                            .font(FontId::proportional(13.5))
-                            .color(COLOR_WARN),
+                        RichText::new(last_seen_txt.0)
+                            .font(FontId::monospace(12.5))
+                            .strong()
+                            .color(last_seen_txt.1),
                     );
-                }
+                });
             });
+            ui.separator();
+
+            match interact.mappings_tab {
+                MappingsModalTab::Keyboard => {
+                    ui.label(
+                        RichText::new(
+                            "Performance keys are paused while this window is open. Click Remap, then press your new key combo (Esc cancels).",
+                        )
+                        .font(FontId::proportional(13.5))
+                        .color(TEXT_MUTED),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "Fixed UI navigation keys:  / = Focus Search  |  Esc = Exit Search / Close  |  Up/Down = Select Preset Row",
+                        )
+                        .font(FontId::monospace(12.5))
+                        .color(ACCENT_DECK_A),
+                    );
+                    ui.separator();
+
+                    ScrollArea::vertical()
+                        .id_salt("keys_modal_kb_scroll")
+                        .max_height(320.0)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            for (idx, binding) in bus.mappings.keyboard.iter().enumerate() {
+                                let is_capturing = interact.remapping_idx == Some(idx);
+                                let row_bg = if is_capturing {
+                                    Color32::from_rgb(24, 64, 78)
+                                } else if idx % 2 == 0 {
+                                    BG_CARD
+                                } else {
+                                    Color32::from_rgb(20, 24, 31)
+                                };
+                                Frame::new()
+                                    .fill(row_bg)
+                                    .inner_margin(Margin::symmetric(8, 5))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.label(
+                                                RichText::new(binding.action_description())
+                                                    .font(FontId::proportional(14.5))
+                                                    .color(TEXT_PRIMARY),
+                                            );
+
+                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                                if is_capturing {
+                                                    let btn = egui::Button::new(
+                                                        RichText::new("Press key... (Esc)")
+                                                            .strong()
+                                                            .color(Color32::BLACK),
+                                                    )
+                                                    .fill(ACCENT_DECK_A);
+                                                    if ui.add(btn).clicked() {
+                                                        interact.remapping_idx = None;
+                                                    }
+                                                } else if ui.button("Remap").clicked() {
+                                                    interact.remapping_idx = Some(idx);
+                                                    interact.midi_learning_idx = None;
+                                                    interact.remap_feedback = Some(format!(
+                                                        "Listening for new key for `{}`...",
+                                                        binding.action_description()
+                                                    ));
+                                                }
+
+                                                Frame::new()
+                                                    .fill(Color32::from_rgb(16, 20, 28))
+                                                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                                                    .corner_radius(CornerRadius::same(4))
+                                                    .inner_margin(Margin::symmetric(8, 2))
+                                                    .show(ui, |ui| {
+                                                        ui.label(
+                                                            RichText::new(binding.short_key_badge())
+                                                                .font(FontId::monospace(13.5))
+                                                                .strong()
+                                                                .color(COLOR_WARN),
+                                                        );
+                                                    });
+                                            });
+                                        });
+                                    });
+                            }
+                        });
+
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if ui.button("Reset Keyboard + MIDI Defaults").clicked() {
+                            interact.request_reset_defaults = true;
+                            interact.remapping_idx = None;
+                            interact.midi_learning_idx = None;
+                        }
+                        if let Some(msg) = &interact.remap_feedback {
+                            ui.label(
+                                RichText::new(msg)
+                                    .font(FontId::proportional(13.5))
+                                    .color(COLOR_WARN),
+                            );
+                        }
+                    });
+                }
+
+                MappingsModalTab::Midi => {
+                    let conn_line = match state.midi_state {
+                        MidiConnectionState::Connected { port_name } => (
+                            format!("MIDI Port: {port_name}  |  Soft Takeover (Pickup) active on all faders & knobs"),
+                            COLOR_OK,
+                        ),
+                        MidiConnectionState::PortBusy { message, .. } => (message.clone(), COLOR_WARN),
+                        MidiConnectionState::Error { message } => (message.clone(), COLOR_ALERT),
+                        MidiConnectionState::Disconnected => (
+                            "No USB MIDI controller connected. Plug in your controller or select a port from the Top Bar MIDI menu.".to_string(),
+                            TEXT_MUTED,
+                        ),
+                    };
+                    ui.label(
+                        RichText::new(conn_line.0)
+                            .font(FontId::proportional(13.0))
+                            .strong()
+                            .color(conn_line.1),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "Click Learn on any row, then move a knob, fader, or button on your MIDI controller (Esc cancels). Bindings are keyed by (Channel, Kind, Number) and saved to mappings.json.",
+                        )
+                        .font(FontId::proportional(13.0))
+                        .color(TEXT_MUTED),
+                    );
+                    if let Some(ch) = state.midi_last_seen_channel {
+                        if ch != 1 {
+                            ui.label(
+                                RichText::new(format!(
+                                    "Heads up: your controller is sending on Channel {ch}, while the Launch Control XL MK2 default profile listens on Channel 1 (User Template 1)."
+                                ))
+                                .font(FontId::proportional(13.0))
+                                .strong()
+                                .color(COLOR_WARN),
+                            );
+                        }
+                    }
+                    ui.separator();
+
+                    ScrollArea::vertical()
+                        .id_salt("keys_modal_midi_scroll")
+                        .max_height(300.0)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            for (idx, binding) in bus.mappings.midi.iter().enumerate() {
+                                let is_learning = interact.midi_learning_idx == Some(idx);
+                                let row_bg = if is_learning {
+                                    Color32::from_rgb(18, 68, 52)
+                                } else if idx % 2 == 0 {
+                                    BG_CARD
+                                } else {
+                                    Color32::from_rgb(20, 24, 31)
+                                };
+                                Frame::new()
+                                    .fill(row_bg)
+                                    .inner_margin(Margin::symmetric(8, 5))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.label(
+                                                RichText::new(binding.action_description())
+                                                    .font(FontId::proportional(14.0))
+                                                    .color(TEXT_PRIMARY),
+                                            );
+                                            Frame::new()
+                                                .fill(Color32::from_rgb(28, 36, 48))
+                                                .corner_radius(CornerRadius::same(3))
+                                                .inner_margin(Margin::symmetric(5, 1))
+                                                .show(ui, |ui| {
+                                                    ui.label(
+                                                        RichText::new(binding.mode_badge())
+                                                            .font(FontId::monospace(11.5))
+                                                            .color(TEXT_MUTED),
+                                                    );
+                                                });
+
+                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                                if ui
+                                                    .button("x")
+                                                    .on_hover_text("Remove this MIDI mapping")
+                                                    .clicked()
+                                                {
+                                                    interact
+                                                        .midi_mapping_actions
+                                                        .push(MidiMappingAction::Delete(idx));
+                                                    if interact.midi_learning_idx == Some(idx) {
+                                                        interact.midi_learning_idx = None;
+                                                    }
+                                                }
+
+                                                if is_learning {
+                                                    let btn = egui::Button::new(
+                                                        RichText::new("Move MIDI... (Esc)")
+                                                            .strong()
+                                                            .color(Color32::BLACK),
+                                                    )
+                                                    .fill(COLOR_OK);
+                                                    if ui.add(btn).clicked() {
+                                                        interact.midi_learning_idx = None;
+                                                        interact.remap_feedback =
+                                                            Some("MIDI Learn cancelled.".to_string());
+                                                    }
+                                                } else if ui.button("Learn").clicked() {
+                                                    interact.midi_learning_idx = Some(idx);
+                                                    interact.remapping_idx = None;
+                                                    interact.remap_feedback = Some(format!(
+                                                        "MIDI Learn: move any fader, knob, or button for `{}` (Esc cancels)...",
+                                                        binding.action_description()
+                                                    ));
+                                                }
+
+                                                Frame::new()
+                                                    .fill(Color32::from_rgb(16, 20, 28))
+                                                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                                                    .corner_radius(CornerRadius::same(4))
+                                                    .inner_margin(Margin::symmetric(8, 2))
+                                                    .show(ui, |ui| {
+                                                        ui.label(
+                                                            RichText::new(binding.short_badge())
+                                                                .font(FontId::monospace(13.0))
+                                                                .strong()
+                                                                .color(ACCENT_DECK_A),
+                                                        );
+                                                    });
+                                            });
+                                        });
+                                    });
+                            }
+                        });
+
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.menu_button("+ Add Mapping", |ui| {
+                            ScrollArea::vertical()
+                                .max_height(260.0)
+                                .show(ui, |ui| {
+                                    for &(target, mode, steps) in MappingsConfig::midi_learnable_targets() {
+                                        let label = target_display_name(target);
+                                        if ui.button(label).clicked() {
+                                            interact.midi_mapping_actions.push(
+                                                MidiMappingAction::AddTargetAndLearn {
+                                                    target: target.to_string(),
+                                                    mode,
+                                                    steps,
+                                                },
+                                            );
+                                            ui.close();
+                                        }
+                                    }
+                                });
+                        });
+
+                        if ui
+                            .button("Load Launch Control XL MK2 Defaults")
+                            .on_hover_text(
+                                "Restore the verified 35-control Launch Control XL MK2 layout on Channel 1 (keeps your keyboard remaps intact)",
+                            )
+                            .clicked()
+                        {
+                            interact
+                                .midi_mapping_actions
+                                .push(MidiMappingAction::LoadLcxlDefaults);
+                            interact.midi_learning_idx = None;
+                        }
+
+                        if let Some(msg) = &interact.remap_feedback {
+                            ui.label(
+                                RichText::new(msg)
+                                    .font(FontId::proportional(13.0))
+                                    .color(COLOR_WARN),
+                            );
+                        }
+                    });
+                }
+            }
         });
 
     interact.keys_modal_open = open;
     if !open {
         interact.remapping_idx = None;
+        interact.midi_learning_idx = None;
     }
 }
 
@@ -3304,13 +3817,28 @@ fn draw_status_strip(
         );
         ui.separator();
 
-        // Active Load Safety / remap toast takes priority so guard feedback is impossible to miss.
+        // Active Load Safety / remap toast takes priority, followed by live Soft Takeover pickup cue.
         if let Some(toast_msg) = interact.active_toast() {
             ui.label(
                 RichText::new(format!("! {toast_msg}"))
                     .font(FontId::proportional(13.5))
                     .strong()
                     .color(COLOR_WARN),
+            );
+        } else if let Some(pickup) = state.midi_pickup_hint {
+            let target_lbl = target_display_name(&pickup.target);
+            ui.label(
+                RichText::new(format!(
+                    "PICKUP [{}]: {} — move {} (MIDI {:.0}%, App {:.0}%)",
+                    pickup.control_badge,
+                    target_lbl,
+                    pickup.direction_label(),
+                    pickup.physical_norm * 100.0,
+                    pickup.bus_norm * 100.0,
+                ))
+                .font(FontId::monospace(12.5))
+                .strong()
+                .color(COLOR_WARN),
             );
         } else if let Some(last) = state.last_load {
             if let Some(err) = &last.error {
@@ -3353,12 +3881,16 @@ fn draw_status_strip(
         }
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let (keys_text, keys_color) = if interact.search_focused {
+            let (keys_text, keys_color) = if interact.midi_learning_idx.is_some() {
+                ("MIDI LEARN (Move control / Esc)", COLOR_OK)
+            } else if interact.search_focused {
                 ("KEYS PAUSED (Typing)", COLOR_WARN)
             } else if interact.keys_modal_open {
                 ("KEYS PAUSED (Remap)", ACCENT_DECK_A)
             } else if interact.playlists_modal_open {
                 ("KEYS PAUSED (Lists)", ACCENT_DECK_A)
+            } else if state.midi_force_held {
+                ("MIDI FORCE ON-AIR HELD", COLOR_WARN)
             } else {
                 ("Keys: ACTIVE (/ Search)", COLOR_OK)
             };

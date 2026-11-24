@@ -1,0 +1,53 @@
+{
+  "profile_name": "Novation Launch Control XL MK2 (User Template 1)",
+  "device": "Launch Control XL",
+  "channel": 1,
+  "notes": [
+    "Verified against hardware via midi_test.exe on User Template #1 (MIDI Channel 1).",
+    "Knob Row 2 (CC 29-36) is reserved for future per-deck RGB gain (Issue #1).",
+    "Knob Row 3 (CC 49-56), Fader 5 (CC 81), and Knob Row 1 cols 3/6/7/8 (CC 15, 18-20) are left spare for MIDI Learn.",
+    "Hold Device (Note 105) + any Hot-Bank pad (Notes 41-44 or 57-60) to Force Load On-Air with normal smooth transition."
+  ],
+  "mappings": [
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 77, "target": "deck_a.eq.bass", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 78, "target": "deck_a.eq.mid", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 79, "target": "deck_a.eq.treble", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 80, "target": "mixer.crossfader", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 82, "target": "deck_b.eq.treble", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 83, "target": "deck_b.eq.mid", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 84, "target": "deck_b.eq.bass", "mode": "continuous", "min": 0.0, "max": 1.0 },
+
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 13, "target": "master.fx.hue", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 14, "target": "master.fx.kaleidoscope", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 16, "target": "audio.input_gain", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 17, "target": "master.beat_strength", "mode": "continuous", "min": 0.0, "max": 1.0 },
+
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 41, "target": "deck_a.hot_bank_1", "mode": "trigger", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 42, "target": "deck_a.hot_bank_2", "mode": "trigger", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 43, "target": "deck_a.hot_bank_3", "mode": "trigger", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 44, "target": "deck_a.hot_bank_4", "mode": "trigger", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 57, "target": "deck_b.hot_bank_1", "mode": "trigger", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 58, "target": "deck_b.hot_bank_2", "mode": "trigger", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 59, "target": "deck_b.hot_bank_3", "mode": "trigger", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 60, "target": "deck_b.hot_bank_4", "mode": "trigger", "value": 1.0 },
+
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 73, "target": "deck_a.eq.bass_kill", "mode": "toggle", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 74, "target": "deck_a.eq.mid_kill", "mode": "toggle", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 75, "target": "deck_a.eq.treble_kill", "mode": "toggle", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 76, "target": "master.fx.strobe", "mode": "momentary", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 89, "target": "master.fx.freeze", "mode": "momentary", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 90, "target": "deck_b.eq.treble_kill", "mode": "toggle", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 91, "target": "deck_b.eq.mid_kill", "mode": "toggle", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 92, "target": "deck_b.eq.bass_kill", "mode": "toggle", "value": 1.0 },
+
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 105, "target": "midi.modifier_force", "mode": "momentary", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 106, "target": "master.blackout", "mode": "toggle", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 107, "target": "master.tap_tempo", "mode": "trigger", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 108, "target": "master.beat_pulse", "mode": "trigger", "value": 1.0 },
+
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 104, "target": "browser.select_prev", "mode": "trigger", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 105, "target": "browser.select_next", "mode": "trigger", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 106, "target": "mixer.blend_mode", "mode": "cycle", "steps": 5 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 107, "target": "master.fx.invert", "mode": "momentary", "value": 1.0 }
+  ]
+}
