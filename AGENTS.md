@@ -2,7 +2,7 @@
 
 Read this file before editing code in this repository. It captures the project's architecture, hard-won Windows/OpenGL invariants, testing rules, and roadmap so any developer or AI assistant can contribute safely without re-introducing subtle bugs.
 
-For full background, design specs, and benchmarks, see [docs/project_research_and_design.md](docs/project_research_and_design.md).
+For full background, design specs, and benchmarks, see [docs/project_research_and_design.md](docs/project_research_and_design.md). For continuous stage-by-stage progress and the Retest list, see [docs/PROJECT_NOTES.md](docs/PROJECT_NOTES.md).
 
 ---
 
@@ -62,8 +62,16 @@ These rules exist because each one solved a real, measured bug on Windows / Open
 
 ---
 
-## 3. Repository & Working Conventions
+## 3. Repository, Workflow & Working Conventions
 
+### Collaboration Workflow (Multiple Developers / LLMs)
+- **Branches & Small Pull Requests:** Never push untested work directly to `main`. Work on a short-lived branch (`fix/issue-<N>-<slug>` or `feat/<stage>-<slug>`), keep each PR small and focused on one change, and sync (`rebase` or `merge`) with `origin/main` frequently.
+- **Claim Your Area Before Editing:** Comment on the GitHub issue to claim the files/area you are touching (especially shared hotspots like `src/main.rs` and `src/ui.rs`) so parallel work does not collide. Do **not** perform large unapproved refactors/splits of `src/main.rs` or `src/ui.rs` without coordinating first.
+
+### Mandatory Project Rules
+- **Continuous Notes:** Read [docs/PROJECT_NOTES.md](docs/PROJECT_NOTES.md) ("Where We Are Now" and the last 2 entries) before starting work, and append a dated ISO 24495-1 entry after every verified stage or bugfix.
+- **Pre-PR Verification:** Before opening a PR, run `cargo test` (0 warnings), `cargo build --release --bin milkdrop-vj`, and a `<= 60s` Release check confirming `Total GL errors: 0`.
+- **Hardware-Limited Checks:** Record any hardware-limited or driver-specific behavior in the Retest list in [docs/PROJECT_NOTES.md](docs/PROJECT_NOTES.md) rather than silently skipping it.
 - **Plain Language (ISO 24495-1):** Write comments, docs, commit messages, and user explanations in clear, concise plain English. Explain non-obvious Rust or OpenGL concepts plainly.
 - **Keep Local Data Out of Git:** Never commit `target/`, `vcpkg_installed/`, `presets/`, `logs/`, `mappings.json`, `preset_cache.json`, `playlists.json`, or `hot_banks.json`.
 - **Measure Performance in Release Only:** Never compare Debug timings. When running on a constrained laptop, default to `1280x720` per deck and short `<= 60s` test runs, and label laptop benchmarks as *provisional, laptop-limited*.

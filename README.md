@@ -153,10 +153,13 @@ All live shortcuts can be remapped inside the app via the top-bar **`Keys`** but
 .
 ├── AGENTS.md                        # Universal AI coding agent handbook (read first if using an LLM!)
 ├── CLAUDE.md / GEMINI.md            # Entry pointers for Claude Code & Gemini CLI
-├── .github/copilot-instructions.md  # Entry pointer for GitHub Copilot
+├── .github/
+│   ├── copilot-instructions.md      # Entry pointer for GitHub Copilot
+│   └── ISSUE_TEMPLATE/bug_report.md # Structured bug-report template (OS, GPU, audio, --log)
 ├── .agents/skills/                  # Modular task playbooks (build/verify, OpenGL, Control Bus/UI)
 ├── docs/
-│   └── project_research_and_design.md  # Architecture, benchmarks, approved UI spec, & roadmap
+│   ├── PROJECT_NOTES.md             # Continuous stage-by-stage dev log & Retest list
+│   └── project_research_and_design.md  # Architecture, benchmarks, UI spec, Scenes & Milestone 4 plans
 ├── build.rs                         # Links libprojectM + GLEW via vcpkg, runs bindgen, copies DLLs
 ├── vcpkg.json                       # Declares C++ dependency (projectm)
 └── src/

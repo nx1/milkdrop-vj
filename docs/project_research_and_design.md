@@ -556,7 +556,7 @@ All UI measurements use **`egui` logical points (`pt`)**, which Windows display 
    - Clicking `[Load A]`, `[Load B]`, or `[< Prev]`/`[Next >]` (previous/next in the currently filtered browser list) on a protected deck arms a **`[CONFIRM?]`** state for `3.0 seconds`; a second click executes the load. Keyboard force override: `Ctrl + A` / `Ctrl + B`.
    - In the Status Strip, `Last load` turns **yellow** if load time `>= 16.7 ms` (`> 1` frame) and **red** if `>= 33.3 ms` (`>= 2` frames).
 6. **Preset Behavior Verified in `libprojectM 4.1.8` Source:**
-   - Verified in [`ProjectM.cpp`](file:///C:/vcpkg/buildtrees/projectm/src/v4.1.8-9c1797eb3b.clean/src/libprojectM/ProjectM.cpp#L108-L125) and [`ProjectM.hpp`](file:///C:/vcpkg/buildtrees/projectm/src/v4.1.8-9c1797eb3b.clean/src/libprojectM/ProjectM.hpp#L195-L208): `libprojectM` never switches presets automatically (it only notifies a callback if registered). In `Deck::new()` we additionally call `projectm_set_preset_locked(handle, true)` and `projectm_set_hard_cut_enabled(handle, false)`, and never register a preset-switch-requested callback. **Only user actions can change a preset.**
+   - Verified in `libprojectM 4.1.8` source (`src/libprojectM/ProjectM.cpp` lines 108–125 and `ProjectM.hpp` lines 195–208): `libprojectM` never switches presets automatically (it only notifies a callback if registered). In `Deck::new()` we additionally call `projectm_set_preset_locked(handle, true)` and `projectm_set_hard_cut_enabled(handle, false)`, and never register a preset-switch-requested callback. **Only user actions can change a preset.**
    - **Default transition:** **`Smooth (1.5 s)`** (`smooth_transition = true`, `soft_cut_duration = 1.5`), shown in each deck bar (`[Smooth 1.5s]` / `[Hard Cut]`). Smooth avoids harsh flashes on live decks while completing quickly on cue decks; holding **`Shift`** on any load triggers a hard cut (`smooth_transition = false`).
 7. **Five GPU Blend Modes (`2A-2`, where `t = mixer.crossfader ∈ [0, 1]`):**
    - **`Crossfade` (Default):** `mix(A, B, t)` — standard linear DJ crossfade.
@@ -566,3 +566,127 @@ All UI measurements use **`egui` logical points (`pt`)**, which Windows display 
    - **`Luma Key`:** `mix(mix(A, B, smoothstep(0.08, 0.35, luma(B)) * t), B, smoothstep(0.92, 1.0, t))` — bright elements of Deck B key over Deck A while dark areas of B stay transparent, reaching pure B at `t = 1.0`.
 8. **Stage Placeholders:** Controls arriving in `2A-2`..`2B` are rendered greyed out (`add_enabled(false, ...)`) with their stage tag until implemented.
 9. **2A-3 Live vs. Inert Keys:** Live in `2A-3`: `[`, `\`, `]`, `←`, `→`, `M`, `Backspace`, `/`, `Esc`, `↑`, `↓`, `Enter`, `A`, `B` (plus `Shift` = Hard Cut, `Ctrl` = Force On-Air). Inert until Milestone 3 (not drawn or promised in Milestone 2): `1`–`8`, `Q`/`W`/`E`, `I`/`O`/`P`, `Z`/`X`/`C`/`V`, `Space`, `T`.
+
+---
+
+## 14. Scenes (Matched Deck A + Deck B Pairs) — Revised Design (Pending Approval)
+
+### 14.1 Data Model & Storage (`playlists.json`)
+- **Single source of truth:** One top-level `#[serde(default)] scenes: Vec<SceneEntry>` array inside `playlists.json` (backward-compatible with existing files; no duplicated two-place storage). Optional `playlist_names: Vec<String>` tags on each `SceneEntry` let a scene appear when filtering by a playlist without duplicating the scene object.
+- **Fields stored in `SceneEntry`:**
+  - Required: `name`, `deck_a_rel_path`, `deck_b_rel_path`, cached `deck_a_name`, cached `deck_b_name`.
+  - Optional (all default **`OFF` / `None`** when saving; user ticks per scene):
+    - `blend_mode: Option<u8>` (`0..=4`)
+    - `crossfader: Option<f32>` (`0.0..=1.0`; when applied, glides smoothly over the deck transition time `1.5 s` — never jumps instantaneously!)
+    - `fx1_route: Option<FxRouteSaved>`, `fx2_route: Option<FxRouteSaved>`
+
+### 14.2 Complete Safe-Recall State Table
+Deck states use the **exact same badge weights** as `DeckAirState::from_weight` (`w_A = 1.0 - xfade`, `w_B = xfade`):
+- **`CUE`:** `w <= 0.05` · **`MIXED`:** `0.05 < w < 0.95` · **`ON-AIR`:** `w >= 0.95`
+- **Blackout ON:** `blackout_alpha >= 0.99` (audience screen is pure black). **Blackout OFF:** `blackout_alpha < 0.99`.
+- **Audience-visible changes rule:** Optional `blend_mode`, smooth `crossfader` glide, and `fx1_route`/`fx2_route` are **never** applied in the immediate step unless Blackout is full (`>= 0.99`). They apply only at the **Commit** step.
+
+| Deck A | Deck B | Blackout | Loads Immediately | Queued (Pending Scene Banner) |
+| :--- | :--- | :---: | :--- | :--- |
+| `ON-AIR` (`w_A >= 0.95`) | `CUE` (`w_B <= 0.05`) | OFF | **Deck B** preset only | **Deck A** preset + any optional Blend / smooth Crossfader / FX routes |
+| `CUE` (`w_A <= 0.05`) | `ON-AIR` (`w_B >= 0.95`) | OFF | **Deck A** preset only | **Deck B** preset + any optional Blend / smooth Crossfader / FX routes |
+| `MIXED` (`0.05 < w_A < 0.95`) | `MIXED` (`0.05 < w_B < 0.95`) | OFF | **Nothing** | **Deck A + Deck B** presets + any optional Blend / smooth Crossfader / FX routes |
+| `ON-AIR` | `CUE` | **ON (`>= 0.99`)** | **Both decks** + optional Blend / Crossfader / FX routes | Nothing |
+| `CUE` | `ON-AIR` | **ON (`>= 0.99`)** | **Both decks** + optional Blend / Crossfader / FX routes | Nothing |
+| `MIXED` | `MIXED` | **ON (`>= 0.99`)** | **Both decks** + optional Blend / Crossfader / FX routes | Nothing |
+
+*(Note: `CUE + CUE`, `ON-AIR + ON-AIR`, and `MIXED + CUE/ON-AIR` cannot occur mathematically because `w_A + w_B = 1.0`.)*
+
+### 14.3 Commit-Time Re-Check, Pending Banner, & UI Rules
+- **Pending Banner behavior (chosen: Stay Armed Until Commit or Cancel — NO silent timeout):** A silent timeout mid-set risks dropping a queued preset right as you prepare a drop. Keeping the yellow banner armed until you explicitly click **`[Commit]`**, press **`Ctrl+Enter`**, or cancel with **`Esc` / `×`** keeps the VJ 100% in control.
+- **Commit-time re-check:** When you trigger Commit, we re-evaluate `DeckAirState` **right then**:
+  - If the queued deck is now **`CUE`** (`<= 0.05`, e.g., because you faded across to the newly loaded deck), load it immediately with 1 click/press (plus apply optional Blend / smooth Crossfader glide / FX routes).
+  - If any queued deck is still **`ON-AIR` or `MIXED`**, apply normal Load Safety (`CONFIRM?` second click on mouse, or `Ctrl+Enter` on keyboard).
+- **Clear row labeling & `Enter` safety:** Every Scene row in the Preset Browser displays a bold cyan **`SCENE`** badge (vs. normal preset rows), so pressing `Enter` never surprises the operator.
+- **Modal hotkey pause:** The **Save Scene** dialog pauses all live performance hotkeys (matching `Keys` and `Playlists` modals), and closes on `Esc`.
+
+---
+
+## 15. Milestone 4 Detailed Plan (Stages `4A` & `4B`)
+
+### 15.1 Stage `4A` — Audio Input Devices (Line-In / USB Interfaces)
+- **Windows 11 25H2 Microphone Privacy Check (Verified):**
+  - Classic Win32 desktop apps capturing audio via WASAPI are gated by **Windows Settings → Privacy & security → Microphone → Let desktop apps access your microphone** (Microsoft Support: [Turn on app permissions for your microphone in Windows](https://support.microsoft.com/en-us/windows/turn-on-app-permissions-for-your-microphone-in-windows-94991183-f69d-b4cf-4679-c98ca45f577a)).
+  - When this toggle is OFF, WASAPI capture either fails `IAudioClient::Initialize` with `E_ACCESSDENIED` (`0x80070005`) or opens and delivers **continuous zero-filled buffers** (all samples exactly `0.0`).
+  - **Detection in `4A`:** Catch `E_ACCESSDENIED` explicitly, AND when capturing an Input device that delivers `>= 2 seconds` of exact bit-zero (`max_abs == 0.0`) packets, replace generic `SILENCE` with an amber warning pill **`MIC BLOCKED?`** + tooltip/toast pointing directly to *Settings → Privacy & security → Microphone → Let desktop apps access your microphone*.
+- **Absolute vs. Relative Audio Level in `libprojectM 4.1.8` (Verified in Local Source):**
+  - `Loudness.cpp` lines 49–50 (`bass`, `mid`, `treb`, `vol`): computes `m_current / m_longAverage` (relative ratio around `1.0`), **except** when `|m_longAverage| < 0.001f`, where output locks to flat `1.0f` (very quiet line-in stops reacting!).
+  - `PCM.cpp` lines 23–26 & `CustomWaveform.cpp` lines 103–110 (`waveformLeft/Right`, `spectrumLeft/Right`): uses **raw absolute PCM amplitude** (`128.0f * sample`).
+  - **UI decision:** Because beat/band reactivity adapts over ~2–5 s while waveforms/spectrum and quiet line-ins respond to absolute level, place **`Trim` (`audio.input_gain`, `-24 dB` to `+24 dB`, default `0 dB` at `0.5`)** as a **compact Top Bar trim slider** rather than a large main-panel fader.
+- **Two-Stage Clipping Detection:**
+  - **`CLIP` (Red, pre-gain raw samples):** Latches for `1.5 s` if raw captured samples hit `>= 0.99` (`-0.1 dBFS`) **before** digital trim gain — warns that the hardware interface input is overloading (digital trim cannot fix hardware clipping).
+  - **`OVER` (Amber, post-gain samples):** Latches for `1.5 s` if trimmed samples exceed `>= 0.99` **after** digital trim gain — tells you to turn down the software trim slider.
+- **60-Second Hardware Test Plan (USB Audio CODEC Mic vs. Line Level):**
+  1. Plug your audio source (phone headphone out at ~30% volume, or DJ mixer Booth/Rec out turned down low) into the **`2- USB Audio CODEC`** input jack.
+  2. Run `.\target\release\audio_test.exe` (extended in `4A` to list Inputs + Outputs) for `<= 60 s` and select **`[Input] Microphone (2- USB Audio CODEC )`**.
+  3. Watch raw Peak dBFS: if a normal `-10 dBV` consumer line signal immediately pegs `-0.1 dBFS` (`CLIP`) at low volume, the jack is **mic-level** (requires turning Windows Input Level down in *Settings → System → Sound → Input* or using an inline `-20 dB` attenuator / line-level interface). If it sits cleanly around `-18` to `-6 dBFS`, it handles **line-level** directly.
+
+### 15.2 Stage `4B` — USB MIDI (`midir 0.11.1`) & Novation Launch Control XL
+- **Windows MIDI Backend & Port Sharing (Verified against `Boddlnagg/midir`):**
+  - Default `midir 0.11.1` on Windows uses **WinMM** (`winmm`), which is **single-client / exclusive** on most classic MIDI 1.0 drivers: if another app (Novation Components in Chrome/Edge, Ableton, or Resolume) already holds the port open, opening fails with a busy/allocated error (`MIDIERR_ALLOCATED` / `MMSYSERR_ALLOCATED`).
+  - `midir` also offers an optional **`winrt`** feature (`features = ["winrt"]`), which uses the Windows Runtime multi-client MIDI API (allows sharing class-compliant USB MIDI devices between apps on Windows 10/11).
+  - **Plan:** Test `midir 0.11.1` in `4B-1` (`midi_test.exe`) and verify whether `winrt` works cleanly with your Launch Control XL; if any port open fails because another app holds it, display a clear Top Bar toast/status: **`MIDI port busy — close Novation Components or other MIDI apps`**.
+- **Threading, Load Safety, Soft Takeover, & MIDI Learn:**
+  - **Thread rule:** The `midir` callback thread NEVER touches OpenGL. It pushes parsed events into a lock-free/bounded `mpsc` channel drained once per frame on the main thread, coalescing duplicate CC updates per `(channel, cc)` so knob floods never lag the UI.
+  - **Load Safety on MIDI:** Every MIDI load trigger goes through the **exact same `DeckAirState` Load Safety** as the keyboard. Without a modifier, pressing a Hot-Bank pad for an `ON-AIR`/`MIXED` deck is blocked with a clear toast. Holding the dedicated **Modifier side button (`Device`)** acts as **Force On-Air** (`Ctrl` equivalent), and holding **`Mute` + pad** (or double-tapping within 3 s, matching `[CONFIRM?]`) confirms safely — exact modifier combo confirmed once the `4B-1` probe verifies all side buttons!
+  - **Soft Takeover (Pickup):** Catches a physical control when **either** (a) it comes within deadband (`<= 0.03`) of the on-screen value **or** (b) its movement crosses from one side of the on-screen value to the other (`(prev - target) * (curr - target) <= 0.0`), so fast fader throws never skip past the catch point!
+  - **MIDI Learn:** Explicit toggle mode inside the `Keys / MIDI` modal, pauses all live hotkeys, exits cleanly on `Esc`, and warns immediately if a physical CC/Note is already bound to another target.
+- **Template Recommendation:** Use **Factory Template 1** (default out-of-the-box hardware template, zero setup required in Novation Components; no SysEx needed for `4B-1`/`4B-2` input). We ship a separate default mapping profile (`presets_midi/novation_launch_control_xl.json` or built-in preset loader in `mappings.json`) that MIDI Learn can freely override.
+- **Launch Control XL Reference Status:** The official **Novation Launch Control XL Programmer's Reference Guide** defines 16 templates (`00h–07h` User, `08h–0Fh` Factory) and SysEx header `F0h 00h 20h 29h 02h 11h` (`77h` template, `78h` Set LEDs). Because the original MK1, MK2, and Launch Control XL 3 differ (especially in LED protocols), **every CC, Note, channel, side-button, arrow, and LED value below is marked *unverified — to confirm by `4B-1` probe***.
+
+#### Definitive Proposed Novation Launch Control XL Default Layout (All CC/Note Numbers: *To Confirm by `4B-1` Probe*)
+*(Strict rule: Faders & Knobs = continuous values only; Buttons = toggles & triggers only; Mirrored Deck A / Deck B EQ; Crossfader on long center fader.)*
+
+| Row / Control | Col 1 | Col 2 | Col 3 | Col 4 | Col 5 | Col 6 | Col 7 | Col 8 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Knob Row 1 (Send A — FX1 & Master)** *(CC 13–20, to confirm)* | **FX1 Hue** | **FX1 Kaleidoscope** | *(Spare)* | **Input Trim Gain** | **Beat Pulse Strength** | *(Spare)* | *(Spare)* | *(Spare)* |
+| **Knob Row 2 (Send B — Mirrored EQ)** *(CC 29–36, to confirm)* | **Deck A Bass EQ** | **Deck A Mid EQ** | **Deck A Treble EQ** | *(Spare)* | *(Spare)* | **Deck B Treble EQ** | **Deck B Mid EQ** | **Deck B Bass EQ** |
+| **Knob Row 3 (Pan/Dev — Reserved Continuous)** *(CC 49–56, to confirm)* | *(Spare / Future Deck A FX/RGB)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare / Future Deck B FX/RGB)* |
+| **8 Long Faders** *(CC 77–84, to confirm)* | **Deck A Bass EQ** *(alt: Spare if EQ on knobs)* | **Deck A Mid EQ** | **Deck A Treble EQ** | **Master Crossfader** *(center-left long throw)* | **Input Trim Gain** *(or Spare)* | **Deck B Treble EQ** | **Deck B Mid EQ** | **Deck B Bass EQ** |
+| **Button Row 1 (Track Focus — Hot Banks)** *(Notes 41–44, 57–60, to confirm)* | **Deck A Bank 1** | **Deck A Bank 2** | **Deck A Bank 3** | **Deck A Bank 4** | **Deck B Bank 1** | **Deck B Bank 2** | **Deck B Bank 3** | **Deck B Bank 4** |
+| **Button Row 2 (Track Control — Kills & FX)** *(Notes 73–76, 89–92, to confirm)* | **Deck A Bass Kill** | **Deck A Mid Kill** | **Deck A Treble Kill** | **FX2 Strobe (Hold)** | **FX2 Freeze (Hold)** | **Deck B Treble Kill** | **Deck B Mid Kill** | **Deck B Bass Kill** |
+
+**Right-Side Buttons & Arrows** *(CC 104–107 & Notes 105–108, to confirm by `4B-1` probe)*:
+- **Device:** **Modifier (Hold = Force On-Air / Confirm)**
+- **Mute:** **Emergency Blackout (Toggle)**
+- **Solo:** **Tap Tempo (Trigger)**
+- **Record Arm:** **Manual Beat Pulse (Trigger)**
+- **Track Up / Down:** **Preset Browser Previous / Next row**
+- **Track Left / Right:** **Cycle Blend Mode** / **FX1 Invert (Hold)** *(or Load Off-Air Deck)*
+
+*(Note on EQ placement: Above shows mirrored Deck A `[Bass, Mid, Treble]` and Deck B `[Treble, Mid, Bass]` on **Faders 1–3 & 6–8** so your hands have long-throw DJ faders + Crossfader on Fader 4, leaving Knob Row 2 completely free — or if you prefer EQ on Knob Row 2 instead of Faders, just say which one and we lock it in!)*
+
+---
+
+## 16. Later Milestone Research: Video Output (Resolume) & macOS Platform Audit
+
+### 16.1 Verified Crate & Source Citations (Checked 2026-11-24)
+- **`glutin` macOS CGL pbuffer & surfaceless:**
+  - **Verified:** [`glutin/src/api/cgl/surface.rs` lines 35–41](https://github.com/rust-windowing/glutin/blob/master/glutin/src/api/cgl/surface.rs#L35-L41) — `create_pbuffer_surface()` unconditionally returns `Err(ErrorKind::NotSupported("pbuffers are not supported with CGL").into())`.
+  - **Verified:** [`glutin/src/api/cgl/context.rs`](https://github.com/rust-windowing/glutin/blob/master/glutin/src/api/cgl/context.rs) — `make_current_surfaceless()` calls `self.raw.makeCurrentContext()` inside `autoreleasepool`.
+- **Spout2 (`spout2-rs`) & `OpenDrop-VJ`:**
+  - **Verified (`crates.io`):** [`spout2-rs`](https://crates.io/crates/spout2-rs) has **`2` releases** (`0.1.0`, `0.1.1`), license **`BSD-2-Clause`**, and **no repository URL** listed on `crates.io`.
+  - **Verified (`OpenDrop-VJ`):** [`io/src/spout.rs`](https://github.com/kushiemoon-dev/OpenDrop-VJ/blob/main/io/src/spout.rs) doc comment states: *"The app already reads each texture back to RGBA bytes for NDI; those same bytes are what a Spout sender takes, so no graphics interop with the render contexts is needed."* (Confirmed CPU-readback path.)
+  - **Unverified (to probe later):** Zero-copy `WGL_NV_DX_interop2` Spout2 support has **not** yet been queried at runtime on this Quadro RTX 3000 laptop.
+- **Syphon Rust Crates (`crates.io` verified 2026-11-24):**
+  - [`syphon-wgpu`](https://crates.io/crates/syphon-wgpu) `0.4.3` (MIT, [BlueJayLouche/syphon-rs](https://github.com/BlueJayLouche/syphon-rs))
+  - [`syphon-core`](https://crates.io/crates/syphon-core) `0.4.0` (MIT, [BlueJayLouche/syphon-rs](https://github.com/BlueJayLouche/syphon-rs))
+  - [`syphon-rs`](https://crates.io/crates/syphon-rs) `0.2.0` (`MIT AND BSD-3-Clause`, [raycaster-io/syphon-rs](https://github.com/raycaster-io/syphon-rs))
+  - **Unverified:** Whether any of these expose `SyphonOpenGLServer` (needed for OpenGL `libprojectM` textures without Metal copy) vs. Metal/`wgpu` only.
+
+### 16.2 Windows-to-macOS Platform Audit Table
+
+| Component | Current Windows Implementation | macOS Requirement | Verification Status |
+| :--- | :--- | :--- | :---: |
+| **Offscreen Deck Surfaces (`src/render_deck.rs`)** | `glutin` WGL pbuffer (`ConfigSurfaceTypes::PBUFFER` + `.compatible_with_native_window`) | `glutin` CGL returns `NotSupported` for pbuffers (`surface.rs#L35-L41`). Needs `projectm_opengl_render_frame_fbo()` (`libprojectM 4.2` / `master`) on a surfaceless/shared context, OR hidden `winit` windows on `v4.1.8`. | **Verified** (`glutin` source & `projectM` `4.1.8` headers) |
+| **OpenGL Version & Loader (`src/deck.rs`, `build.rs`)** | OpenGL 3.3 Core + `glew32.dll` + `glewInit()` | macOS caps deprecated OpenGL at 4.1 Core (supports our 3.3 Core shaders + `glFenceSync` + `GL_TIME_ELAPSED`); links system `OpenGL.framework` (no `glew32`). | **Verified** (Apple OpenGL 4.1 spec; runtime test on Mac **Unverified**) |
+| **Audio Capture (`src/audio/`)** | `wasapi 0.27.0` (Windows COM) | Hardware inputs via `cpal 0.18.2` (CoreAudio). No-driver system loopback requires `ScreenCaptureKit` (macOS 13+, needs Screen Recording permission) or CoreAudio Process Taps (macOS 14.2+), or BlackHole virtual device. | **Verified** (Apple API docs / `cpal` crate; runtime test **Unverified**) |
+| **Video Sharing to Resolume** | Projector window now; Spout2 (`WGL_NV_DX_interop2` or CPU fallback) later | `SyphonOpenGLServer` (`Syphon.framework` / `IOSurface`) for zero-copy OpenGL → Resolume. | `spout2-rs` & `OpenDrop-VJ` **Verified**; `WGL_NV_DX_interop2` on RTX 3000 & Syphon GL crate support **Unverified** |
+| **Memory Sampler (`src/metrics.rs`)** | `#[cfg(target_os = "windows")]` `K32GetProcessMemoryInfo` | Add `#[cfg(not(target_os = "windows"))]` stub returning `None` (or `mach_task_info` later). | **Verified** (in our `src/metrics.rs`) |
+| **Build Script (`build.rs`)** | Hardcoded `vcpkg_installed/x64-windows` + DLL copy | Gate Windows vcpkg/DLL copy behind `#[cfg(target_os = "windows")]`; use macOS Homebrew/vcpkg dylib paths. | **Verified** (in our `build.rs`) |
+| **UK ISO Keyboard (`src/main.rs`)** | `KeyCode::IntlBackslash` → `"Backslash"` | Verify macOS ISO `§`/`±` vs `\` keycode mapping on real Mac hardware. | **Unverified** (needs Mac keyboard test) |
