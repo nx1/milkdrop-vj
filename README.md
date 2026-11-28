@@ -29,7 +29,8 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
   - **FX2 (Performance & Punch):** BPM-synced (or `12 Hz`) **Strobe (`[Z]`)**, independent per-target **Frame Freeze (`[V]`)** with live FX1/Strobe on top, and **Beat Zoom-Punch** synced to `Space` / Auto-Pulse.
   - Route **FX1** and **FX2** independently to **Deck A**, **Deck B**, **`A + B`**, or **Master** (from the FX bar or column headers) with **live Cue-deck FX previews** even when a deck's level fader is at `0%`.
 - **Hot-Preset Banks (`1`–`4` Deck A, `5`–`8` Deck B):** 4 instant-recall pads per deck saved to local `hot_banks.json`, with Load Safety (`Ctrl+1..8` or MIDI `Device` + pad to Force On-Air, `Shift+1..8` Hard Cut) and right-click assign/clear menus.
-- **USB MIDI Controller Support & MIDI Learn (`4B-2` / `4B-2b`):** Non-blocking `midir 0.11.1` engine with a verified **Novation Launch Control XL MK2** default profile (User Template #1, `Ch 1`, symmetric 8 faders with Fader 4 = Deck A Level and Fader 5 = Deck B Level), Soft Takeover (Pickup) with amber slider ticks, last-seen MIDI channel display, explicit **MIDI Learn** tab in `mappings.json` (schema v2 with automatic timestamped backup on v1 → v2 migration), and hot-unplug momentary FX release.
+- **USB MIDI Controller Support, MIDI Learn, & Launch Control XL LED Feedback (`4B-2` – `4B-3`):** Non-blocking `midir 0.11.1` engine with a verified **Novation Launch Control XL MK2** default profile (User Template #1, `Ch 1`, symmetric 8 faders with Fader 4 = Deck A Level and Fader 5 = Deck B Level), Soft Takeover (Pickup) with amber slider ticks, last-seen MIDI channel display, explicit **MIDI Learn** tab in `mappings.json` (schema v2 with automatic timestamped backup on v1 → v2 migration), hot-unplug momentary FX release, and off-thread SysEx LED feedback (Hot-Bank brightness, Red EQ Kills/Blackout/Strobe/Clip, Beat Pulse flashes, Top Bar toggle, all-LEDs-off on exit).
+- **Scenes — Matched Deck A + Deck B Pairs (`4C`):** Save matched Deck A + Deck B preset pairs inside `playlists.json` (with optional Blend Mode, smooth `1.5 s` Deck Levels glide, FX1/FX2 routing, and playlist tags — all optional toggles default OFF). Recalling a Scene loads any off-air (`CUE`) deck immediately and arms any on-air (`ON-AIR`/`MIXED`) deck(s) or mixer changes in a zero-layout-shift floating **Pending Scene** banner (`Commit [Ctrl+Enter]` or `Cancel [Esc]`; manually loading a queued deck cancels cleanly, and touching a level fader during a glide overrides immediately).
 
 ---
 
@@ -40,8 +41,8 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 | **Milestone 1** | Dual `libprojectM 4.1.8` OpenGL engine + WASAPI Loopback audio + lock-free ring buffer | **Complete** |
 | **Milestone 2 (`2A-1` – `2B`)** | Control Bus, dark-venue `egui` console, GPU mixer (5 blend modes + Blackout), remappable keys, 10k-preset browser + Favorites/Playlists, Top Bar audio switcher & `720p`/`1080p` toggle, Borderless Fullscreen Projector Output | **Complete** |
 | **Milestone 3 (`3A` – `3D`)** | Per-deck 3-band Visual EQ + Kills (`Q`/`W`/`E`, `I`/`O`/`P`), Beat Pulse (`Space`) + Tap Tempo (`T`) + Auto-Pulse, 2 GPU Effect Racks with Traktor `A`/`B`/`M` routing, Hot-Preset Banks (`1`–`8`, `hot_banks.json`) | **Complete** |
-| **Milestone 4** | **4A:** Audio inputs + Trim + `CLIP`/`OVER` (Verified) · **4B-1/4B-2/4B-2b:** USB MIDI + MIDI Learn + Soft Takeover + Per-Deck Vertical Level Faders (Verified) · **4B-3:** Launch Control XL MK2 SysEx LED feedback (Built) | **In Progress (`4B-3`)** |
-| **Post-M4 Polish** | **Scenes** (matched Deck A + B pairs + optional smooth `deck_levels` in `playlists.json`), **Hide Preset** flag, **Session Restore**, **Master level knob** (backlog), **`--preflight`** pre-gig check, and **Portable Release Folder** *(if needed for Windows testing)* | Planned |
+| **Milestone 4** | **4A:** Audio inputs + Trim + `CLIP`/`OVER` · **4B-1/4B-2/4B-2b:** USB MIDI + MIDI Learn + Soft Takeover + Per-Deck Vertical Level Faders · **4B-3:** Launch Control XL MK2 SysEx LED feedback | **Complete** |
+| **Post-M4 Polish** | **4C Scenes** (Built — matched Deck A + B pairs + optional smooth `deck_levels` in `playlists.json`) · **Hide Preset** flag · **Session Restore** · **`--preflight`** pre-gig check · **Master level knob** (backlog) · **Portable Release Folder** *(if needed)* | **In Progress (`4C`)** |
 | **Later Milestone** | **Video Output & macOS Port:** swappable `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, opt-in NDI for Resolume), per-deck RGB gain (`#1`), and macOS port (see [docs/issue_triage.md](docs/issue_triage.md)) | Planned |
 
 For full architecture notes, benchmarks, and UI specifications, read [docs/project_research_and_design.md](docs/project_research_and_design.md).
@@ -140,7 +141,8 @@ All live shortcuts can be remapped inside the app via the top-bar **`Keys`** but
 | **`Z`** / **`X`** / **`C`** / **`V`** | Hold for momentary **Strobe** / **Invert** / **Kaleidoscope** / **Freeze** (click bar buttons to latch) |
 | **`1`–`4`** / **`5`–`8`** | Recall Hot-Preset Banks for Deck A (`1`–`4`) / Deck B (`5`–`8`). Add **`Ctrl`** to force on-air, **`Shift`** for Hard Cut |
 | **`/`** | Focus the Search box (**Typing Mode** — pauses all live performance hotkeys with an amber banner) |
-| **`Esc`** | Exit Typing Mode or close modals (second `Esc` clears search; `Esc` never quits the app) |
+| **`Esc`** | Cancel Pending Scene, exit Typing Mode, or close modals (second `Esc` clears search; `Esc` never quits the app) |
+| **`Ctrl+Enter`** | **Commit** an armed Pending Scene (confirms Load Safety and applies queued deck(s) + mixer options) |
 
 ### Load Safety Rules
 

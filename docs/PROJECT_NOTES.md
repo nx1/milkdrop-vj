@@ -1,9 +1,9 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-11-28 — Stage `4B-2b` Verified; Stage `4B-3` Launch Control XL LED Feedback Built)**
-> - **Milestones 1, 2, 3, Stage `4A`, & Stages `4B-1` / `4B-2` / `4B-2b`:** Complete and verified (`0` GL errors across all stages). Stage `4B-2b` verified over `845.85 s` (`50,556` frames, `59.77 FPS` avg, `0` GL errors, `WS 86.7 -> 133.4 MiB`, `PC 231.8 -> 292.2 MiB` — `logs/stage_4b2b.log`, provisional, laptop-limited): Faders 4 & 5 Deck A/B levels (`0%` = pure black), `R`/`F` & `U`/`J` ±5% nudges, safe `100%`-only double-click + Soft Takeover preventing blackout, `M` blend cycling, `Backspace` blackout, and Deck A & Deck B EQ faders.
-> - **Stage `4B-3` (Built, Ready for Desktop Verification):** Launch Control XL MK2 SysEx LED feedback (`src/midi/lcxl_leds.rs`, `F0 00 20 29 02 11 78 00 ... F7`) running strictly on the background MIDI worker thread with diff-throttling (`<= 30 Hz`), Hot-Bank Green/Amber brightness states, Red EQ Kills / Blackout / Strobe / Clip alerts, Beat Pulse flashes, Top Bar `MIDI` menu `LED Feedback` toggle, template-switch detection, and automatic all-LEDs-off on exit/disable (`45/45` unit tests, 0 warnings, `0` GL errors).
-> - **Next Step (Waiting on User Verification):** Verify Stage `4B-3` LED feedback on your Launch Control XL MK2, then move to **Scenes** (matched Deck A + B pairs in `playlists.json`), **Hide Preset + Session Restore**, and **`--preflight`**. Backlog includes **Master level knob**.
+> **Where We Are Now (Updated 2026-11-28 — Milestone 4 Verified; Stage `4C` Scenes Built)**
+> - **Milestones 1, 2, 3, & Milestone 4 (`4A`, `4B-1`, `4B-2`, `4B-2b`, `4B-3`):** 100% complete and verified on real hardware (`0` GL errors across every stage). Stage `4B-3` verified Launch Control XL MK2 SysEx LED feedback (`logs/stage_4b3.log`, `435.9+ s`, `60.0–60.2 FPS` with Projector ON, `0` GL errors, provisional, laptop-limited): pads light up on User Template #1, Hot-Bank pads light/clear when slots change, EQ Kill pads turn Red, and the Top Bar LED toggle works.
+> - **Stage `4C` — Scenes (Built, Ready for Desktop Verification):** Matched Deck A + Deck B pairs stored in `playlists.json` (`src/playlists.rs`, `src/preset_browser.rs`, `src/ui.rs`, `src/main.rs`) following the approved Section 14 spec: `+ Save Scene` modal (all optional mixer toggles default OFF, pauses live keys), `Scenes (N)` browser view + playlist-tagged Scenes with bold cyan `SCENE` badges, 5-row safe-recall state table, zero-layout-shift floating Pending Scene banner (`Commit [Ctrl+Enter]` / `Cancel [Esc]`), manual-load cancellation toast, file-existence checks on Save/Recall/Commit, and smooth `1.5 s` deck-level glide cancelled immediately on manual fader touch (`48/48` unit tests, 0 warnings, `0` GL errors at `1280×720`).
+> - **Next Step (Waiting on User Verification):** Verify Scenes on desktop, then build **"Hide this preset" + Session Restore**, **`--preflight`**, and (if needed) a portable Windows release folder. Backlog includes **Master level knob**.
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -909,4 +909,35 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
 - **6-Second Release Sanity Check (`--audio-source test --auto-exit-secs 6`, provisional, laptop-limited):**
   - Auto-opened live LED port: `[MIDI-LED] State -> Active { port_name: "Launch Control XL" }` / `[MIDI] MIDI connected: Launch Control XL (LEDs active)`.
   - `Frames=359`, `Avg FPS=59.67` (`60.0 FPS` steady at `t=5.0s`), `DeckA 0.66 ms`, `DeckB 1.13 ms`, **`Total GL errors: 0`**, clean all-LEDs-off shutdown.
-- **Next step (waiting on user):** Verify Launch Control XL MK2 LEDs live on hardware (`<= 60s`), then start **Scenes** (matched Deck A + B pairs in `playlists.json`).
+- **Stage `4B-3` Desktop Verification Results (`logs/stage_4b3.log`, `435.9+ s`, `60.0–60.2 FPS` with Projector ON & 6 live `720p ↔ 1080p` toggles — provisional, laptop-limited):**
+  - **Stability & metrics:** **`0` GL errors** across the entire run, `60.0–60.2 FPS` steady with Borderless Fullscreen Projector ON, 6 live resolution toggles in `31.2–38.5 ms` each (`WS 135.5 MiB` flat), Deck A `0.95 ms` / Deck B `0.48 ms`.
+  - **User confirmed on Launch Control XL MK2 (User Template #1):** Pads light up on User Template #1, Hot-Bank pads light up and clear when quick presets are removed, EQ Kill pads kill EQ and turn Red, and the Top Bar `Launch Control XL LED Feedback` toggle works cleanly (`[MIDI-LED] OFF -> ON`).
+  - **Milestone 4 (`4A`, `4B-1`, `4B-2`, `4B-2b`, `4B-3`) is now 100% COMPLETE & VERIFIED.**
+- **Next step:** Build **Scenes** (matched Deck A + Deck B pairs in `playlists.json`, approved Section 14 spec).
+
+---
+
+## Entry 27 — 2026-11-28: Stage `4C` Built (Scenes — Matched Deck A + Deck B Pairs in `playlists.json`)
+
+### What Was Built (Zero Warnings, `48/48` Unit Tests Passed)
+- **Single-Source-of-Truth Scene Store & Pure Recall/Glide Engine (`src/playlists.rs`):**
+  - Extended `playlists.json` (100% backward-compatible via `#[serde(default)]`) with `scenes: Vec<SceneEntry>` storing `name`, `deck_a_rel_path`, `deck_b_rel_path`, `deck_a_name`, `deck_b_name`, optional `playlist_names` tags, and optional audience-visible fields (`blend_mode`, `deck_levels: Option<[f32; 2]>`, `fx1_route`, `fx2_route`).
+  - Keeping playlist rename/delete operations in sync automatically updates or clears matching tags in `scene.playlist_names`.
+  - Implemented and unit-tested `plan_scene_recall()` covering all 5 rows of Section 14.2's safe-recall state table (including treating fading Blackout `< 0.99` as OFF and queueing audience-visible options in `CUE + CUE` so clicking a Scene never unexpectedly illuminates a dark screen).
+  - Implemented and unit-tested `SceneLevelGlide` (`1.5 s` smooth linear glide for optional `deck_levels`) that cancels immediately if the user touches either level fader (`> 0.008` delta from last written value via mouse, keyboard, Solo/Both, or MIDI).
+  - 3 new unit tests: `scenes_round_trip_and_sync_playlist_tags`, `scene_recall_state_table_matches_section_14_spec`, `scene_level_glide_reaches_target_and_cancels_on_manual_touch`.
+- **Scenes Browser UI, Save Scene Modal, & Zero-Layout-Shift Pending Banner (`src/ui.rs`, `src/preset_browser.rs`):**
+  - Added **`Scenes (N)`** collection pill and **`+ Save Scene`** button in the Preset Browser header.
+  - Every Scene row displays a bold cyan **`SCENE`** badge, `A: ... + B: ...` names, compact chips for any optional saved settings, **`Recall`**, **`+List`** playlist tagger, and 2-click **`Del` / `CONFIRM?`**. Scenes tagged into a playlist also appear at the top of that playlist view.
+  - **Save Scene modal:** pauses all live performance hotkeys (`Esc` closes), blocks saving if Deck A is running `_bad_shader_test.milk`, and defaults all optional audience-visible checkboxes (`Blend mode`, `Deck levels`, `FX1 routing`, `FX2 routing`) to **OFF**.
+  - **Floating Pending Scene banner:** rendered via `egui::Area` (`Order::Foreground`, anchored above the 28 pt Status Strip) for **0.0 pt layout shift** at `1280×720 pt`. Stays armed with **`Commit [Ctrl+Enter]`** and **`Cancel [Esc]`** — no silent timeout.
+- **Safety Checks, Commit, & Manual-Load Cancellation (`src/main.rs`):**
+  - Verifies BOTH Deck A and Deck B `.milk` files exist on disk at **Save**, **Recall**, and **Commit** (refuses cleanly with a toast naming missing file(s); never half-loads).
+  - **Commit** acts as the explicit Load Safety confirmation (no second `[CONFIRM?]` click), re-checking `DeckAirState` and file existence before applying queued deck(s) and optional Blend / FX routing / `1.5 s` level glide.
+  - Manually loading any preset onto a deck currently queued in a Pending Scene cancels the Pending Scene immediately with a clear toast (`Cancelled pending Scene "<name>" (Deck A/B loaded manually)`).
+  - Recalling a new Scene cleanly replaces any previous Pending Scene; `Up`/`Down` + `Enter` navigate and recall inside the `Scenes` tab.
+- **6-Second Release Sanity Check (`--audio-source test --window-size 1280x720 --auto-exit-secs 6`, provisional, laptop-limited):**
+  - Existing `playlists.json` loaded cleanly (`26 favorites, 0 curated lists, 0 scenes`).
+  - `[LAYOUT] window=1280x720pt (ppp=1.00) | col_w=414.7pt | deck_a=416.2x297.0pt | master=414.7x271.0pt | deck_b=416.2x297.0pt | stage_cap=312.0pt | browser_h=272.0pt` (zero overflow / zero shift).
+  - `Frames=358`, `Avg FPS=59.53` (`60.1 FPS` steady at `t=5.0s`), `DeckA=0.56 ms`, `DeckB=1.24 ms`, **`Total GL errors: 0`**, clean exit.
+- **Next step (waiting on user):** Verify Stage `4C` Scenes on desktop (`<= 60s` checklist), then move to **"Hide this preset" + Session Restore**.

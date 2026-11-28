@@ -28,7 +28,7 @@ use milkdrop_vj::control::{
 };
 use milkdrop_vj::hot_banks::{HotBankStore, HOT_BANK_SLOTS_PER_DECK};
 use milkdrop_vj::midi::{MidiConnectionState, MidiLedState, PickupHint, SoftTakeoverState};
-use milkdrop_vj::playlists::{CollectionFilter, PlaylistStore};
+use milkdrop_vj::playlists::{CollectionFilter, PlaylistStore, SceneEntry};
 use milkdrop_vj::preset_browser::{PresetEntry, ScanStatus, WeightFilter};
 use milkdrop_vj::preset_meta::{ComplexityTier, PresetComplexity};
 
@@ -196,6 +196,42 @@ pub enum HotBankAction {
     },
 }
 
+/// Matched Deck A + Deck B Scene actions emitted by the UI and handled safely by `main.rs` (Section 14).
+#[derive(Debug, Clone)]
+pub enum SceneAction {
+    Save {
+        name: String,
+        include_blend: bool,
+        include_levels: bool,
+        include_fx1: bool,
+        include_fx2: bool,
+        playlist_names: Vec<String>,
+    },
+    Recall(usize),
+    CommitPending,
+    CancelPending,
+    Delete(usize),
+    ToggleInPlaylist {
+        scene_idx: usize,
+        playlist_name: String,
+    },
+}
+
+/// Read-only summary of a queued (pending) Scene shown in the floating overlay banner.
+#[derive(Debug, Clone)]
+pub struct PendingSceneSummary {
+    pub scene_name: String,
+    pub queue_a: bool,
+    pub queue_b: bool,
+    pub queue_options: bool,
+    pub deck_a_name: String,
+    pub deck_b_name: String,
+    pub has_blend: bool,
+    pub has_levels: bool,
+    pub has_fx1: bool,
+    pub has_fx2: bool,
+}
+
 /// Interactive focus, selection, filter, playlist, and key-remapping modal state.
 #[derive(Default)]
 pub struct UiInteractionState {
@@ -251,6 +287,25 @@ pub struct UiInteractionState {
     pub playlist_actions: Vec<PlaylistAction>,
     /// Queued Hot-Preset Bank assign/clear mutations handled and saved to `hot_banks.json`.
     pub hot_bank_actions: Vec<HotBankAction>,
+    /// Highlighted row index inside the `Scenes` collection tab (`Up`/`Down` or click).
+    pub selected_scene_idx: usize,
+    /// True while the `Save Scene (playlists.json)` modal is open (pauses live performance keys).
+    pub save_scene_modal_open: bool,
+    /// Draft scene name inside the Save Scene modal.
+    pub save_scene_name: String,
+    /// Optional audience-visible Save Scene toggles (ALL default `false` when opening the modal).
+    pub save_scene_inc_blend: bool,
+    pub save_scene_inc_levels: bool,
+    pub save_scene_inc_fx1: bool,
+    pub save_scene_inc_fx2: bool,
+    /// Optional playlist tags ticked inside the Save Scene modal.
+    pub save_scene_playlists: Vec<String>,
+    /// Inline validation / error feedback shown inside the Save Scene modal.
+    pub save_scene_feedback: Option<String>,
+    /// 2-click delete confirmation `(scene_idx, armed_at)` inside the Scenes browser list.
+    pub armed_delete_scene: Option<(usize, Instant)>,
+    /// Queued Scene save/recall/commit/cancel/delete actions handled by `main.rs`.
+    pub scene_actions: Vec<SceneAction>,
     /// Queued Top Bar hardware/audio/resolution actions handled cleanly by `main.rs`.
     pub top_bar_actions: Vec<TopBarAction>,
     /// Set when the user clicks `x` next to the Tap Tempo BPM pill to clear BPM/Auto-Pulse.
@@ -265,7 +320,10 @@ impl UiInteractionState {
     /// Returns `true` whenever live performance keyboard shortcuts must be paused.
     #[allow(dead_code)]
     pub fn performance_keys_paused(&self) -> bool {
-        self.search_focused || self.keys_modal_open || self.playlists_modal_open
+        self.search_focused
+            || self.keys_modal_open
+            || self.playlists_modal_open
+            || self.save_scene_modal_open
     }
 
     pub fn show_toast(&mut self, msg: impl Into<String>) {
@@ -361,6 +419,8 @@ pub struct ConsoleUiState<'a> {
     pub midi_force_held: bool,
     pub midi_pickup_hint: Option<&'a PickupHint>,
     pub soft_takeover: &'a SoftTakeoverState,
+    pub pending_scene: Option<&'a PendingSceneSummary>,
+    pub scene_glide_active: bool,
 }
 
 /// Applies the high-contrast dark-venue palette and larger readable typography once at startup.
@@ -617,6 +677,16 @@ pub fn draw_console_ui(
     // 7. IN-APP CURATED PLAYLISTS MANAGER MODAL (`playlists.json`).
     if interact.playlists_modal_open {
         draw_playlists_modal(ui.ctx(), state.playlists, interact);
+    }
+
+    // 8. SAVE SCENE MODAL (`playlists.json`, Section 14) — pauses live performance keys.
+    if interact.save_scene_modal_open {
+        draw_save_scene_modal(ui.ctx(), state, bus, interact);
+    }
+
+    // 9. ZERO-LAYOUT-SHIFT PENDING SCENE BANNER — floating overlay above Status Strip.
+    if let Some(pending) = state.pending_scene {
+        draw_pending_scene_overlay(ui.ctx(), pending, interact);
     }
 }
 
@@ -2844,12 +2914,20 @@ fn draw_browser_panel(
     let total_presets = state.all_presets.len();
     let filtered_len = state.filtered_indices.len();
     let fav_count = state.playlists.favorite_count();
+    let scene_count = state.playlists.scene_count();
     let active_playlist_name: Option<String> = match &interact.collection_filter {
         CollectionFilter::Playlist(name) => Some(name.clone()),
         _ => None,
     };
 
-    // Header row: title + collection views (All / Favorites / Playlist dropdown / Manage Lists) + scan count.
+    // Expire 2-click Scene delete arming after 3 seconds.
+    if let Some((_, t)) = interact.armed_delete_scene {
+        if t.elapsed() >= LOAD_CONFIRM_WINDOW {
+            interact.armed_delete_scene = None;
+        }
+    }
+
+    // Header row: title + collection views (All / Favorites / Scenes / Playlists / Manage Lists / + Save Scene) + scan count.
     ui.horizontal(|ui| {
         ui.label(
             RichText::new("PRESET BROWSER")
@@ -2859,7 +2937,7 @@ fn draw_browser_panel(
         );
         ui.separator();
 
-        // Collection tabs: All | Favorites (N) | Playlist selector | Manage Lists
+        // Collection tabs: All | Favorites (N) | Scenes (N) | Playlist selector | Manage Lists | + Save Scene
         let is_all = interact.collection_filter == CollectionFilter::All;
         let all_btn = if is_all {
             egui::Button::new(RichText::new("All").strong().color(Color32::BLACK))
@@ -2887,8 +2965,24 @@ fn draw_browser_panel(
             interact.collection_filter = CollectionFilter::Favorites;
         }
 
+        let is_scenes = interact.collection_filter == CollectionFilter::Scenes;
+        let scenes_label = format!("Scenes ({scene_count})");
+        let scenes_btn = if is_scenes {
+            egui::Button::new(RichText::new(scenes_label).strong().color(Color32::BLACK))
+                .fill(ACCENT_DECK_A)
+        } else {
+            egui::Button::new(scenes_label)
+        };
+        if ui
+            .add(scenes_btn)
+            .on_hover_text("Show saved Deck A + Deck B Scenes (matched pairs saved in playlists.json)")
+            .clicked()
+        {
+            interact.collection_filter = CollectionFilter::Scenes;
+        }
+
         let list_combo_label = match &interact.collection_filter {
-            CollectionFilter::Playlist(name) => format!("List: {}", truncate_chars(name, 18)),
+            CollectionFilter::Playlist(name) => format!("List: {}", truncate_chars(name, 16)),
             _ => format!("Playlists ({})", state.playlists.playlists().len()),
         };
         let list_combo_color = if active_playlist_name.is_some() {
@@ -2898,7 +2992,7 @@ fn draw_browser_panel(
         };
         egui::ComboBox::from_id_salt("browser_playlist_filter")
             .selected_text(RichText::new(list_combo_label).strong().color(list_combo_color))
-            .width(170.0)
+            .width(150.0)
             .show_ui(ui, |ui| {
                 if ui
                     .selectable_label(is_all, "All Presets")
@@ -2911,6 +3005,12 @@ fn draw_browser_panel(
                     .clicked()
                 {
                     interact.collection_filter = CollectionFilter::Favorites;
+                }
+                if ui
+                    .selectable_label(is_scenes, format!("Scenes ({scene_count})"))
+                    .clicked()
+                {
+                    interact.collection_filter = CollectionFilter::Scenes;
                 }
                 if !state.playlists.playlists().is_empty() {
                     ui.separator();
@@ -2932,10 +3032,10 @@ fn draw_browser_panel(
             });
 
         let manage_btn = if interact.playlists_modal_open {
-            egui::Button::new(RichText::new("Manage Lists").strong().color(Color32::BLACK))
+            egui::Button::new(RichText::new("Lists").strong().color(Color32::BLACK))
                 .fill(ACCENT_DECK_A)
         } else {
-            egui::Button::new("Manage Lists")
+            egui::Button::new("Lists")
         };
         if ui
             .add(manage_btn)
@@ -2944,6 +3044,35 @@ fn draw_browser_panel(
         {
             interact.playlists_modal_open = !interact.playlists_modal_open;
             interact.pending_add_on_create = None;
+        }
+
+        let save_scene_btn = if interact.save_scene_modal_open {
+            egui::Button::new(RichText::new("+ Save Scene").strong().color(Color32::BLACK))
+                .fill(ACCENT_DECK_A)
+        } else {
+            egui::Button::new(RichText::new("+ Save Scene").strong().color(ACCENT_DECK_A))
+                .stroke(Stroke::new(1.0, ACCENT_DECK_A))
+        };
+        if ui
+            .add(save_scene_btn)
+            .on_hover_text("Save the current Deck A + Deck B pair as a reusable Scene (saved to playlists.json)")
+            .clicked()
+        {
+            if interact.save_scene_modal_open {
+                interact.save_scene_modal_open = false;
+            } else {
+                interact.save_scene_modal_open = true;
+                interact.save_scene_name.clear();
+                interact.save_scene_inc_blend = false;
+                interact.save_scene_inc_levels = false;
+                interact.save_scene_inc_fx1 = false;
+                interact.save_scene_inc_fx2 = false;
+                interact.save_scene_playlists = match &interact.collection_filter {
+                    CollectionFilter::Playlist(pl) => vec![pl.clone()],
+                    _ => Vec::new(),
+                };
+                interact.save_scene_feedback = None;
+            }
         }
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -2979,11 +3108,21 @@ fn draw_browser_panel(
                         );
                     });
             } else {
-                let summary_text = format!("Showing {filtered_len} / {total_presets}");
+                let summary_text = if is_scenes {
+                    let matching = state
+                        .playlists
+                        .scenes()
+                        .iter()
+                        .filter(|s| s.matches_search(&interact.search_query))
+                        .count();
+                    format!("Scenes: {matching} / {scene_count}")
+                } else {
+                    format!("Showing {filtered_len} / {total_presets}")
+                };
                 let hover_detail = format!(
                     "Library scan complete in {:.1} ms (provisional, laptop-limited)\n\
                      Cache hits: {} | Newly parsed: {}\n\
-                     Cache file: preset_cache.json | Playlists: playlists.json",
+                     Cache file: preset_cache.json | Playlists & Scenes: playlists.json",
                     state.scan_status.elapsed_ms,
                     state.scan_status.cache_hits,
                     state.scan_status.parsed
@@ -3117,6 +3256,115 @@ fn draw_browser_panel(
     let scroll_to = interact.scroll_to_selected;
     interact.scroll_to_selected = false;
 
+    // Dedicated Scenes collection view: render saved Deck A + Deck B Scene rows directly.
+    if interact.collection_filter == CollectionFilter::Scenes {
+        let matching_scenes: Vec<(usize, &SceneEntry)> = state
+            .playlists
+            .scenes()
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.matches_search(&interact.search_query))
+            .collect();
+
+        if matching_scenes.is_empty() {
+            ui.add_space(16.0);
+            ui.vertical_centered(|ui| {
+                let msg = if state.playlists.scene_count() == 0 {
+                    "No Scenes saved yet. Click `+ Save Scene` above to store your current Deck A + Deck B pair."
+                } else {
+                    "No Scenes match the current search query."
+                };
+                ui.label(
+                    RichText::new(msg)
+                        .font(FontId::proportional(15.0))
+                        .color(TEXT_MUTED),
+                );
+                ui.add_space(6.0);
+                if state.playlists.scene_count() == 0 {
+                    if ui.button("+ Save Current Decks as Scene").clicked() {
+                        interact.save_scene_modal_open = true;
+                        interact.save_scene_name.clear();
+                        interact.save_scene_inc_blend = false;
+                        interact.save_scene_inc_levels = false;
+                        interact.save_scene_inc_fx1 = false;
+                        interact.save_scene_inc_fx2 = false;
+                        interact.save_scene_playlists.clear();
+                        interact.save_scene_feedback = None;
+                    }
+                } else if ui.button("Clear Search").clicked() {
+                    interact.search_query.clear();
+                }
+            });
+            return;
+        }
+
+        if interact.selected_scene_idx >= matching_scenes.len() {
+            interact.selected_scene_idx = matching_scenes.len() - 1;
+        }
+
+        ScrollArea::vertical()
+            .id_salt("scenes_browser_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for (vis_idx, (orig_idx, scene)) in matching_scenes.iter().enumerate() {
+                    let is_selected = vis_idx == interact.selected_scene_idx;
+                    let clicked = draw_scene_row(
+                        ui,
+                        *orig_idx,
+                        vis_idx,
+                        scene,
+                        is_selected,
+                        state.playlists,
+                        interact,
+                    );
+                    if clicked {
+                        interact.selected_scene_idx = vis_idx;
+                    }
+                }
+            });
+        return;
+    }
+
+    // If viewing a custom playlist, also show any Scenes tagged into that playlist above the preset list.
+    let playlist_scenes: Vec<(usize, &SceneEntry)> = if let Some(ref pl_name) = active_playlist_name
+    {
+        state
+            .playlists
+            .scenes()
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.in_playlist(pl_name) && s.matches_search(&interact.search_query))
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    if !playlist_scenes.is_empty() {
+        let cap_h = (playlist_scenes.len().min(3) as f32 * 38.0).max(38.0);
+        ScrollArea::vertical()
+            .id_salt("playlist_tagged_scenes_scroll")
+            .max_height(cap_h)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                for (vis_idx, (orig_idx, scene)) in playlist_scenes.iter().enumerate() {
+                    draw_scene_row(
+                        ui,
+                        *orig_idx,
+                        vis_idx,
+                        scene,
+                        false,
+                        state.playlists,
+                        interact,
+                    );
+                }
+            });
+        if filtered_len > 0 {
+            ui.separator();
+        } else {
+            return;
+        }
+    }
+
     if filtered_len == 0 {
         ui.add_space(16.0);
         ui.vertical_centered(|ui| {
@@ -3125,8 +3373,9 @@ fn draw_browser_panel(
                     "No Favorites match yet. Click `*` on any row (or `+Fav` on Deck A / Deck B) to star presets."
                 }
                 CollectionFilter::Playlist(_) => {
-                    "This playlist is empty (or filtered out). Click `+List` on any preset or Deck header to add presets."
+                    "This playlist is empty (or filtered out). Click `+List` on any preset, Scene, or Deck header to add items."
                 }
+                CollectionFilter::Scenes => "No Scenes match.",
                 CollectionFilter::All => {
                     "No presets match the current search / weight / folder filter."
                 }
@@ -3405,6 +3654,557 @@ fn draw_browser_panel(
                     interact.selected_preset_idx = vis_idx;
                 }
             }
+        });
+}
+
+/// Renders one matched Deck A + Deck B Scene row with a bold cyan `SCENE` badge and safe `Recall` button.
+fn draw_scene_row(
+    ui: &mut egui::Ui,
+    scene_idx: usize,
+    vis_idx: usize,
+    scene: &SceneEntry,
+    is_selected: bool,
+    playlists: &PlaylistStore,
+    interact: &mut UiInteractionState,
+) -> bool {
+    let row_height = 34.0;
+    let row_bg = if is_selected {
+        Color32::from_rgb(24, 54, 68)
+    } else if vis_idx % 2 == 0 {
+        BG_CARD
+    } else {
+        Color32::from_rgb(20, 24, 31)
+    };
+    let row_stroke = if is_selected {
+        Stroke::new(1.5, ACCENT_DECK_A)
+    } else {
+        Stroke::NONE
+    };
+    let row_w = ui.available_width().max(200.0);
+    let frame_resp = ui.allocate_ui_with_layout(
+        Vec2::new(row_w, row_height),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            Frame::new()
+                .fill(row_bg)
+                .stroke(row_stroke)
+                .corner_radius(CornerRadius::same(3))
+                .inner_margin(Margin::symmetric(8, 3))
+                .show(ui, |ui| {
+                    ui.set_min_width((row_w - 18.0).max(160.0));
+                    ui.set_min_height((row_height - 8.0).max(20.0));
+                    ui.horizontal_centered(|ui| {
+                        let marker = if is_selected { ">" } else { " " };
+                        ui.label(
+                            RichText::new(marker)
+                                .font(FontId::monospace(15.0))
+                                .strong()
+                                .color(ACCENT_DECK_A),
+                        );
+
+                        // Bold cyan SCENE badge clearly distinguishes Scenes from single presets.
+                        Frame::new()
+                            .fill(Color32::from_rgb(12, 54, 68))
+                            .stroke(Stroke::new(1.0, ACCENT_DECK_A))
+                            .corner_radius(CornerRadius::same(4))
+                            .inner_margin(Margin::symmetric(6, 1))
+                            .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new("SCENE")
+                                        .font(FontId::monospace(11.5))
+                                        .strong()
+                                        .color(ACCENT_DECK_A),
+                                );
+                            });
+
+                        ui.label(
+                            RichText::new(truncate_chars(&scene.name, 24))
+                                .font(FontId::proportional(14.5))
+                                .strong()
+                                .color(TEXT_PRIMARY),
+                        )
+                        .on_hover_text(&scene.name);
+
+                        ui.label(
+                            RichText::new("A:")
+                                .font(FontId::monospace(12.5))
+                                .strong()
+                                .color(ACCENT_DECK_A),
+                        );
+                        ui.label(
+                            RichText::new(truncate_chars(&scene.deck_a_name, 20))
+                                .font(FontId::proportional(13.0))
+                                .color(TEXT_MUTED),
+                        )
+                        .on_hover_text(&scene.deck_a_rel_path);
+
+                        ui.label(
+                            RichText::new("+ B:")
+                                .font(FontId::monospace(12.5))
+                                .strong()
+                                .color(ACCENT_DECK_B),
+                        );
+                        ui.label(
+                            RichText::new(truncate_chars(&scene.deck_b_name, 20))
+                                .font(FontId::proportional(13.0))
+                                .color(TEXT_MUTED),
+                        )
+                        .on_hover_text(&scene.deck_b_rel_path);
+
+                        // Optional audience-visible chips (only shown when saved on this Scene).
+                        if let Some(bm) = scene.blend_mode {
+                            let lbl = BlendMode::from_index(bm as usize).label();
+                            Frame::new()
+                                .fill(Color32::from_rgb(36, 44, 58))
+                                .corner_radius(CornerRadius::same(3))
+                                .inner_margin(Margin::symmetric(5, 1))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new(lbl)
+                                            .font(FontId::monospace(11.0))
+                                            .color(TEXT_PRIMARY),
+                                    );
+                                });
+                        }
+                        if let Some(lvls) = scene.deck_levels {
+                            Frame::new()
+                                .fill(Color32::from_rgb(36, 44, 58))
+                                .corner_radius(CornerRadius::same(3))
+                                .inner_margin(Margin::symmetric(5, 1))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{:.0}/{:.0}%",
+                                            lvls[0] * 100.0,
+                                            lvls[1] * 100.0
+                                        ))
+                                        .font(FontId::monospace(11.0))
+                                        .color(COLOR_WARN),
+                                    );
+                                });
+                        }
+                        if scene.fx1_route.is_some() {
+                            Frame::new()
+                                .fill(Color32::from_rgb(36, 44, 58))
+                                .corner_radius(CornerRadius::same(3))
+                                .inner_margin(Margin::symmetric(4, 1))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new("FX1")
+                                            .font(FontId::monospace(11.0))
+                                            .color(ACCENT_DECK_A),
+                                    );
+                                });
+                        }
+                        if scene.fx2_route.is_some() {
+                            Frame::new()
+                                .fill(Color32::from_rgb(36, 44, 58))
+                                .corner_radius(CornerRadius::same(3))
+                                .inner_margin(Margin::symmetric(4, 1))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new("FX2")
+                                            .font(FontId::monospace(11.0))
+                                            .color(ACCENT_DECK_B),
+                                    );
+                                });
+                        }
+
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            // 2-click Delete confirmation.
+                            let armed = interact
+                                .armed_delete_scene
+                                .map(|(i, _)| i == scene_idx)
+                                .unwrap_or(false);
+                            let del_btn = if armed {
+                                egui::Button::new(
+                                    RichText::new("CONFIRM?").strong().color(Color32::BLACK),
+                                )
+                                .fill(COLOR_WARN)
+                            } else {
+                                egui::Button::new("Del")
+                            };
+                            if ui
+                                .add(del_btn)
+                                .on_hover_text("Delete this Scene from playlists.json (2-click confirm)")
+                                .clicked()
+                            {
+                                if armed {
+                                    interact.armed_delete_scene = None;
+                                    interact.scene_actions.push(SceneAction::Delete(scene_idx));
+                                } else {
+                                    interact.armed_delete_scene =
+                                        Some((scene_idx, Instant::now()));
+                                }
+                            }
+
+                            // Tag Scene into playlists.
+                            ui.push_id(("scene_pl_menu", scene_idx), |ui| {
+                                let count = scene.playlist_names.len();
+                                let lbl = if count > 0 {
+                                    RichText::new(format!("List({count})"))
+                                        .font(FontId::monospace(12.0))
+                                        .strong()
+                                        .color(ACCENT_DECK_A)
+                                } else {
+                                    RichText::new("+List")
+                                        .font(FontId::monospace(12.0))
+                                        .color(TEXT_MUTED)
+                                };
+                                ui.menu_button(lbl, |ui| {
+                                    ui.label(
+                                        RichText::new(format!("Tag Scene: {}", scene.name))
+                                            .strong()
+                                            .color(TEXT_PRIMARY),
+                                    );
+                                    ui.separator();
+                                    if playlists.playlists().is_empty() {
+                                        ui.label(
+                                            RichText::new("No playlists yet. Click Lists to create one.")
+                                                .color(TEXT_MUTED),
+                                        );
+                                    } else {
+                                        for pl in playlists.playlists() {
+                                            let mut member = scene.in_playlist(&pl.name);
+                                            if ui.checkbox(&mut member, &pl.name).clicked() {
+                                                interact.scene_actions.push(
+                                                    SceneAction::ToggleInPlaylist {
+                                                        scene_idx,
+                                                        playlist_name: pl.name.clone(),
+                                                    },
+                                                );
+                                            }
+                                        }
+                                    }
+                                });
+                            });
+
+                            let recall_btn = egui::Button::new(
+                                RichText::new("Recall").strong().color(Color32::BLACK),
+                            )
+                            .fill(ACCENT_DECK_A);
+                            if ui
+                                .add(recall_btn)
+                                .on_hover_text(
+                                    "Safe Scene recall: CUE deck(s) load now; ON-AIR/MIXED deck(s) and mixer options wait for Commit (Ctrl+Enter)",
+                                )
+                                .clicked()
+                            {
+                                interact.scene_actions.push(SceneAction::Recall(scene_idx));
+                            }
+                        });
+                    });
+                });
+        },
+    );
+    frame_resp.response.interact(egui::Sense::click()).clicked()
+}
+
+/// Save Scene modal (`playlists.json`, Section 14) — pauses live performance keys; all options default OFF.
+fn draw_save_scene_modal(
+    ctx: &egui::Context,
+    state: &ConsoleUiState<'_>,
+    bus: &ControlBus,
+    interact: &mut UiInteractionState,
+) {
+    let mut open = interact.save_scene_modal_open;
+    let mut close_requested = false;
+    let deck_a_is_test = state.deck_a.preset_rel_path.is_none();
+
+    let cur_blend = BlendMode::from_index(
+        bus.get_discrete_index(param::MIXER_BLEND_MODE, BLEND_MODE_COUNT),
+    );
+    let cur_a_pct = (bus.get(param::DECK_A_LEVEL) * 100.0).round() as u32;
+    let cur_b_pct = (bus.get(param::DECK_B_LEVEL) * 100.0).round() as u32;
+    let fx1_str = format_fx_route_label(
+        bus.get_bool(param::MASTER_FX1_ROUTE_A),
+        bus.get_bool(param::MASTER_FX1_ROUTE_B),
+        bus.get_bool(param::MASTER_FX1_ROUTE_MASTER),
+    );
+    let fx2_str = format_fx_route_label(
+        bus.get_bool(param::MASTER_FX2_ROUTE_A),
+        bus.get_bool(param::MASTER_FX2_ROUTE_B),
+        bus.get_bool(param::MASTER_FX2_ROUTE_MASTER),
+    );
+
+    egui::Window::new("Save Scene (playlists.json)")
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(520.0)
+        .show(ctx, |ui| {
+            ui.label(
+                RichText::new(
+                    "Performance keys are paused while this window is open (Esc closes). A Scene always saves Deck A + Deck B; optional mixer settings start OFF.",
+                )
+                .font(FontId::proportional(13.5))
+                .color(TEXT_MUTED),
+            );
+            ui.separator();
+
+            // Always-saved Deck A + Deck B summary.
+            Frame::new()
+                .fill(BG_CARD)
+                .corner_radius(CornerRadius::same(4))
+                .inner_margin(Margin::symmetric(10, 6))
+                .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("Deck A:")
+                                .font(FontId::monospace(13.0))
+                                .strong()
+                                .color(ACCENT_DECK_A),
+                        );
+                        ui.label(
+                            RichText::new(truncate_chars(state.deck_a.preset_name, 52))
+                                .strong()
+                                .color(TEXT_PRIMARY),
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("Deck B:")
+                                .font(FontId::monospace(13.0))
+                                .strong()
+                                .color(ACCENT_DECK_B),
+                        );
+                        ui.label(
+                            RichText::new(truncate_chars(state.deck_b.preset_name, 52))
+                                .strong()
+                                .color(TEXT_PRIMARY),
+                        );
+                    });
+                });
+
+            if deck_a_is_test {
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Deck A is running the blank-shader test file. Load a real library preset on Deck A before saving a Scene.",
+                    )
+                    .strong()
+                    .color(COLOR_ALERT),
+                );
+            }
+
+            ui.add_space(6.0);
+            let mut enter_submit = false;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Scene name:").strong());
+                let resp = ui.add(
+                    egui::TextEdit::singleline(&mut interact.save_scene_name)
+                        .desired_width(340.0)
+                        .hint_text("e.g. Warm Glow + Fractal Drop"),
+                );
+                if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    enter_submit = true;
+                }
+            });
+
+            ui.add_space(6.0);
+            ui.label(
+                RichText::new("Optional audience-visible settings (all OFF by default):")
+                    .font(FontId::proportional(13.5))
+                    .strong()
+                    .color(TEXT_MUTED),
+            );
+            ui.checkbox(
+                &mut interact.save_scene_inc_blend,
+                format!("Save blend mode (current: {})", cur_blend.label()),
+            );
+            ui.checkbox(
+                &mut interact.save_scene_inc_levels,
+                format!(
+                    "Save deck levels (current: A {cur_a_pct}% / B {cur_b_pct}% — glides smoothly over 1.5 s)"
+                ),
+            );
+            ui.checkbox(
+                &mut interact.save_scene_inc_fx1,
+                format!("Save FX1 routing (current: {fx1_str})"),
+            );
+            ui.checkbox(
+                &mut interact.save_scene_inc_fx2,
+                format!("Save FX2 routing (current: {fx2_str})"),
+            );
+
+            if !state.playlists.playlists().is_empty() {
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new("Also show this Scene inside playlists (optional):")
+                        .font(FontId::proportional(13.5))
+                        .color(TEXT_MUTED),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    for pl in state.playlists.playlists() {
+                        let mut ticked = interact
+                            .save_scene_playlists
+                            .iter()
+                            .any(|p| p.eq_ignore_ascii_case(&pl.name));
+                        if ui.checkbox(&mut ticked, &pl.name).clicked() {
+                            if ticked {
+                                interact.save_scene_playlists.push(pl.name.clone());
+                            } else {
+                                interact
+                                    .save_scene_playlists
+                                    .retain(|p| !p.eq_ignore_ascii_case(&pl.name));
+                            }
+                        }
+                    }
+                });
+            }
+
+            if let Some(ref msg) = interact.save_scene_feedback {
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(msg)
+                        .font(FontId::proportional(13.5))
+                        .strong()
+                        .color(COLOR_WARN),
+                );
+            }
+
+            ui.separator();
+            ui.horizontal(|ui| {
+                let can_save = !deck_a_is_test && !interact.save_scene_name.trim().is_empty();
+                let save_btn = egui::Button::new(
+                    RichText::new("Save Scene").strong().color(Color32::BLACK),
+                )
+                .fill(ACCENT_DECK_A);
+                let clicked_save = ui.add_enabled(can_save, save_btn).clicked();
+                if (clicked_save || (enter_submit && can_save)) && !deck_a_is_test {
+                    interact.scene_actions.push(SceneAction::Save {
+                        name: interact.save_scene_name.trim().to_string(),
+                        include_blend: interact.save_scene_inc_blend,
+                        include_levels: interact.save_scene_inc_levels,
+                        include_fx1: interact.save_scene_inc_fx1,
+                        include_fx2: interact.save_scene_inc_fx2,
+                        playlist_names: interact.save_scene_playlists.clone(),
+                    });
+                }
+                if ui.button("Cancel").clicked() {
+                    close_requested = true;
+                }
+            });
+        });
+
+    if close_requested {
+        open = false;
+    }
+    interact.save_scene_modal_open = open;
+}
+
+fn format_fx_route_label(a: bool, b: bool, m: bool) -> String {
+    let mut parts = Vec::new();
+    if a {
+        parts.push("A");
+    }
+    if b {
+        parts.push("B");
+    }
+    if m {
+        parts.push("M");
+    }
+    if parts.is_empty() {
+        "OFF".to_string()
+    } else {
+        format!("[{}]", parts.join("]["))
+    }
+}
+
+/// Zero-layout-shift floating Pending Scene banner anchored cleanly above the 28 pt Status Strip.
+/// Stays armed until explicit `Commit` (`Ctrl+Enter`), `Cancel` (`Esc`), or manual load of a queued deck.
+fn draw_pending_scene_overlay(
+    ctx: &egui::Context,
+    pending: &PendingSceneSummary,
+    interact: &mut UiInteractionState,
+) {
+    let mut parts: Vec<String> = Vec::new();
+    if pending.queue_a {
+        parts.push(format!("Deck A ({})", truncate_chars(&pending.deck_a_name, 18)));
+    }
+    if pending.queue_b {
+        parts.push(format!("Deck B ({})", truncate_chars(&pending.deck_b_name, 18)));
+    }
+    if pending.queue_options {
+        let mut opts = Vec::new();
+        if pending.has_blend {
+            opts.push("Blend");
+        }
+        if pending.has_levels {
+            opts.push("Levels");
+        }
+        if pending.has_fx1 {
+            opts.push("FX1");
+        }
+        if pending.has_fx2 {
+            opts.push("FX2");
+        }
+        if !opts.is_empty() {
+            parts.push(opts.join("+"));
+        }
+    }
+    let summary = parts.join(" + ");
+
+    egui::Area::new(egui::Id::unique("pending_scene_overlay"))
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -34.0))
+        .show(ctx, |ui| {
+            Frame::new()
+                .fill(Color32::from_rgb(16, 42, 54))
+                .stroke(Stroke::new(2.0, ACCENT_DECK_A))
+                .corner_radius(CornerRadius::same(6))
+                .inner_margin(Margin::symmetric(12, 6))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        Frame::new()
+                            .fill(ACCENT_DECK_A)
+                            .corner_radius(CornerRadius::same(4))
+                            .inner_margin(Margin::symmetric(6, 2))
+                            .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new("PENDING SCENE")
+                                        .font(FontId::monospace(12.0))
+                                        .strong()
+                                        .color(Color32::BLACK),
+                                );
+                            });
+
+                        ui.label(
+                            RichText::new(format!(
+                                "\"{}\": queued {summary}",
+                                truncate_chars(&pending.scene_name, 26)
+                            ))
+                            .font(FontId::proportional(14.0))
+                            .strong()
+                            .color(TEXT_PRIMARY),
+                        );
+
+                        let commit_btn = egui::Button::new(
+                            RichText::new("Commit [Ctrl+Enter]")
+                                .strong()
+                                .color(Color32::BLACK),
+                        )
+                        .fill(COLOR_OK);
+                        if ui
+                            .add(commit_btn)
+                            .on_hover_text(
+                                "Confirm Load Safety and apply all queued Scene deck(s) and mixer options now",
+                            )
+                            .clicked()
+                        {
+                            interact.scene_actions.push(SceneAction::CommitPending);
+                        }
+
+                        if ui
+                            .button("Cancel [Esc]")
+                            .on_hover_text("Disarm pending Scene without changing on-air decks")
+                            .clicked()
+                        {
+                            interact.scene_actions.push(SceneAction::CancelPending);
+                        }
+                    });
+                });
         });
 }
 
@@ -4101,8 +4901,12 @@ fn draw_status_strip(
                 ("KEYS PAUSED (Remap)", ACCENT_DECK_A)
             } else if interact.playlists_modal_open {
                 ("KEYS PAUSED (Lists)", ACCENT_DECK_A)
+            } else if interact.save_scene_modal_open {
+                ("KEYS PAUSED (Scene)", ACCENT_DECK_A)
             } else if state.midi_force_held {
                 ("MIDI FORCE ON-AIR HELD", COLOR_WARN)
+            } else if state.scene_glide_active {
+                ("SCENE LEVEL GLIDE...", ACCENT_DECK_A)
             } else {
                 ("Keys: ACTIVE (/ Search)", COLOR_OK)
             };

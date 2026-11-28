@@ -26,7 +26,213 @@ pub enum CollectionFilter {
     #[default]
     All,
     Favorites,
+    Scenes,
     Playlist(String),
+}
+
+/// Saved FX unit routing (`A`, `B`, `M`) stored optionally inside a `SceneEntry`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FxRouteSaved {
+    pub deck_a: bool,
+    pub deck_b: bool,
+    pub master: bool,
+}
+
+/// One saved matched Deck A + Deck B pair ("Scene") stored in `playlists.json` (Section 14).
+/// All audience-visible options (`blend_mode`, `deck_levels`, `fx1_route`, `fx2_route`) default to `None`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SceneEntry {
+    pub name: String,
+    pub deck_a_rel_path: String,
+    pub deck_b_rel_path: String,
+    pub deck_a_name: String,
+    pub deck_b_name: String,
+    #[serde(default)]
+    pub playlist_names: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blend_mode: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deck_levels: Option<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fx1_route: Option<FxRouteSaved>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fx2_route: Option<FxRouteSaved>,
+}
+
+impl SceneEntry {
+    /// Returns `true` if this scene includes any audience-visible mixer/routing changes
+    /// (`blend_mode`, `deck_levels`, `fx1_route`, or `fx2_route`).
+    pub fn has_audience_visible_options(&self) -> bool {
+        self.blend_mode.is_some()
+            || self.deck_levels.is_some()
+            || self.fx1_route.is_some()
+            || self.fx2_route.is_some()
+    }
+
+    pub fn in_playlist(&self, playlist_name: &str) -> bool {
+        self.playlist_names
+            .iter()
+            .any(|p| p.eq_ignore_ascii_case(playlist_name))
+    }
+
+    pub fn matches_search(&self, query: &str) -> bool {
+        let q = query.trim().to_lowercase();
+        if q.is_empty() {
+            return true;
+        }
+        let hay = format!(
+            "{} {} {} {}",
+            self.name,
+            self.deck_a_name,
+            self.deck_b_name,
+            self.playlist_names.join(" ")
+        )
+        .to_lowercase();
+        q.split_whitespace().all(|term| hay.contains(term))
+    }
+}
+
+/// Safe-recall plan computed from Section 14.2's state table (unit-tested for all combinations).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SceneRecallPlan {
+    pub load_a_now: bool,
+    pub load_b_now: bool,
+    pub apply_options_now: bool,
+    pub queue_a: bool,
+    pub queue_b: bool,
+    pub queue_options: bool,
+}
+
+impl SceneRecallPlan {
+    pub fn has_pending(&self) -> bool {
+        self.queue_a || self.queue_b || self.queue_options
+    }
+}
+
+/// Computes the exact Section 14.2 safe-recall plan from `(deck_a_protected, deck_b_protected,
+/// blackout_alpha, has_audience_visible_options)`.
+///
+/// - Only full Blackout (`blackout_alpha >= 0.99`) counts as Blackout ON (fading `< 0.99` queues normally).
+/// - Audience-visible options (`blend_mode`, `deck_levels`, `fx1_route`, `fx2_route`) NEVER apply
+///   immediately while Blackout is OFF; they wait for explicit Commit.
+pub fn plan_scene_recall(
+    deck_a_protected: bool,
+    deck_b_protected: bool,
+    blackout_alpha: f32,
+    has_audience_visible_options: bool,
+) -> SceneRecallPlan {
+    if blackout_alpha >= 0.99 {
+        return SceneRecallPlan {
+            load_a_now: true,
+            load_b_now: true,
+            apply_options_now: has_audience_visible_options,
+            queue_a: false,
+            queue_b: false,
+            queue_options: false,
+        };
+    }
+
+    match (deck_a_protected, deck_b_protected) {
+        // CUE + CUE: both presets load immediately; any optional audience-visible changes wait for Commit.
+        (false, false) => SceneRecallPlan {
+            load_a_now: true,
+            load_b_now: true,
+            apply_options_now: false,
+            queue_a: false,
+            queue_b: false,
+            queue_options: has_audience_visible_options,
+        },
+        // ON-AIR + CUE: Deck B loads immediately; Deck A + options wait for Commit.
+        (true, false) => SceneRecallPlan {
+            load_a_now: false,
+            load_b_now: true,
+            apply_options_now: false,
+            queue_a: true,
+            queue_b: false,
+            queue_options: has_audience_visible_options,
+        },
+        // CUE + ON-AIR: Deck A loads immediately; Deck B + options wait for Commit.
+        (false, true) => SceneRecallPlan {
+            load_a_now: true,
+            load_b_now: false,
+            apply_options_now: false,
+            queue_a: false,
+            queue_b: true,
+            queue_options: has_audience_visible_options,
+        },
+        // MIXED + MIXED: nothing loads immediately; both decks + options wait for Commit.
+        (true, true) => SceneRecallPlan {
+            load_a_now: false,
+            load_b_now: false,
+            apply_options_now: false,
+            queue_a: true,
+            queue_b: true,
+            queue_options: has_audience_visible_options,
+        },
+    }
+}
+
+/// Smooth `1.5 s` deck-level glide used when a Scene includes optional `deck_levels`.
+/// Any user touch on either level fader (mouse, keyboard, Solo/Both, or MIDI) cancels the glide immediately.
+pub const SCENE_LEVEL_GLIDE_SECONDS: f32 = 1.5;
+
+#[derive(Debug, Clone)]
+pub struct SceneLevelGlide {
+    pub scene_name: String,
+    pub start: [f32; 2],
+    pub target: [f32; 2],
+    pub last_written: [f32; 2],
+    pub elapsed_secs: f32,
+    pub duration_secs: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GlideStepOutcome {
+    /// Updated `(level_a, level_b)` to write to the Control Bus; `finished = true` on final step.
+    Step { levels: [f32; 2], finished: bool },
+    /// User moved a level fader manually during the glide — user wins immediately!
+    CancelledByUser,
+}
+
+impl SceneLevelGlide {
+    pub fn new(scene_name: String, current: [f32; 2], target: [f32; 2]) -> Self {
+        let cur = [current[0].clamp(0.0, 1.0), current[1].clamp(0.0, 1.0)];
+        let tgt = [target[0].clamp(0.0, 1.0), target[1].clamp(0.0, 1.0)];
+        Self {
+            scene_name,
+            start: cur,
+            target: tgt,
+            last_written: cur,
+            elapsed_secs: 0.0,
+            duration_secs: SCENE_LEVEL_GLIDE_SECONDS,
+        }
+    }
+
+    /// Checks whether the user moved either level fader away from our last written value,
+    /// and if not, advances the linear glide by `dt_secs`.
+    pub fn step(&mut self, current_bus: [f32; 2], dt_secs: f32) -> GlideStepOutcome {
+        if (current_bus[0] - self.last_written[0]).abs() > 0.008
+            || (current_bus[1] - self.last_written[1]).abs() > 0.008
+        {
+            return GlideStepOutcome::CancelledByUser;
+        }
+        self.elapsed_secs += dt_secs.clamp(0.0, 0.1);
+        let finished = self.elapsed_secs + 1e-4 >= self.duration_secs;
+        let t = if finished {
+            1.0
+        } else {
+            (self.elapsed_secs / self.duration_secs.max(0.001)).clamp(0.0, 1.0)
+        };
+        let next = [
+            self.start[0] + (self.target[0] - self.start[0]) * t,
+            self.start[1] + (self.target[1] - self.start[1]) * t,
+        ];
+        self.last_written = next;
+        GlideStepOutcome::Step {
+            levels: next,
+            finished,
+        }
+    }
 }
 
 /// One user-created playlist (ordered list of relative preset paths).
@@ -37,14 +243,16 @@ pub struct Playlist {
     pub presets: Vec<String>,
 }
 
-/// Top-level `playlists.json` schema saved on disk.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Top-level `playlists.json` schema saved on disk (backward-compatible with existing files).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlaylistsFile {
     pub schema_version: u32,
     #[serde(default)]
     pub favorites: Vec<String>,
     #[serde(default)]
     pub playlists: Vec<Playlist>,
+    #[serde(default)]
+    pub scenes: Vec<SceneEntry>,
 }
 
 impl Default for PlaylistsFile {
@@ -53,6 +261,7 @@ impl Default for PlaylistsFile {
             schema_version: PLAYLISTS_SCHEMA_VERSION,
             favorites: Vec::new(),
             playlists: Vec::new(),
+            scenes: Vec::new(),
         }
     }
 }
@@ -185,13 +394,28 @@ impl PlaylistStore {
         };
         let old_name = slot.name.clone();
         slot.name = new_name.to_string();
-        Ok((old_name, slot.name.clone()))
+        let final_name = slot.name.clone();
+        // Keep scene playlist tags in sync when a playlist is renamed.
+        for scene in &mut self.data.scenes {
+            for tag in &mut scene.playlist_names {
+                if tag.eq_ignore_ascii_case(&old_name) {
+                    *tag = final_name.clone();
+                }
+            }
+        }
+        Ok((old_name, final_name))
     }
 
     /// Deletes a playlist by index and returns its removed name.
     pub fn delete_playlist(&mut self, idx: usize) -> Option<String> {
         if idx < self.data.playlists.len() {
-            Some(self.data.playlists.remove(idx).name)
+            let removed = self.data.playlists.remove(idx).name;
+            for scene in &mut self.data.scenes {
+                scene
+                    .playlist_names
+                    .retain(|tag| !tag.eq_ignore_ascii_case(&removed));
+            }
+            Some(removed)
         } else {
             None
         }
@@ -267,6 +491,62 @@ impl PlaylistStore {
             .filter(|pl| pl.presets.iter().any(|p| p == rel_path))
             .count()
     }
+
+    // --- Stage 4C / Post-M4: Scenes (Matched Deck A + Deck B Pairs) ---
+
+    pub fn scenes(&self) -> &[SceneEntry] {
+        &self.data.scenes
+    }
+
+    pub fn scene_count(&self) -> usize {
+        self.data.scenes.len()
+    }
+
+    /// Saves a new named Scene, rejecting blank or duplicate case-insensitive names.
+    pub fn save_scene(&mut self, mut entry: SceneEntry) -> Result<String, String> {
+        let clean = entry.name.trim().to_string();
+        if clean.is_empty() {
+            return Err("Scene name cannot be empty.".to_string());
+        }
+        if self
+            .data
+            .scenes
+            .iter()
+            .any(|s| s.name.eq_ignore_ascii_case(&clean))
+        {
+            return Err(format!("A scene named `{clean}` already exists."));
+        }
+        entry.name = clean.clone();
+        self.data.scenes.push(entry);
+        Ok(clean)
+    }
+
+    /// Deletes a Scene by index and returns its removed name.
+    pub fn delete_scene(&mut self, idx: usize) -> Option<String> {
+        if idx < self.data.scenes.len() {
+            Some(self.data.scenes.remove(idx).name)
+        } else {
+            None
+        }
+    }
+
+    /// Adds or removes a playlist tag on a Scene; returns `true` if now tagged.
+    pub fn toggle_scene_in_playlist(&mut self, scene_idx: usize, playlist_name: &str) -> bool {
+        let Some(scene) = self.data.scenes.get_mut(scene_idx) else {
+            return false;
+        };
+        if let Some(pos) = scene
+            .playlist_names
+            .iter()
+            .position(|p| p.eq_ignore_ascii_case(playlist_name))
+        {
+            scene.playlist_names.remove(pos);
+            false
+        } else {
+            scene.playlist_names.push(playlist_name.to_string());
+            true
+        }
+    }
 }
 
 #[cfg(test)]
@@ -321,5 +601,131 @@ mod tests {
         );
 
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn scenes_round_trip_and_sync_playlist_tags() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("vj_scenes_test_{nanos}.json"));
+
+        let mut store = PlaylistStore::default();
+        store.create_playlist("Warm Intro").unwrap();
+
+        let scene = SceneEntry {
+            name: "  Warm Glow ".to_string(),
+            deck_a_rel_path: "library/A/a.milk".to_string(),
+            deck_b_rel_path: "library/B/b.milk".to_string(),
+            deck_a_name: "Preset A".to_string(),
+            deck_b_name: "Preset B".to_string(),
+            playlist_names: vec!["Warm Intro".to_string()],
+            blend_mode: Some(1),
+            deck_levels: Some([1.0, 0.75]),
+            fx1_route: Some(FxRouteSaved {
+                deck_a: true,
+                deck_b: false,
+                master: false,
+            }),
+            fx2_route: None,
+        };
+        assert_eq!(store.save_scene(scene.clone()).unwrap(), "Warm Glow");
+        assert!(store.save_scene(scene).is_err());
+
+        // Renaming playlist updates scene's playlist tag cleanly.
+        store.rename_playlist(0, "Opening Set").unwrap();
+        assert!(store.scenes()[0].in_playlist("Opening Set"));
+        assert!(!store.scenes()[0].in_playlist("Warm Intro"));
+
+        // Save and reload cleanly.
+        store.save_atomic(&path).unwrap();
+        let (reloaded, existed) = PlaylistStore::load_or_empty(&path).unwrap();
+        assert!(existed);
+        assert_eq!(reloaded.scene_count(), 1);
+        assert_eq!(reloaded.scenes()[0].name, "Warm Glow");
+        assert_eq!(reloaded.scenes()[0].deck_levels, Some([1.0, 0.75]));
+        assert_eq!(reloaded.scenes()[0].blend_mode, Some(1));
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn scene_recall_state_table_matches_section_14_spec() {
+        // 1. CUE + CUE, Blackout OFF, no options -> loads both immediately, nothing queued.
+        let p = plan_scene_recall(false, false, 0.0, false);
+        assert!(p.load_a_now && p.load_b_now && !p.apply_options_now && !p.has_pending());
+
+        // 2. CUE + CUE, Blackout OFF, WITH options -> loads both presets, queues options for Commit.
+        let p = plan_scene_recall(false, false, 0.0, true);
+        assert!(p.load_a_now && p.load_b_now && !p.apply_options_now);
+        assert!(!p.queue_a && !p.queue_b && p.queue_options && p.has_pending());
+
+        // 3. ON-AIR + CUE, Blackout OFF -> Deck B loads immediately, Deck A + options queued.
+        let p = plan_scene_recall(true, false, 0.0, true);
+        assert!(!p.load_a_now && p.load_b_now && !p.apply_options_now);
+        assert!(p.queue_a && !p.queue_b && p.queue_options);
+
+        // 4. CUE + ON-AIR, Blackout OFF -> Deck A loads immediately, Deck B + options queued.
+        let p = plan_scene_recall(false, true, 0.0, false);
+        assert!(p.load_a_now && !p.load_b_now && !p.apply_options_now);
+        assert!(!p.queue_a && p.queue_b && !p.queue_options);
+
+        // 5. MIXED + MIXED, Blackout OFF -> nothing loads immediately, both + options queued.
+        let p = plan_scene_recall(true, true, 0.0, true);
+        assert!(!p.load_a_now && !p.load_b_now && !p.apply_options_now);
+        assert!(p.queue_a && p.queue_b && p.queue_options);
+
+        // 6. Fading Blackout (0.50 < 0.99) MUST be treated as Blackout OFF!
+        let p = plan_scene_recall(true, true, 0.50, true);
+        assert!(!p.load_a_now && !p.load_b_now && p.queue_a && p.queue_b);
+
+        // 7. Full Blackout (>= 0.99) -> loads BOTH decks + options immediately, nothing queued!
+        let p = plan_scene_recall(true, true, 1.0, true);
+        assert!(p.load_a_now && p.load_b_now && p.apply_options_now && !p.has_pending());
+    }
+
+    #[test]
+    fn scene_level_glide_reaches_target_and_cancels_on_manual_touch() {
+        let mut glide = SceneLevelGlide::new("Test".to_string(), [1.0, 0.0], [0.5, 1.0]);
+        let mut cur = [1.0, 0.0];
+        // Halfway (0.75s): 15 steps of 0.05s
+        for _ in 0..15 {
+            match glide.step(cur, 0.05) {
+                GlideStepOutcome::Step { levels, finished } => {
+                    assert!(!finished);
+                    cur = levels;
+                }
+                GlideStepOutcome::CancelledByUser => panic!("Unexpected cancel"),
+            }
+        }
+        assert!((cur[0] - 0.75).abs() < 0.01);
+        assert!((cur[1] - 0.50).abs() < 0.01);
+
+        // User moves Deck A fader manually -> cancels immediately!
+        assert_eq!(
+            glide.step([0.20, cur[1]], 0.05),
+            GlideStepOutcome::CancelledByUser
+        );
+
+        // Fresh glide completes cleanly at 1.5s.
+        let mut glide2 = SceneLevelGlide::new("Done".to_string(), [0.0, 1.0], [1.0, 0.0]);
+        let mut cur2 = [0.0, 1.0];
+        let mut done = false;
+        for _ in 0..30 {
+            match glide2.step(cur2, 0.05) {
+                GlideStepOutcome::Step { levels, finished } => {
+                    cur2 = levels;
+                    if finished {
+                        done = true;
+                        break;
+                    }
+                }
+                GlideStepOutcome::CancelledByUser => panic!("Unexpected cancel"),
+            }
+        }
+        assert!(done);
+        assert!((cur2[0] - 1.0).abs() < 1e-4);
+        assert!(cur2[1].abs() < 1e-4);
     }
 }

@@ -76,7 +76,10 @@ use milkdrop_vj::midi::{
     coalesce_midi_events, LcxlLedSnapshot, MidiConnectionState, MidiInputEngine, MidiLedState,
     MidiMsgKind, SoftTakeoverState, TakeoverOutcome,
 };
-use milkdrop_vj::playlists::{CollectionFilter, PlaylistStore};
+use milkdrop_vj::playlists::{
+    plan_scene_recall, CollectionFilter, FxRouteSaved, GlideStepOutcome, PlaylistStore, SceneEntry,
+    SceneLevelGlide,
+};
 use milkdrop_vj::preset_browser::{
     discover_immediate_starter_presets, filter_preset_indices, PresetEntry, PresetScannerHandle,
     ScanStatus, ScanUpdate, WeightFilter,
@@ -97,8 +100,8 @@ use crate::projector::{
 use crate::render_deck::RenderDeck;
 use crate::ui::{
     apply_dark_venue_style, draw_console_ui, AudioBadgeState, ConsoleUiState, DeckUiSnapshot,
-    HotBankAction, LastLoadSummary, LoadGuardState, MidiMappingAction, PlaylistAction,
-    TopBarAction, UiInteractionState,
+    HotBankAction, LastLoadSummary, LoadGuardState, MidiMappingAction, PendingSceneSummary,
+    PlaylistAction, SceneAction, TopBarAction, UiInteractionState,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +131,32 @@ struct CliConfig {
     test_res_toggles: u32,
     test_projector_windowed: bool,
     log_path: PathBuf,
+}
+
+/// Tracks a queued Scene waiting for explicit user `Commit` (`Ctrl+Enter`) or `Cancel` (`Esc`).
+#[derive(Clone, Debug)]
+struct PendingScene {
+    scene: SceneEntry,
+    queue_a: bool,
+    queue_b: bool,
+    queue_options: bool,
+}
+
+impl PendingScene {
+    fn to_summary(&self) -> PendingSceneSummary {
+        PendingSceneSummary {
+            scene_name: self.scene.name.clone(),
+            queue_a: self.queue_a,
+            queue_b: self.queue_b,
+            queue_options: self.queue_options,
+            deck_a_name: self.scene.deck_a_name.clone(),
+            deck_b_name: self.scene.deck_b_name.clone(),
+            has_blend: self.scene.blend_mode.is_some(),
+            has_levels: self.scene.deck_levels.is_some(),
+            has_fx1: self.scene.fx1_route.is_some(),
+            has_fx2: self.scene.fx2_route.is_some(),
+        }
+    }
 }
 
 /// Tracks the preset-load frame (`+0`) and the next two frames (`+1`, `+2`) for Risk 8 logging.
@@ -234,6 +263,9 @@ struct ConsoleState {
     playlists_path: PathBuf,
     playlists: PlaylistStore,
     playlists_revision: usize,
+    pending_scene: Option<PendingScene>,
+    scene_glide: Option<SceneLevelGlide>,
+    loading_from_scene: bool,
     hot_banks_path: PathBuf,
     hot_banks: HotBankStore,
     presets: Vec<PresetEntry>,
@@ -275,7 +307,7 @@ impl ConsoleState {
     fn initialize(event_loop: &ActiveEventLoop, config: CliConfig) -> Result<Self, String> {
         let mut logger = GlErrorLogger::open(&config.log_path)?;
         logger.log_info(
-            "Milestone 4 Stage 4B-3: Launch Control XL MK2 SysEx LED Feedback + Per-Deck Vertical Level Faders",
+            "Stage 4C: Scenes (Matched Deck A + Deck B Pairs, Safe Recall, Pending Commit, Smooth Level Glide)",
         );
         logger.log_info(&format!(
             "Deck render resolution: {}x{} (default 1280x720 per Light-Load Rules) | measure_gpu={}",
@@ -324,14 +356,15 @@ impl ConsoleState {
         let playlists_path = PathBuf::from("playlists.json");
         let (playlists, playlists_existed) = PlaylistStore::load_or_empty(&playlists_path)?;
         logger.log_info(&format!(
-            "Playlists ({}): {} favorites, {} curated lists",
+            "Playlists ({}): {} favorites, {} curated lists, {} scenes",
             if playlists_existed {
                 "loaded playlists.json"
             } else {
                 "new empty store"
             },
             playlists.favorite_count(),
-            playlists.playlists().len()
+            playlists.playlists().len(),
+            playlists.scene_count()
         ));
 
         // 1c. Load Hot-Preset Banks (`hot_banks.json`, gitignored).
@@ -394,7 +427,7 @@ impl ConsoleState {
 
         let window_attrs = Window::default_attributes()
             .with_title(format!(
-                "MilkDrop VJ — Stage 4B-3 Console & Launch Control XL LEDs ({}x{} decks)",
+                "MilkDrop VJ — Stage 4C Console & Scenes ({}x{} decks)",
                 config.deck_width, config.deck_height
             ))
             .with_inner_size(LogicalSize::new(config.window_width, config.window_height))
@@ -685,6 +718,9 @@ impl ConsoleState {
             playlists_path,
             playlists,
             playlists_revision: 0,
+            pending_scene: None,
+            scene_glide: None,
+            loading_from_scene: false,
             hot_banks_path,
             hot_banks,
             presets,
@@ -1364,6 +1400,424 @@ impl ConsoleState {
         }
     }
 
+    /// Checks that both Deck A and Deck B `.milk` files for a Scene exist on disk under `presets/`.
+    fn verify_scene_files_exist(&self, scene: &SceneEntry) -> Result<(), String> {
+        let path_a = self.presets_root.join(&scene.deck_a_rel_path);
+        let path_b = self.presets_root.join(&scene.deck_b_rel_path);
+        match (path_a.is_file(), path_b.is_file()) {
+            (true, true) => Ok(()),
+            (false, false) => Err(format!(
+                "Scene \"{}\" missing both files: {} and {}",
+                scene.name, scene.deck_a_rel_path, scene.deck_b_rel_path
+            )),
+            (false, true) => Err(format!(
+                "Scene \"{}\" missing Deck A file: {}",
+                scene.name, scene.deck_a_rel_path
+            )),
+            (true, false) => Err(format!(
+                "Scene \"{}\" missing Deck B file: {}",
+                scene.name, scene.deck_b_rel_path
+            )),
+        }
+    }
+
+    /// Loads a preset by relative path under `presets/`, preferring the indexed library entry
+    /// and falling back to direct disk path so Scenes work even during the first second of startup.
+    fn load_deck_preset_by_rel_path(
+        &mut self,
+        is_deck_a: bool,
+        rel_path: &str,
+        fallback_name: &str,
+        smooth: bool,
+    ) {
+        if let Some(idx) = self.presets.iter().position(|p| p.rel_path == rel_path) {
+            self.load_deck_preset(is_deck_a, idx, smooth);
+            return;
+        }
+        let direct_path = self.presets_root.join(rel_path);
+        if direct_path.is_file() {
+            let folder = Path::new(rel_path)
+                .parent()
+                .and_then(|p| p.to_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Starter")
+                .to_string();
+            let entry = PresetEntry {
+                path: direct_path,
+                rel_path: rel_path.to_string(),
+                display_name: fallback_name.to_string(),
+                search_haystack: format!("{fallback_name} {folder}").to_lowercase(),
+                folder,
+                complexity: PresetComplexity {
+                    enabled_shape_instances: 0,
+                    tier: milkdrop_vj::preset_meta::ComplexityTier::Light,
+                },
+            };
+            self.load_deck_preset_entry(is_deck_a, entry, smooth);
+        }
+    }
+
+    /// Applies any optional audience-visible settings saved on a Scene (Blend, FX1/FX2 routing,
+    /// and starts the smooth `1.5 s` deck-level glide if `deck_levels` was saved).
+    fn apply_scene_options(&mut self, scene: &SceneEntry) {
+        if let Some(bm) = scene.blend_mode {
+            let clamped = (bm as usize).min(BLEND_MODE_COUNT - 1);
+            let norm = clamped as f32 / (BLEND_MODE_COUNT - 1) as f32;
+            self.bus.set(param::MIXER_BLEND_MODE, norm);
+        }
+        if let Some(r) = scene.fx1_route {
+            self.bus
+                .set(param::MASTER_FX1_ROUTE_A, if r.deck_a { 1.0 } else { 0.0 });
+            self.bus
+                .set(param::MASTER_FX1_ROUTE_B, if r.deck_b { 1.0 } else { 0.0 });
+            self.bus.set(
+                param::MASTER_FX1_ROUTE_MASTER,
+                if r.master { 1.0 } else { 0.0 },
+            );
+        }
+        if let Some(r) = scene.fx2_route {
+            self.bus
+                .set(param::MASTER_FX2_ROUTE_A, if r.deck_a { 1.0 } else { 0.0 });
+            self.bus
+                .set(param::MASTER_FX2_ROUTE_B, if r.deck_b { 1.0 } else { 0.0 });
+            self.bus.set(
+                param::MASTER_FX2_ROUTE_MASTER,
+                if r.master { 1.0 } else { 0.0 },
+            );
+        }
+        if let Some(target_levels) = scene.deck_levels {
+            let cur = [
+                self.bus.get(param::DECK_A_LEVEL),
+                self.bus.get(param::DECK_B_LEVEL),
+            ];
+            self.scene_glide = Some(SceneLevelGlide::new(scene.name.clone(), cur, target_levels));
+        }
+    }
+
+    /// If a manual preset load targets a deck that is currently queued inside `pending_scene`,
+    /// cancel the pending Scene immediately with a clear toast (Section 14.2 safety rule).
+    fn cancel_pending_scene_if_deck_queued(&mut self, is_deck_a: bool) {
+        if self.loading_from_scene {
+            return;
+        }
+        let should_cancel = self
+            .pending_scene
+            .as_ref()
+            .map(|p| if is_deck_a { p.queue_a } else { p.queue_b })
+            .unwrap_or(false);
+        if should_cancel {
+            if let Some(cancelled) = self.pending_scene.take() {
+                let deck_lbl = if is_deck_a { "Deck A" } else { "Deck B" };
+                let msg = format!(
+                    "Cancelled pending Scene \"{}\" ({deck_lbl} loaded manually)",
+                    cancelled.scene.name
+                );
+                self.logger.log_info(&format!("[SCENE] {msg}"));
+                self.interact.show_toast(msg);
+            }
+        }
+    }
+
+    /// Advances an active `1.5 s` Scene deck-level glide; cancels immediately if the user moves
+    /// either level fader via mouse, keyboard, Solo/Both, or MIDI.
+    fn step_scene_level_glide(&mut self, dt_secs: f32) {
+        let Some(ref mut glide) = self.scene_glide else {
+            return;
+        };
+        let cur = [
+            self.bus.get(param::DECK_A_LEVEL),
+            self.bus.get(param::DECK_B_LEVEL),
+        ];
+        match glide.step(cur, dt_secs) {
+            GlideStepOutcome::Step { levels, finished } => {
+                self.bus.set(param::DECK_A_LEVEL, levels[0]);
+                self.bus.set(param::DECK_B_LEVEL, levels[1]);
+                if finished {
+                    self.scene_glide = None;
+                }
+            }
+            GlideStepOutcome::CancelledByUser => {
+                let name = glide.scene_name.clone();
+                self.scene_glide = None;
+                let msg = format!("Scene \"{name}\" level glide cancelled (manual fader override)");
+                self.logger.log_info(&format!("[SCENE] {msg}"));
+                self.interact.show_toast(msg);
+            }
+        }
+    }
+
+    /// Executes queued Scene actions (Save, safe Recall, Commit, Cancel, Delete, playlist tag).
+    fn process_scene_actions(&mut self) {
+        if self.interact.scene_actions.is_empty() {
+            return;
+        }
+        let actions: Vec<SceneAction> = std::mem::take(&mut self.interact.scene_actions);
+        let mut dirty = false;
+
+        for action in actions {
+            match action {
+                SceneAction::Save {
+                    name,
+                    include_blend,
+                    include_levels,
+                    include_fx1,
+                    include_fx2,
+                    playlist_names,
+                } => {
+                    if self.deck_a_override_name.is_some() {
+                        self.interact.save_scene_feedback = Some(
+                            "Deck A is running the blank-shader test file; load a real preset first."
+                                .to_string(),
+                        );
+                        continue;
+                    }
+                    let entry = SceneEntry {
+                        name,
+                        deck_a_rel_path: self.deck_a_current.rel_path.clone(),
+                        deck_b_rel_path: self.deck_b_current.rel_path.clone(),
+                        deck_a_name: self.deck_a_current.display_name.clone(),
+                        deck_b_name: self.deck_b_current.display_name.clone(),
+                        playlist_names,
+                        blend_mode: if include_blend {
+                            Some(
+                                self.bus
+                                    .get_discrete_index(param::MIXER_BLEND_MODE, BLEND_MODE_COUNT)
+                                    as u8,
+                            )
+                        } else {
+                            None
+                        },
+                        deck_levels: if include_levels {
+                            Some([
+                                self.bus.get(param::DECK_A_LEVEL),
+                                self.bus.get(param::DECK_B_LEVEL),
+                            ])
+                        } else {
+                            None
+                        },
+                        fx1_route: if include_fx1 {
+                            Some(FxRouteSaved {
+                                deck_a: self.bus.get_bool(param::MASTER_FX1_ROUTE_A),
+                                deck_b: self.bus.get_bool(param::MASTER_FX1_ROUTE_B),
+                                master: self.bus.get_bool(param::MASTER_FX1_ROUTE_MASTER),
+                            })
+                        } else {
+                            None
+                        },
+                        fx2_route: if include_fx2 {
+                            Some(FxRouteSaved {
+                                deck_a: self.bus.get_bool(param::MASTER_FX2_ROUTE_A),
+                                deck_b: self.bus.get_bool(param::MASTER_FX2_ROUTE_B),
+                                master: self.bus.get_bool(param::MASTER_FX2_ROUTE_MASTER),
+                            })
+                        } else {
+                            None
+                        },
+                    };
+                    if let Err(err) = self.verify_scene_files_exist(&entry) {
+                        self.interact.save_scene_feedback = Some(err.clone());
+                        self.interact.show_toast(err);
+                        continue;
+                    }
+                    match self.playlists.save_scene(entry) {
+                        Ok(saved_name) => {
+                            dirty = true;
+                            self.interact.save_scene_modal_open = false;
+                            self.interact.save_scene_feedback = None;
+                            let msg = format!("Saved Scene \"{saved_name}\" to playlists.json");
+                            self.logger.log_info(&format!("[SCENE] {msg}"));
+                            self.interact.show_toast(msg);
+                        }
+                        Err(err) => {
+                            self.interact.save_scene_feedback = Some(err);
+                        }
+                    }
+                }
+                SceneAction::Recall(idx) => {
+                    let Some(scene) = self.playlists.scenes().get(idx).cloned() else {
+                        continue;
+                    };
+                    if let Err(err) = self.verify_scene_files_exist(&scene) {
+                        self.logger.log_info(&format!("[SCENE-ERROR] {err}"));
+                        self.interact.show_toast(err);
+                        continue;
+                    }
+                    let level_a = self.bus.get(param::DECK_A_LEVEL);
+                    let level_b = self.bus.get(param::DECK_B_LEVEL);
+                    let air_a = DeckAirState::from_levels(level_a, level_b);
+                    let air_b = DeckAirState::from_levels(level_b, level_a);
+                    let plan = plan_scene_recall(
+                        air_a.is_protected(),
+                        air_b.is_protected(),
+                        self.blackout_alpha,
+                        scene.has_audience_visible_options(),
+                    );
+                    // Triggering a new Scene cleanly replaces any previously pending Scene.
+                    self.pending_scene = None;
+
+                    let smooth_a = self.bus.get_bool(param::DECK_A_TRANSITION_SMOOTH);
+                    let smooth_b = self.bus.get_bool(param::DECK_B_TRANSITION_SMOOTH);
+                    self.loading_from_scene = true;
+                    if plan.load_a_now {
+                        self.load_deck_preset_by_rel_path(
+                            true,
+                            &scene.deck_a_rel_path,
+                            &scene.deck_a_name,
+                            smooth_a,
+                        );
+                    }
+                    if plan.load_b_now {
+                        self.load_deck_preset_by_rel_path(
+                            false,
+                            &scene.deck_b_rel_path,
+                            &scene.deck_b_name,
+                            smooth_b,
+                        );
+                    }
+                    self.loading_from_scene = false;
+
+                    if plan.apply_options_now {
+                        self.apply_scene_options(&scene);
+                    }
+
+                    if plan.has_pending() {
+                        let name = scene.name.clone();
+                        let loaded_note = match (plan.load_a_now, plan.load_b_now) {
+                            (true, true) => "Deck A+B loaded; ",
+                            (true, false) => "Deck A loaded (CUE); ",
+                            (false, true) => "Deck B loaded (CUE); ",
+                            (false, false) => "",
+                        };
+                        self.pending_scene = Some(PendingScene {
+                            scene,
+                            queue_a: plan.queue_a,
+                            queue_b: plan.queue_b,
+                            queue_options: plan.queue_options,
+                        });
+                        let msg = format!(
+                            "Scene \"{name}\": {loaded_note}armed for Commit (Ctrl+Enter)"
+                        );
+                        self.logger.log_info(&format!("[SCENE] {msg}"));
+                        self.interact.show_toast(msg);
+                    } else {
+                        let msg = if plan.apply_options_now && scene.deck_levels.is_some() {
+                            format!("Recalled Scene \"{}\" (gliding levels)", scene.name)
+                        } else {
+                            format!("Recalled Scene \"{}\"", scene.name)
+                        };
+                        self.logger.log_info(&format!("[SCENE] {msg}"));
+                        self.interact.show_toast(msg);
+                    }
+                }
+                SceneAction::CommitPending => {
+                    let Some(pending) = self.pending_scene.take() else {
+                        continue;
+                    };
+                    if let Err(err) = self.verify_scene_files_exist(&pending.scene) {
+                        self.logger.log_info(&format!("[SCENE-ERROR] Commit refused: {err}"));
+                        self.interact.show_toast(format!("Commit aborted: {err}"));
+                        continue;
+                    }
+                    // Commit IS the explicit Load Safety confirmation (no second confirm click).
+                    let level_a = self.bus.get(param::DECK_A_LEVEL);
+                    let level_b = self.bus.get(param::DECK_B_LEVEL);
+                    let air_a = DeckAirState::from_levels(level_a, level_b);
+                    let air_b = DeckAirState::from_levels(level_b, level_a);
+                    let smooth_a = self.bus.get_bool(param::DECK_A_TRANSITION_SMOOTH);
+                    let smooth_b = self.bus.get_bool(param::DECK_B_TRANSITION_SMOOTH);
+
+                    self.loading_from_scene = true;
+                    if pending.queue_a {
+                        self.load_deck_preset_by_rel_path(
+                            true,
+                            &pending.scene.deck_a_rel_path,
+                            &pending.scene.deck_a_name,
+                            smooth_a,
+                        );
+                    }
+                    if pending.queue_b {
+                        self.load_deck_preset_by_rel_path(
+                            false,
+                            &pending.scene.deck_b_rel_path,
+                            &pending.scene.deck_b_name,
+                            smooth_b,
+                        );
+                    }
+                    self.loading_from_scene = false;
+
+                    if pending.queue_options {
+                        self.apply_scene_options(&pending.scene);
+                    }
+                    let glide_note = if pending.queue_options && pending.scene.deck_levels.is_some()
+                    {
+                        " (gliding levels)"
+                    } else {
+                        ""
+                    };
+                    let msg = format!("Committed Scene \"{}\"{glide_note}", pending.scene.name);
+                    self.logger.log_info(&format!(
+                        "[SCENE] {msg} (air_a={}, air_b={})",
+                        air_a.label(),
+                        air_b.label()
+                    ));
+                    self.interact.show_toast(msg);
+                }
+                SceneAction::CancelPending => {
+                    if let Some(cancelled) = self.pending_scene.take() {
+                        let msg = format!("Cancelled pending Scene \"{}\"", cancelled.scene.name);
+                        self.logger.log_info(&format!("[SCENE] {msg}"));
+                        self.interact.show_toast(msg);
+                    }
+                }
+                SceneAction::Delete(idx) => {
+                    if let Some(removed) = self.playlists.delete_scene(idx) {
+                        dirty = true;
+                        let new_len = self.playlists.scene_count();
+                        if new_len == 0 {
+                            self.interact.selected_scene_idx = 0;
+                        } else if self.interact.selected_scene_idx >= new_len {
+                            self.interact.selected_scene_idx = new_len - 1;
+                        }
+                        let msg = format!("Deleted Scene \"{removed}\"");
+                        self.logger.log_info(&format!("[SCENE] {msg}"));
+                        self.interact.show_toast(msg);
+                    }
+                }
+                SceneAction::ToggleInPlaylist {
+                    scene_idx,
+                    playlist_name,
+                } => {
+                    let scene_name = self
+                        .playlists
+                        .scenes()
+                        .get(scene_idx)
+                        .map(|s| s.name.clone())
+                        .unwrap_or_else(|| "Scene".to_string());
+                    let added = self
+                        .playlists
+                        .toggle_scene_in_playlist(scene_idx, &playlist_name);
+                    dirty = true;
+                    let msg = if added {
+                        format!("Tagged Scene \"{scene_name}\" in playlist `{playlist_name}`")
+                    } else {
+                        format!("Removed Scene \"{scene_name}\" from playlist `{playlist_name}`")
+                    };
+                    self.interact.show_toast(msg);
+                }
+            }
+        }
+
+        if dirty {
+            self.playlists_revision = self.playlists_revision.wrapping_add(1);
+            if let Err(e) = self.playlists.save_atomic(&self.playlists_path) {
+                let err_msg = format!("Failed to save playlists.json: {e}");
+                self.logger.log_info(&format!("[ERROR] {err_msg}"));
+                self.interact.save_scene_feedback = Some(err_msg.clone());
+                self.interact.show_toast(err_msg);
+            }
+        }
+    }
+
     /// Recomputes `filtered_indices` ONLY when search, Weight, Folder, Collection, playlists, or library change.
     fn refresh_filtered_presets_if_needed(&mut self) {
         let sig = (
@@ -1848,6 +2302,15 @@ impl ConsoleState {
             return false;
         }
 
+        // 1c. Save Scene Modal active: pause all live performance keys; Esc closes modal.
+        if self.interact.save_scene_modal_open {
+            if pressed && code == KeyCode::Escape {
+                self.interact.save_scene_modal_open = false;
+                return true;
+            }
+            return false;
+        }
+
         // 2. Typing Mode (Search box has focus):
         //    - Esc exits Typing Mode immediately (keeping search text).
         //    - Enter exits Typing Mode first WITHOUT triggering a live load.
@@ -1882,9 +2345,36 @@ impl ConsoleState {
                     self.interact.request_focus_search = true;
                     return true;
                 }
+                KeyCode::Enter | KeyCode::NumpadEnter if ctrl && !alt && self.pending_scene.is_some() => {
+                    self.interact.scene_actions.push(SceneAction::CommitPending);
+                    return true;
+                }
+                KeyCode::Enter | KeyCode::NumpadEnter
+                    if !ctrl
+                        && !alt
+                        && self.interact.collection_filter == CollectionFilter::Scenes =>
+                {
+                    let matching: Vec<usize> = self
+                        .playlists
+                        .scenes()
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, s)| {
+                            s.matches_search(&self.interact.search_query).then_some(i)
+                        })
+                        .collect();
+                    if let Some(&orig_idx) = matching.get(self.interact.selected_scene_idx) {
+                        self.interact
+                            .scene_actions
+                            .push(SceneAction::Recall(orig_idx));
+                    }
+                    return true;
+                }
                 KeyCode::Escape => {
-                    // Second Esc clears search text; Esc NEVER quits the app accidentally.
-                    if !self.interact.search_query.is_empty() {
+                    // Cancel any pending Scene first; otherwise clear search text; Esc NEVER quits.
+                    if self.pending_scene.is_some() {
+                        self.interact.scene_actions.push(SceneAction::CancelPending);
+                    } else if !self.interact.search_query.is_empty() {
                         self.interact.search_query.clear();
                     }
                     return true;
@@ -2294,6 +2784,21 @@ impl ConsoleState {
     }
 
     fn step_browser_selection(&mut self, delta: isize) {
+        if self.interact.collection_filter == CollectionFilter::Scenes {
+            let len = self
+                .playlists
+                .scenes()
+                .iter()
+                .filter(|s| s.matches_search(&self.interact.search_query))
+                .count();
+            if len == 0 {
+                return;
+            }
+            let next = (self.interact.selected_scene_idx as isize + delta)
+                .clamp(0, (len - 1) as isize) as usize;
+            self.interact.selected_scene_idx = next;
+            return;
+        }
         let len = self.filtered_indices.len();
         if len == 0 {
             return;
@@ -2312,6 +2817,7 @@ impl ConsoleState {
     }
 
     fn load_deck_preset_entry(&mut self, is_deck_a: bool, entry: PresetEntry, smooth: bool) {
+        self.cancel_pending_scene_if_deck_queued(is_deck_a);
         let deck_label = if is_deck_a { "Deck A" } else { "Deck B" };
         let t0 = Instant::now();
         let result = if is_deck_a {
@@ -2357,6 +2863,7 @@ impl ConsoleState {
     }
 
     fn load_bad_shader_on_deck_a(&mut self) {
+        self.cancel_pending_scene_if_deck_queued(true);
         let t0 = Instant::now();
         let res = self.deck_a.load_preset(&self.bad_shader_path, false);
         let load_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -2408,11 +2915,12 @@ impl ConsoleState {
         self.frame_count += 1;
 
         // 0. Poll non-blocking background workers (preset scanner, audio switch/enum, USB MIDI),
-        //    apply Top Bar, playlist, hot-bank, & MIDI actions, and refresh filtered preset view.
+        //    apply Top Bar, playlist, scene, hot-bank, & MIDI actions, and refresh filtered preset view.
         self.poll_preset_scanner();
         self.poll_audio_background_tasks();
         self.process_top_bar_actions();
         self.process_playlist_actions();
+        self.process_scene_actions();
         self.process_hot_bank_actions();
         self.process_midi_mapping_actions();
         self.poll_midi_events();
@@ -2432,8 +2940,11 @@ impl ConsoleState {
             self.resize_decks_and_mixer(next_w, next_h);
         }
 
-        // 1. Execute any Control Bus triggers queued on the previous UI frame.
+        // 1. Execute any Control Bus triggers queued on the previous UI frame, then step
+        //    any active Scene level glide (cancels immediately if user moved a fader).
         self.process_bus_triggers();
+        let dt_secs = (frame_dt_ms / 1000.0) as f32;
+        self.step_scene_level_glide(dt_secs);
 
         // 2. Gather live audio (non-blocking ring drain) or synthetic test audio.
         let (audio_slice_len, is_live_buf, mut audio_badge) = self.collect_audio_for_frame();
@@ -2616,7 +3127,6 @@ impl ConsoleState {
             }
         }
 
-        let dt_secs = (frame_dt_ms / 1000.0) as f32;
         let blackout_on = self.bus.get_bool(param::MASTER_BLACKOUT);
         self.blackout_alpha = step_blackout_alpha(self.blackout_alpha, blackout_on, dt_secs);
         let level_a = self.bus.get(param::DECK_A_LEVEL);
@@ -2744,6 +3254,7 @@ impl ConsoleState {
         let midi_pickup_hint = self
             .soft_takeover
             .latest_active_hint(|t| self.bus.get(t), Duration::from_secs(3));
+        let pending_scene_summary = self.pending_scene.as_ref().map(|p| p.to_summary());
 
         let ui_state = ConsoleUiState {
             audio_is_live: self.audio_mode == AudioMode::LiveWasapi,
@@ -2813,6 +3324,8 @@ impl ConsoleState {
             midi_force_held: self.midi_force_held,
             midi_pickup_hint: midi_pickup_hint.as_ref(),
             soft_takeover: &self.soft_takeover,
+            pending_scene: pending_scene_summary.as_ref(),
+            scene_glide_active: self.scene_glide.is_some(),
         };
 
         // 5b. Stage 4B-3: Push diff-checked Launch Control XL MK2 LED snapshot to background worker.
@@ -3054,7 +3567,7 @@ impl ConsoleState {
 
         self.release_held_midi_controls();
         self.midi_engine.set_leds_enabled(false);
-        self.logger.log_info("=== Stage 4B-3 Shutdown Summary (provisional, laptop-limited) ===");
+        self.logger.log_info("=== Stage 4C (Scenes) Shutdown Summary (provisional, laptop-limited) ===");
         self.logger.log_info(&format!(
             "Elapsed: {:.2}s | Frames: {} | Avg FPS: {:.2} | Total GL errors: {}",
             elapsed,
@@ -3432,7 +3945,7 @@ fn parse_cli_args() -> Result<CliConfig, String> {
         auto_exit_secs: None,
         test_res_toggles: 0,
         test_projector_windowed: false,
-        log_path: PathBuf::from("logs").join("stage_4b3.log"),
+        log_path: PathBuf::from("logs").join("stage_4c_scenes.log"),
     };
 
     let mut args = std::env::args().skip(1);

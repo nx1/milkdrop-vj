@@ -478,6 +478,7 @@ pub fn filter_preset_indices(
                 (playlists.is_favorite(&entry.rel_path) && matches_common(entry)).then_some(idx)
             })
             .collect(),
+        CollectionFilter::Scenes => Vec::new(),
         CollectionFilter::Playlist(playlist_name) => {
             let Some(pl) = playlists.get_playlist(playlist_name) else {
                 return Vec::new();

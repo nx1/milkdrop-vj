@@ -24,12 +24,14 @@ For full background, design specs, and benchmarks, see [docs/project_research_an
   - `3B` **Done:** Manual Beat Pulse (`Space`), Tap Tempo (`T`), phase-locked Auto-Pulse (`src/audio/beat_pulse.rs`), and `egui 0.37` slider double-click reset helper (`slider_double_clicked()` in `src/ui.rs`).
   - `3C` & `3C+` **Done:** Two live GPU Effect Racks (`FX1` Hue/Kaleidoscope `[C]`/Invert `[X]` + `FX2` BPM Strobe `[Z]`/Freeze `[V]`/Beat Zoom-Punch) with Traktor-style per-unit routing (`A` / `B` / `M`), 3-pass `GpuMixer` with live Cue-deck FX previews and independent Freeze FBOs (`Deck A`, `Deck B`, `Master`), and focus-loss momentary key safety.
   - `3D` **Done:** Hot-Preset Banks (`1`–`4` Deck A, `5`–`8` Deck B) persisted in `hot_banks.json` (`src/hot_banks.rs`), with Load Safety (`Ctrl+1..8` Force On-Air, `Shift+1..8` Hard Cut) and right-click assign/clear menus.
-- **Milestone 4 (In Progress):**
+- **Milestone 4 (Complete — All 5 Sub-Stages Verified on Real Hardware):**
   - `4A` **Verified:** Audio input devices (`[Input]` + `[Loopback]` in existing dropdown, compact Top Bar Trim Gain, raw `CLIP` & post-gain `OVER`, Input-only mic-privacy warning, `#[cfg(windows)]` seams).
   - `4B-1` & `4B-2` **Verified (for tested items):** Listen-only MIDI probe (`midi_test.exe`) + non-blocking `midir 0.11.1` engine, Launch Control XL MK2 profile (`Ch 1`), CC coalescing, Soft Takeover (Pickup), Load Safety `Device` modifier, MIDI Learn, and unplug safety.
   - `4B-2b` **Verified:** Replaced the crossfader completely with two independent vertical deck level faders (`deck_a.level`, `deck_b.level`), renamed Mode 0 to `Mix` (index 0), updated `DeckAirState::from_levels`, added `Solo A`/`Both`/`Solo B` + `R`/`F`/`U`/`J` nudges + `DARK` Master pill, added `mappings.json` schema v2 migration with mandatory timestamped backup, and added CPU + 2x2 GPU blend verification (`--verify-blend-gpu`).
-  - `4B-3` **Built (Current):** Launch Control XL MK2 SysEx LED feedback (`src/midi/lcxl_leds.rs`, diff-throttled off-thread `MidiOutput`, Hot-Bank/EQ-Kill/FX/Blackout/Beat LEDs, Top Bar toggle, all-LEDs-off on exit).
-- **Post-M4 Approved Order:** Scenes (matched Deck A + B pairs + optional smooth `deck_levels` in `playlists.json`) -> Hide Preset + Session Restore -> `--preflight` -> Portable Windows release zip (if needed). Backlog also includes a **Master level knob** (`master.level`). See [docs/issue_triage.md](docs/issue_triage.md) for triaged GitHub issues `#1`–`#12`.
+  - `4B-3` **Verified:** Launch Control XL MK2 SysEx LED feedback (`src/midi/lcxl_leds.rs`, diff-throttled off-thread `MidiOutput`, Hot-Bank/EQ-Kill/FX/Blackout/Beat LEDs, Top Bar toggle, all-LEDs-off on exit).
+- **Post-M4 Approved Order:**
+  - `4C` **Scenes (Built — Current):** Matched Deck A + Deck B pairs in `playlists.json` (`src/playlists.rs`, `src/ui.rs`, `src/main.rs`) with 5-row safe-recall state table, zero-layout-shift floating Pending Scene banner (`Ctrl+Enter` Commit / `Esc` Cancel), manual-load cancellation toast, disk file checks, and `1.5 s` smooth `deck_levels` glide with instant manual-fader override.
+  - **Next:** Hide Preset + Session Restore -> `--preflight` -> Portable Windows release zip (if needed). Backlog also includes a **Master level knob** (`master.level`). See [docs/issue_triage.md](docs/issue_triage.md) for triaged GitHub issues `#1`–`#12`.
 - **Later Milestone (Planned):** Cross-platform `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, opt-in NDI for Resolume), per-deck RGB gain (`#1`), and macOS port.
 
 ---
@@ -60,7 +62,7 @@ These rules exist because each one solved a real, measured bug on Windows / Open
    - All UI sizes are `egui` logical points (`pt`), never raw pixels. Support minimum `1280x720 pt` and design `1920x1080 pt` without cutting off controls (Section 13 of design doc).
    - Keep UK/European ISO keyboard support (`KeyCode::IntlBackslash` -> `"Backslash"`, UK `#` -> `"Hash"`).
    - Keep Load Safety on `ON-AIR` (`level > 0.05` while other `<= 0.05`) and `MIXED` (both levels `> 0.05`) decks (`CUE` = `level <= 0.05`): 2-click 3-second `CONFIRM?` on mouse; `Ctrl` override on keyboard; `Device` + pad override on MIDI; `Shift` = Hard Cut. Double-clicking a deck level fader ALWAYS sets it to `100%` (never `0%`).
-   - Pause all live performance hotkeys whenever Search Typing Mode or any modal (`Keys`, `Playlists`) is open. `Esc` exits modes/modals and NEVER quits the app.
+   - Pause all live performance hotkeys whenever Search Typing Mode or any modal (`Keys`, `Playlists`, `Save Scene`) is open. `Esc` exits modes/modals (or cancels a Pending Scene) and NEVER quits the app.
 
 ---
 
