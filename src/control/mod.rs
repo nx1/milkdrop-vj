@@ -14,13 +14,23 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+/// Current `mappings.json` schema version (`1` = legacy crossfader, `2` = per-deck level faders).
+pub const CURRENT_SCHEMA_VERSION: u32 = 2;
+
 /// Canonical Control Bus parameter names shared by UI widgets, keyboard, and MIDI.
 pub mod param {
-    pub const MIXER_CROSSFADER: &str = "mixer.crossfader";
+    // Stage 4B-2b: Independent per-deck visibility level faders (`0.0` = black, `1.0` = 100% visible).
+    pub const DECK_A_LEVEL: &str = "deck_a.level";
+    pub const DECK_B_LEVEL: &str = "deck_b.level";
+    pub const MIXER_SOLO_A: &str = "mixer.solo_a";
+    pub const MIXER_BOTH_FULL: &str = "mixer.both_full";
+    pub const MIXER_SOLO_B: &str = "mixer.solo_b";
+
     pub const MIXER_BLEND_MODE: &str = "mixer.blend_mode";
     pub const MASTER_BLACKOUT: &str = "master.blackout";
     pub const DECK_A_TRANSITION_SMOOTH: &str = "deck_a.transition_smooth";
@@ -151,7 +161,7 @@ pub struct KeyboardMapping {
     /// Required modifiers (for example `[]`, `["Shift"]`, `["Ctrl"]`).
     #[serde(default)]
     pub modifiers: Vec<String>,
-    /// Target Control Bus parameter or trigger name (for example `"mixer.crossfader"`).
+    /// Target Control Bus parameter or trigger name (for example `"deck_a.level"`).
     pub target: String,
     /// How pressing/releasing this key updates `target`.
     pub mode: MappingMode,
@@ -207,14 +217,14 @@ pub struct MappingsConfig {
 impl Default for MappingsConfig {
     fn default() -> Self {
         Self {
-            schema_version: 1,
+            schema_version: CURRENT_SCHEMA_VERSION,
             keyboard: vec![
                 KeyboardMapping {
                     key: "BracketLeft".to_string(),
                     modifiers: vec![],
-                    target: param::MIXER_CROSSFADER.to_string(),
-                    mode: MappingMode::Set,
-                    value: Some(0.0),
+                    target: param::MIXER_SOLO_A.to_string(),
+                    mode: MappingMode::Trigger,
+                    value: Some(1.0),
                     step: None,
                     steps: None,
                     hard_cut: false,
@@ -223,9 +233,9 @@ impl Default for MappingsConfig {
                 KeyboardMapping {
                     key: "Backslash".to_string(),
                     modifiers: vec![],
-                    target: param::MIXER_CROSSFADER.to_string(),
-                    mode: MappingMode::Set,
-                    value: Some(0.5),
+                    target: param::MIXER_BOTH_FULL.to_string(),
+                    mode: MappingMode::Trigger,
+                    value: Some(1.0),
                     step: None,
                     steps: None,
                     hard_cut: false,
@@ -234,8 +244,8 @@ impl Default for MappingsConfig {
                 KeyboardMapping {
                     key: "BracketRight".to_string(),
                     modifiers: vec![],
-                    target: param::MIXER_CROSSFADER.to_string(),
-                    mode: MappingMode::Set,
+                    target: param::MIXER_SOLO_B.to_string(),
+                    mode: MappingMode::Trigger,
                     value: Some(1.0),
                     step: None,
                     steps: None,
@@ -243,9 +253,20 @@ impl Default for MappingsConfig {
                     force_on_air: false,
                 },
                 KeyboardMapping {
-                    key: "ArrowLeft".to_string(),
+                    key: "R".to_string(),
                     modifiers: vec![],
-                    target: param::MIXER_CROSSFADER.to_string(),
+                    target: param::DECK_A_LEVEL.to_string(),
+                    mode: MappingMode::Nudge,
+                    value: None,
+                    step: Some(0.05),
+                    steps: None,
+                    hard_cut: false,
+                    force_on_air: false,
+                },
+                KeyboardMapping {
+                    key: "F".to_string(),
+                    modifiers: vec![],
+                    target: param::DECK_A_LEVEL.to_string(),
                     mode: MappingMode::Nudge,
                     value: None,
                     step: Some(-0.05),
@@ -254,12 +275,23 @@ impl Default for MappingsConfig {
                     force_on_air: false,
                 },
                 KeyboardMapping {
-                    key: "ArrowRight".to_string(),
+                    key: "U".to_string(),
                     modifiers: vec![],
-                    target: param::MIXER_CROSSFADER.to_string(),
+                    target: param::DECK_B_LEVEL.to_string(),
                     mode: MappingMode::Nudge,
                     value: None,
                     step: Some(0.05),
+                    steps: None,
+                    hard_cut: false,
+                    force_on_air: false,
+                },
+                KeyboardMapping {
+                    key: "J".to_string(),
+                    modifiers: vec![],
+                    target: param::DECK_B_LEVEL.to_string(),
+                    mode: MappingMode::Nudge,
+                    value: None,
+                    step: Some(-0.05),
                     steps: None,
                     hard_cut: false,
                     force_on_air: false,
@@ -607,7 +639,11 @@ impl Default for MappingsConfig {
 /// Human-readable short label for any canonical Control Bus target (used in MIDI Learn & Pickup hints).
 pub fn target_display_name(target: &str) -> String {
     match target {
-        param::MIXER_CROSSFADER => "Master Crossfader".to_string(),
+        param::DECK_A_LEVEL => "Deck A: Level".to_string(),
+        param::DECK_B_LEVEL => "Deck B: Level".to_string(),
+        param::MIXER_SOLO_A => "Mixer: Solo Deck A (A 100% / B 0%)".to_string(),
+        param::MIXER_BOTH_FULL => "Mixer: Both Full (A 100% / B 100%)".to_string(),
+        param::MIXER_SOLO_B => "Mixer: Solo Deck B (A 0% / B 100%)".to_string(),
         param::MIXER_BLEND_MODE => "Blend Mode".to_string(),
         param::MASTER_BLACKOUT => "Emergency Blackout".to_string(),
         param::AUDIO_INPUT_GAIN => "Input Trim Gain".to_string(),
@@ -699,20 +735,26 @@ impl KeyboardMapping {
     /// Returns a clear plain-language description of what this binding does for the Keys modal.
     pub fn action_description(&self) -> String {
         match (self.target.as_str(), self.mode, self.value, self.step, self.hard_cut, self.force_on_air) {
-            (param::MIXER_CROSSFADER, MappingMode::Set, Some(v), _, _, _) if v <= 0.01 => {
-                "Crossfader: Cut Deck A (100% A)".to_string()
+            (param::MIXER_SOLO_A, MappingMode::Trigger, _, _, _, _) => {
+                "Mixer: Solo Deck A (A 100% / B 0%)".to_string()
             }
-            (param::MIXER_CROSSFADER, MappingMode::Set, Some(v), _, _, _) if v >= 0.99 => {
-                "Crossfader: Cut Deck B (100% B)".to_string()
+            (param::MIXER_BOTH_FULL, MappingMode::Trigger, _, _, _, _) => {
+                "Mixer: Both Full (A 100% / B 100%)".to_string()
             }
-            (param::MIXER_CROSSFADER, MappingMode::Set, Some(_), _, _, _) => {
-                "Crossfader: Center (50% / 50%)".to_string()
+            (param::MIXER_SOLO_B, MappingMode::Trigger, _, _, _, _) => {
+                "Mixer: Solo Deck B (A 0% / B 100%)".to_string()
             }
-            (param::MIXER_CROSSFADER, MappingMode::Nudge, _, Some(s), _, _) if s < 0.0 => {
-                format!("Crossfader: Nudge Left ({s:+.2})")
+            (param::DECK_A_LEVEL, MappingMode::Nudge, _, Some(s), _, _) if s > 0.0 => {
+                format!("Deck A Level: Fade Up ({s:+.2})")
             }
-            (param::MIXER_CROSSFADER, MappingMode::Nudge, _, Some(s), _, _) => {
-                format!("Crossfader: Nudge Right ({s:+.2})")
+            (param::DECK_A_LEVEL, MappingMode::Nudge, _, Some(s), _, _) => {
+                format!("Deck A Level: Fade Down ({s:+.2})")
+            }
+            (param::DECK_B_LEVEL, MappingMode::Nudge, _, Some(s), _, _) if s > 0.0 => {
+                format!("Deck B Level: Fade Up ({s:+.2})")
+            }
+            (param::DECK_B_LEVEL, MappingMode::Nudge, _, Some(s), _, _) => {
+                format!("Deck B Level: Fade Down ({s:+.2})")
             }
             (param::MIXER_BLEND_MODE, MappingMode::Cycle, _, _, _, _) => {
                 "Blend Mode: Cycle Next".to_string()
@@ -926,11 +968,12 @@ impl MappingsConfig {
         };
 
         vec![
-            // Faders 1-4 & 6-8 (Fader 5 / CC 81 left spare)
+            // Symmetric 8 Faders: Cols 1-3 Deck A EQ, Col 4 Deck A Level, Col 5 Deck B Level, Cols 6-8 Deck B EQ
             cc_cont(77, param::DECK_A_EQ_BASS),
             cc_cont(78, param::DECK_A_EQ_MID),
             cc_cont(79, param::DECK_A_EQ_TREBLE),
-            cc_cont(80, param::MIXER_CROSSFADER),
+            cc_cont(80, param::DECK_A_LEVEL),
+            cc_cont(81, param::DECK_B_LEVEL),
             cc_cont(82, param::DECK_B_EQ_TREBLE),
             cc_cont(83, param::DECK_B_EQ_MID),
             cc_cont(84, param::DECK_B_EQ_BASS),
@@ -973,7 +1016,11 @@ impl MappingsConfig {
     /// Curated list of Control Bus targets available under `+ Add MIDI Mapping` in MIDI Learn.
     pub fn midi_learnable_targets() -> &'static [(&'static str, MappingMode, Option<usize>)] {
         &[
-            (param::MIXER_CROSSFADER, MappingMode::Continuous, None),
+            (param::DECK_A_LEVEL, MappingMode::Continuous, None),
+            (param::DECK_B_LEVEL, MappingMode::Continuous, None),
+            (param::MIXER_SOLO_A, MappingMode::Trigger, None),
+            (param::MIXER_BOTH_FULL, MappingMode::Trigger, None),
+            (param::MIXER_SOLO_B, MappingMode::Trigger, None),
             (param::MIXER_BLEND_MODE, MappingMode::Cycle, Some(BLEND_MODE_COUNT)),
             (param::MASTER_BLACKOUT, MappingMode::Toggle, None),
             (param::AUDIO_INPUT_GAIN, MappingMode::Continuous, None),
@@ -1121,27 +1168,26 @@ impl MappingsConfig {
         conflict
     }
 
-    /// Finds the current short key badge for a specific `(target, mode, value)` binding so
-    /// UI buttons update dynamically whenever the user remaps a key.
-    pub fn hint_for_set(&self, target: &str, expected_value: f32) -> String {
-        self.keyboard
-            .iter()
-            .find(|m| {
-                m.target == target
-                    && m.mode == MappingMode::Set
-                    && m.value
-                        .map(|v| (v - expected_value).abs() < 0.02)
-                        .unwrap_or(false)
-            })
-            .map(|m| m.short_key_badge())
-            .unwrap_or_else(|| "—".to_string())
-    }
-
     /// Finds the current short key badge for a specific `(target, mode)` binding.
     pub fn hint_for_target(&self, target: &str, mode: MappingMode) -> String {
         self.keyboard
             .iter()
             .find(|m| m.target == target && m.mode == mode && !m.hard_cut && !m.force_on_air)
+            .map(|m| m.short_key_badge())
+            .unwrap_or_else(|| "—".to_string())
+    }
+
+    /// Finds the current short key badge for a directional `Nudge` binding (`positive = true` for up).
+    pub fn hint_for_nudge(&self, target: &str, positive: bool) -> String {
+        self.keyboard
+            .iter()
+            .find(|m| {
+                m.target == target
+                    && m.mode == MappingMode::Nudge
+                    && m.step
+                        .map(|s| if positive { s > 0.0 } else { s < 0.0 })
+                        .unwrap_or(false)
+            })
             .map(|m| m.short_key_badge())
             .unwrap_or_else(|| "—".to_string())
     }
@@ -1168,33 +1214,175 @@ impl MappingsConfig {
         added
     }
 
-    /// Loads `mappings.json` from `path`, or creates a default file if it does not exist yet.
-    /// Automatically merges newly added milestone default targets while preserving user remaps.
-    pub fn load_or_create_default(path: &Path) -> Result<(Self, bool), String> {
+    /// One-time migration from `schema_version 1` (legacy crossfader) to `schema_version 2`
+    /// (independent per-deck level faders). Preserves every custom keyboard remap and MIDI Learn
+    /// binding, and returns a plain-language log of every change applied.
+    fn migrate_v1_to_v2(&mut self) -> Vec<String> {
+        // Legacy v1 target string — matched only during one-time v1 -> v2 file migration.
+        const LEGACY_V1_XFADE_TARGET: &str = "mixer.crossfader";
+        let mut notes = Vec::new();
+
+        // 1. Migrate keyboard bindings in-place, preserving every custom key/modifier remap.
+        let mut new_kb = Vec::with_capacity(self.keyboard.len());
+        for mut kb in std::mem::take(&mut self.keyboard) {
+            if kb.target == LEGACY_V1_XFADE_TARGET {
+                match kb.mode {
+                    MappingMode::Set => {
+                        let v = kb.value.unwrap_or(0.5);
+                        let new_target = if v <= 0.01 {
+                            param::MIXER_SOLO_A
+                        } else if v >= 0.99 {
+                            param::MIXER_SOLO_B
+                        } else {
+                            param::MIXER_BOTH_FULL
+                        };
+                        let badge = kb.short_key_badge();
+                        kb.target = new_target.to_string();
+                        kb.mode = MappingMode::Trigger;
+                        kb.value = Some(1.0);
+                        kb.step = None;
+                        notes.push(format!(
+                            "Keyboard [{badge}]: migrated legacy Set({v:.1}) -> `{new_target}` (Trigger)"
+                        ));
+                        new_kb.push(kb);
+                    }
+                    MappingMode::Nudge => {
+                        let badge = kb.short_key_badge();
+                        notes.push(format!(
+                            "Keyboard [{badge}]: removed retired legacy Nudge binding"
+                        ));
+                    }
+                    other => {
+                        let badge = kb.short_key_badge();
+                        notes.push(format!(
+                            "Keyboard [{badge}]: removed retired legacy binding ({other:?})"
+                        ));
+                    }
+                }
+            } else {
+                new_kb.push(kb);
+            }
+        }
+        self.keyboard = new_kb;
+
+        // 2. Migrate MIDI bindings in-place: keep all user MIDI Learn entries intact!
+        if self.upgrade_legacy_placeholder_midi() {
+            notes.push(format!(
+                "MIDI: upgraded legacy placeholder MIDI entries -> Launch Control XL MK2 defaults ({} bindings)",
+                self.midi.len()
+            ));
+        } else {
+            let mut migrated_xfade_dev: Option<(String, u8)> = None;
+            for midi in &mut self.midi {
+                if midi.target == LEGACY_V1_XFADE_TARGET {
+                    let badge = midi.short_badge();
+                    midi.target = param::DECK_A_LEVEL.to_string();
+                    migrated_xfade_dev = Some((midi.device.clone(), midi.channel));
+                    notes.push(format!(
+                        "MIDI [{badge}]: migrated legacy target -> `deck_a.level`"
+                    ));
+                }
+            }
+            // If we migrated a Deck A level binding and no Deck B level binding exists yet,
+            // assign Fader 5 (CC 81 on the same channel) only if that CC is not already taken.
+            if let Some((dev, ch)) = migrated_xfade_dev {
+                let has_b = self.midi.iter().any(|m| m.target == param::DECK_B_LEVEL);
+                if !has_b {
+                    let cc81_free = self.find_midi_matches(ch, "cc", 81).is_empty();
+                    if cc81_free {
+                        self.midi.push(MidiMapping {
+                            device: dev,
+                            channel: ch,
+                            kind: "cc".to_string(),
+                            number: 81,
+                            target: param::DECK_B_LEVEL.to_string(),
+                            mode: MappingMode::Continuous,
+                            min: Some(0.0),
+                            max: Some(1.0),
+                            value: None,
+                            steps: None,
+                        });
+                        notes.push(format!(
+                            "MIDI [Ch{ch} CC 81]: added `deck_b.level` (Fader 5 was unused)"
+                        ));
+                    } else {
+                        notes.push(format!(
+                            "MIDI: skipped auto-adding `deck_b.level` on Ch{ch} CC 81 because CC 81 is already bound by your custom mapping"
+                        ));
+                    }
+                }
+            }
+        }
+
+        // 3. Append any missing v2 default keyboard bindings (R/F/U/J level nudges, etc.).
+        let added = self.merge_missing_default_targets();
+        if added > 0 {
+            notes.push(format!(
+                "Keyboard: appended {added} new default v2 binding(s) (Deck A R/F, Deck B U/J)"
+            ));
+        }
+
+        self.schema_version = CURRENT_SCHEMA_VERSION;
+        notes
+    }
+
+    /// Loads `mappings.json` from `path`, or creates a default v2 file if it does not exist yet.
+    /// When upgrading from `schema_version 1` -> `2`, ALWAYS writes a timestamped backup
+    /// (`mappings.json.bak-<YYYYMMDD-HHMMSS>`) first; if backup fails, aborts without modifying `path`.
+    pub fn load_or_create_default(path: &Path) -> Result<MappingsLoadResult, String> {
         if path.exists() {
             let text = fs::read_to_string(path)
                 .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
             let mut cfg: Self = serde_json::from_str(&text)
                 .map_err(|e| format!("Failed to parse {}: {e}", path.display()))?;
-            if cfg.schema_version != 1 {
-                return Err(format!(
-                    "Unsupported schema_version {} in {} (expected 1)",
-                    cfg.schema_version,
+
+            match cfg.schema_version {
+                1 => {
+                    let backup_path = build_backup_path(path);
+                    fs::copy(path, &backup_path).map_err(|e| {
+                        format!(
+                            "Aborted v1->v2 mappings migration because backup {} could not be written: {e}",
+                            backup_path.display()
+                        )
+                    })?;
+                    let migration_notes = cfg.migrate_v1_to_v2();
+                    cfg.save(path)?;
+                    Ok(MappingsLoadResult {
+                        config: cfg,
+                        created_new: false,
+                        backup_path: Some(backup_path),
+                        migration_notes,
+                    })
+                }
+                CURRENT_SCHEMA_VERSION => {
+                    let mut changed = cfg.merge_missing_default_targets() > 0;
+                    if cfg.upgrade_legacy_placeholder_midi() {
+                        changed = true;
+                    }
+                    if changed {
+                        cfg.save(path)?;
+                    }
+                    Ok(MappingsLoadResult {
+                        config: cfg,
+                        created_new: false,
+                        backup_path: None,
+                        migration_notes: Vec::new(),
+                    })
+                }
+                other => Err(format!(
+                    "Unsupported schema_version {other} in {} (expected 1 or {CURRENT_SCHEMA_VERSION})",
                     path.display()
-                ));
+                )),
             }
-            let mut changed = cfg.merge_missing_default_targets() > 0;
-            if cfg.upgrade_legacy_placeholder_midi() {
-                changed = true;
-            }
-            if changed {
-                cfg.save(path)?;
-            }
-            Ok((cfg, false))
         } else {
             let cfg = Self::default();
             cfg.save(path)?;
-            Ok((cfg, true))
+            Ok(MappingsLoadResult {
+                config: cfg,
+                created_new: true,
+                backup_path: None,
+                migration_notes: Vec::new(),
+            })
         }
     }
 
@@ -1212,6 +1400,54 @@ impl MappingsConfig {
             .map_err(|e| format!("Failed to write {}: {e}", path.display()))?;
         Ok(())
     }
+}
+
+/// Outcome returned by `MappingsConfig::load_or_create_default()`, including any backup & v1->v2 notes.
+#[derive(Debug, Clone)]
+pub struct MappingsLoadResult {
+    pub config: MappingsConfig,
+    pub created_new: bool,
+    pub backup_path: Option<PathBuf>,
+    pub migration_notes: Vec<String>,
+}
+
+fn format_utc_timestamp_compact() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let hour = rem / 3600;
+    let min = (rem % 3600) / 60;
+    let sec = rem % 60;
+    // Howard Hinnant civil-from-days algorithm (UTC YYYYMMDD).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if month <= 2 { y + 1 } else { y };
+    format!("{year:04}{month:02}{day:02}-{hour:02}{min:02}{sec:02}")
+}
+
+fn build_backup_path(path: &Path) -> PathBuf {
+    let stamp = format_utc_timestamp_compact();
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("mappings.json");
+    let mut candidate = path.with_file_name(format!("{file_name}.bak-{stamp}"));
+    let mut suffix = 1u32;
+    while candidate.exists() {
+        candidate = path.with_file_name(format!("{file_name}.bak-{stamp}-{suffix}"));
+        suffix += 1;
+    }
+    candidate
 }
 
 /// One queued one-shot action emitted onto the Control Bus (by a UI button, key, or MIDI pad).
@@ -1235,9 +1471,10 @@ impl ControlBus {
     /// Creates a new `ControlBus` initialized with safe Milestone 2 default values.
     pub fn new(mappings: MappingsConfig) -> Self {
         let mut params = BTreeMap::new();
-        // Start full Deck A (0.0) so Deck B is off-air (CUE) by default.
-        params.insert(param::MIXER_CROSSFADER.to_string(), 0.0);
-        // Index 0 = Crossfade (default blend mode).
+        // Start full Deck A (1.0) and Deck B off-air (0.0 = CUE).
+        params.insert(param::DECK_A_LEVEL.to_string(), 1.0);
+        params.insert(param::DECK_B_LEVEL.to_string(), 0.0);
+        // Index 0 = Mix (default blend mode).
         params.insert(param::MIXER_BLEND_MODE.to_string(), 0.0);
         // Blackout OFF at startup.
         params.insert(param::MASTER_BLACKOUT.to_string(), 0.0);
@@ -1461,21 +1698,22 @@ mod tests {
     fn bus_clamps_and_updates_modes_cleanly() {
         let mut bus = ControlBus::new(MappingsConfig::default());
 
-        // Default crossfader starts at 0.0 (Deck A full, Deck B cue).
-        assert_eq!(bus.get(param::MIXER_CROSSFADER), 0.0);
+        // Default levels start at Deck A = 1.0 (ON-AIR), Deck B = 0.0 (CUE).
+        assert_eq!(bus.get(param::DECK_A_LEVEL), 1.0);
+        assert_eq!(bus.get(param::DECK_B_LEVEL), 0.0);
         assert!(bus.get_bool(param::DECK_A_TRANSITION_SMOOTH));
 
         // Set clamps out-of-range inputs safely.
-        bus.set(param::MIXER_CROSSFADER, 1.8);
-        assert_eq!(bus.get(param::MIXER_CROSSFADER), 1.0);
-        bus.set(param::MIXER_CROSSFADER, -0.4);
-        assert_eq!(bus.get(param::MIXER_CROSSFADER), 0.0);
+        bus.set(param::DECK_B_LEVEL, 1.8);
+        assert_eq!(bus.get(param::DECK_B_LEVEL), 1.0);
+        bus.set(param::DECK_B_LEVEL, -0.4);
+        assert_eq!(bus.get(param::DECK_B_LEVEL), 0.0);
 
         // Nudge moves in 0.05 increments and clamps cleanly.
-        bus.nudge(param::MIXER_CROSSFADER, 0.05);
-        assert!((bus.get(param::MIXER_CROSSFADER) - 0.05).abs() < 1e-6);
-        bus.nudge(param::MIXER_CROSSFADER, -0.20);
-        assert_eq!(bus.get(param::MIXER_CROSSFADER), 0.0);
+        bus.nudge(param::DECK_B_LEVEL, 0.05);
+        assert!((bus.get(param::DECK_B_LEVEL) - 0.05).abs() < 1e-6);
+        bus.nudge(param::DECK_B_LEVEL, -0.20);
+        assert_eq!(bus.get(param::DECK_B_LEVEL), 0.0);
 
         // Toggle flips blackout on and off.
         assert!(!bus.get_bool(param::MASTER_BLACKOUT));
@@ -1525,7 +1763,7 @@ mod tests {
         let parsed: MappingsConfig =
             serde_json::from_str(&json).expect("deserialize default mappings");
         assert_eq!(cfg, parsed);
-        assert_eq!(parsed.schema_version, 1);
+        assert_eq!(parsed.schema_version, CURRENT_SCHEMA_VERSION);
         assert!(!parsed.keyboard.is_empty());
         assert!(!parsed.midi.is_empty());
     }
@@ -1640,15 +1878,19 @@ mod tests {
     #[test]
     fn launch_control_xl_defaults_match_verified_hardware_and_detect_conflicts() {
         let mut cfg = MappingsConfig::default();
-        assert_eq!(cfg.midi.len(), 35);
+        assert_eq!(cfg.midi.len(), 36);
 
-        // Verify key Launch Control XL MK2 mappings on Ch 1:
-        // Crossfader on Fader 4 (CC 80), Deck B EQ mirrored (CC 82/83/84), Device modifier (Note 105),
-        // Arrow Left Blend Mode Cycle (CC 106).
-        let xfade = cfg.find_midi_matches(1, "cc", 80);
-        assert_eq!(xfade.len(), 1);
-        assert_eq!(xfade[0].target, param::MIXER_CROSSFADER);
-        assert_eq!(xfade[0].mode, MappingMode::Continuous);
+        // Verify symmetric Launch Control XL MK2 faders on Ch 1:
+        // Fader 4 (CC 80) = Deck A Level, Fader 5 (CC 81) = Deck B Level, Deck B EQ mirrored (CC 82/83/84).
+        let level_a = cfg.find_midi_matches(1, "cc", 80);
+        assert_eq!(level_a.len(), 1);
+        assert_eq!(level_a[0].target, param::DECK_A_LEVEL);
+        assert_eq!(level_a[0].mode, MappingMode::Continuous);
+
+        let level_b = cfg.find_midi_matches(1, "cc", 81);
+        assert_eq!(level_b.len(), 1);
+        assert_eq!(level_b[0].target, param::DECK_B_LEVEL);
+        assert_eq!(level_b[0].mode, MappingMode::Continuous);
 
         let deck_b_treble = cfg.find_midi_matches(1, "cc", 82);
         assert_eq!(deck_b_treble[0].target, param::DECK_B_EQ_TREBLE);
@@ -1673,14 +1915,14 @@ mod tests {
 
         // Legacy 2-entry placeholder config upgrades automatically, while custom bindings stay untouched.
         let mut legacy = MappingsConfig {
-            schema_version: 1,
+            schema_version: CURRENT_SCHEMA_VERSION,
             keyboard: vec![],
             midi: vec![MidiMapping {
                 device: "*".to_string(),
                 channel: 1,
                 kind: "cc".to_string(),
                 number: 1,
-                target: param::MIXER_CROSSFADER.to_string(),
+                target: param::DECK_A_LEVEL.to_string(),
                 mode: MappingMode::Continuous,
                 min: Some(0.0),
                 max: Some(1.0),
@@ -1689,7 +1931,125 @@ mod tests {
             }],
         };
         assert!(legacy.upgrade_legacy_placeholder_midi());
-        assert_eq!(legacy.midi.len(), 35);
+        assert_eq!(legacy.midi.len(), 36);
         assert!(!legacy.upgrade_legacy_placeholder_midi());
+    }
+
+    fn temp_test_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("milkdrop_vj_mig_{tag}_{nanos}"));
+        fs::create_dir_all(&dir).expect("create temp test dir");
+        dir
+    }
+
+    #[test]
+    fn migration_v1_to_v2_unmodified_default_creates_backup_and_runs_once() {
+        let dir = temp_test_dir("default");
+        let path = dir.join("mappings.json");
+        let raw_v1 = r#"{
+  "schema_version": 1,
+  "keyboard": [
+    { "key": "BracketLeft", "modifiers": [], "target": "mixer.crossfader", "mode": "set", "value": 0.0 },
+    { "key": "Backslash", "modifiers": [], "target": "mixer.crossfader", "mode": "set", "value": 0.5 },
+    { "key": "BracketRight", "modifiers": [], "target": "mixer.crossfader", "mode": "set", "value": 1.0 },
+    { "key": "ArrowLeft", "modifiers": [], "target": "mixer.crossfader", "mode": "nudge", "step": -0.05 },
+    { "key": "ArrowRight", "modifiers": [], "target": "mixer.crossfader", "mode": "nudge", "step": 0.05 },
+    { "key": "M", "modifiers": [], "target": "mixer.blend_mode", "mode": "cycle", "steps": 5 }
+  ],
+  "midi": [
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 80, "target": "mixer.crossfader", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 106, "target": "master.blackout", "mode": "toggle", "value": 1.0 }
+  ]
+}"#;
+        fs::write(&path, raw_v1).expect("write v1 fixture");
+
+        let res = MappingsConfig::load_or_create_default(&path).expect("migrate v1");
+        assert!(!res.created_new);
+        assert_eq!(res.config.schema_version, CURRENT_SCHEMA_VERSION);
+        let bak = res.backup_path.expect("backup file created");
+        assert!(bak.exists(), "backup file must exist on disk");
+        assert_eq!(fs::read_to_string(&bak).unwrap(), raw_v1);
+        assert!(!res.migration_notes.is_empty());
+
+        // Keyboard migrated cleanly: [, \, ] -> Solo A / Both / Solo B; ArrowLeft/Right removed; R/F/U/J added.
+        assert_eq!(res.config.hint_for_target(param::MIXER_SOLO_A, MappingMode::Trigger), "[");
+        assert_eq!(res.config.hint_for_target(param::MIXER_BOTH_FULL, MappingMode::Trigger), "\\");
+        assert_eq!(res.config.hint_for_target(param::MIXER_SOLO_B, MappingMode::Trigger), "]");
+        assert_eq!(res.config.hint_for_nudge(param::DECK_A_LEVEL, true), "R");
+        assert_eq!(res.config.hint_for_nudge(param::DECK_A_LEVEL, false), "F");
+        assert_eq!(res.config.hint_for_nudge(param::DECK_B_LEVEL, true), "U");
+        assert_eq!(res.config.hint_for_nudge(param::DECK_B_LEVEL, false), "J");
+        assert!(res.config.find_keyboard_matches("ArrowLeft", false, false, false).is_empty());
+        assert!(res.config.find_keyboard_matches("ArrowRight", false, false, false).is_empty());
+
+        // MIDI migrated CC 80 -> deck_a.level and added CC 81 -> deck_b.level.
+        assert_eq!(res.config.find_midi_matches(1, "cc", 80)[0].target, param::DECK_A_LEVEL);
+        assert_eq!(res.config.find_midi_matches(1, "cc", 81)[0].target, param::DECK_B_LEVEL);
+
+        // Second load must NOT re-migrate or create a second backup.
+        let res2 = MappingsConfig::load_or_create_default(&path).expect("reload v2");
+        assert!(res2.backup_path.is_none());
+        assert!(res2.migration_notes.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migration_v1_to_v2_preserves_custom_keyboard_remaps_including_center_to_z() {
+        let dir = temp_test_dir("custom_kb");
+        let path = dir.join("mappings.json");
+        let raw_v1 = r#"{
+  "schema_version": 1,
+  "keyboard": [
+    { "key": "BracketLeft", "modifiers": [], "target": "mixer.crossfader", "mode": "set", "value": 0.0 },
+    { "key": "Z", "modifiers": [], "target": "mixer.crossfader", "mode": "set", "value": 0.5 },
+    { "key": "BracketRight", "modifiers": [], "target": "mixer.crossfader", "mode": "set", "value": 1.0 },
+    { "key": "N", "modifiers": [], "target": "mixer.blend_mode", "mode": "cycle", "steps": 5 }
+  ],
+  "midi": []
+}"#;
+        fs::write(&path, raw_v1).expect("write custom kb fixture");
+
+        let res = MappingsConfig::load_or_create_default(&path).expect("migrate custom kb");
+        assert!(res.backup_path.expect("backup created").exists());
+        // Custom Center -> Z remap MUST survive as `mixer.both_full`!
+        assert_eq!(res.config.hint_for_target(param::MIXER_BOTH_FULL, MappingMode::Trigger), "Z");
+        // Custom Blend Mode -> N remap MUST survive!
+        assert_eq!(res.config.hint_for_target(param::MIXER_BLEND_MODE, MappingMode::Cycle), "N");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migration_v1_to_v2_preserves_user_midi_learn_bindings() {
+        let dir = temp_test_dir("custom_midi");
+        let path = dir.join("mappings.json");
+        let raw_v1 = r#"{
+  "schema_version": 1,
+  "keyboard": [
+    { "key": "M", "modifiers": [], "target": "mixer.blend_mode", "mode": "cycle", "steps": 5 }
+  ],
+  "midi": [
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 49, "target": "deck_a.eq.bass", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 80, "target": "mixer.crossfader", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 81, "target": "master.fx.hue", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 107, "target": "master.fx.strobe", "mode": "momentary", "value": 1.0 }
+  ]
+}"#;
+        fs::write(&path, raw_v1).expect("write custom midi fixture");
+
+        let res = MappingsConfig::load_or_create_default(&path).expect("migrate custom midi");
+        assert!(res.backup_path.expect("backup created").exists());
+        // CC 80 migrated to deck_a.level.
+        assert_eq!(res.config.find_midi_matches(1, "cc", 80)[0].target, param::DECK_A_LEVEL);
+        // Custom MIDI Learn bindings (CC 49, CC 81, Note 107) MUST survive untouched (CC 81 NOT clobbered!).
+        assert_eq!(res.config.find_midi_matches(1, "cc", 49)[0].target, param::DECK_A_EQ_BASS);
+        assert_eq!(res.config.find_midi_matches(1, "cc", 81)[0].target, param::MASTER_FX_HUE);
+        assert_eq!(res.config.find_midi_matches(1, "note", 107)[0].target, param::MASTER_FX_STROBE);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

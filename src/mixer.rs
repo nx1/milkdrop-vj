@@ -20,10 +20,10 @@ use std::sync::Arc;
 
 use glow::HasContext;
 
-/// The 5 GPU blend modes supported by the mixer.
+/// The 5 GPU blend modes supported by the mixer (Mode 0 kept at index 0 for saved compatibility).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlendMode {
-    Crossfade = 0,
+    Mix = 0,
     Additive = 1,
     Multiply = 2,
     Difference = 3,
@@ -32,7 +32,7 @@ pub enum BlendMode {
 
 impl BlendMode {
     pub const ALL: [BlendMode; 5] = [
-        BlendMode::Crossfade,
+        BlendMode::Mix,
         BlendMode::Additive,
         BlendMode::Multiply,
         BlendMode::Difference,
@@ -45,7 +45,7 @@ impl BlendMode {
             2 => Self::Multiply,
             3 => Self::Difference,
             4 => Self::LumaKey,
-            _ => Self::Crossfade,
+            _ => Self::Mix,
         }
     }
 
@@ -55,7 +55,7 @@ impl BlendMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Crossfade => "Crossfade",
+            Self::Mix => "Mix",
             Self::Additive => "Additive",
             Self::Multiply => "Multiply",
             Self::Difference => "Difference",
@@ -65,35 +65,38 @@ impl BlendMode {
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::Crossfade => "Linear DJ crossfade: mix(A, B, t)",
-            Self::Additive => "Glowing light addition in the middle; pure A/B at ends",
-            Self::Multiply => "Darker color-filter overlap in the middle; pure A/B at ends",
-            Self::Difference => "High-contrast inverted color difference where decks overlap",
-            Self::LumaKey => "Bright areas of Deck B key over Deck A; dark areas stay transparent",
+            Self::Mix => "Balanced mix: 50/50 at 100%/100%, pure deck when the other is at 0%",
+            Self::Additive => "Glowing light addition: A * level_a + B * level_b (clamped)",
+            Self::Multiply => "Darker color-filter overlap as both deck levels rise together",
+            Self::Difference => "High-contrast inverted color difference where both levels overlap",
+            Self::LumaKey => "Bright areas of Deck B key solidly over Deck A; dark areas stay transparent",
         }
     }
 }
 
-/// Deck live state derived strictly from the crossfader position `t` (`0.0..=1.0`).
+/// Level threshold at or below which a deck is treated as off-air (`CUE`, safe to load in 1 step).
+pub const CUE_LEVEL_THRESHOLD: f32 = 0.05;
+
+/// Deck live state derived strictly from the two independent deck levels (`0.0..=1.0`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeckAirState {
-    /// Deck weight `<= 0.05` (off-air, safe to load in 1 click/press).
+    /// Own level `<= 0.05` (off-air / black, safe to load in 1 click/press).
     Cue,
-    /// Deck weight `0.05 < w < 0.95` (visibly blended in Master, protected).
+    /// Both decks have level `> 0.05` (visibly blended in Master, protected).
     Mixed,
-    /// Deck weight `>= 0.95` (dominates Master, protected).
+    /// Own level `> 0.05` and the other deck is `<= 0.05` (sole visible deck, protected).
     OnAir,
 }
 
 impl DeckAirState {
-    /// Computes Deck A's and Deck B's states from `crossfader` (`0.0 = A`, `1.0 = B`).
-    pub fn from_weight(weight: f32) -> Self {
-        if weight <= 0.05 {
-            Self::Cue
-        } else if weight >= 0.95 {
-            Self::OnAir
-        } else {
-            Self::Mixed
+    /// Computes this deck's air state from `(my_level, other_level)` (`0.0..=1.0`).
+    pub fn from_levels(my_level: f32, other_level: f32) -> Self {
+        let my_live = my_level > CUE_LEVEL_THRESHOLD;
+        let other_live = other_level > CUE_LEVEL_THRESHOLD;
+        match (my_live, other_live) {
+            (false, _) => Self::Cue,
+            (true, false) => Self::OnAir,
+            (true, true) => Self::Mixed,
         }
     }
 
@@ -107,6 +110,81 @@ impl DeckAirState {
             Self::Cue => "CUE",
             Self::Mixed => "MIXED",
             Self::OnAir => "ON-AIR",
+        }
+    }
+}
+
+fn smoothstep_f32(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn mix_rgb(x: [f32; 3], y: [f32; 3], t: f32) -> [f32; 3] {
+    [
+        x[0] * (1.0 - t) + y[0] * t,
+        x[1] * (1.0 - t) + y[1] * t,
+        x[2] * (1.0 - t) + y[2] * t,
+    ]
+}
+
+/// CPU reference implementation mirroring `blend_decks()` in `MIXER_FRAG_SRC` line-for-line.
+/// Used by unit tests (corners, continuity, NaN guards) and the GPU 2x2 texture readback check.
+pub fn blend_decks_cpu(
+    a_rgb: [f32; 3],
+    b_rgb: [f32; 3],
+    level_a: f32,
+    level_b: f32,
+    mode: BlendMode,
+) -> [f32; 3] {
+    let a = level_a.clamp(0.0, 1.0);
+    let b = level_b.clamp(0.0, 1.0);
+    let hi = a.max(b);
+    if hi <= 1e-5 {
+        return [0.0, 0.0, 0.0];
+    }
+
+    match mode {
+        BlendMode::Additive => [
+            (a_rgb[0] * a + b_rgb[0] * b).clamp(0.0, 1.0),
+            (a_rgb[1] * a + b_rgb[1] * b).clamp(0.0, 1.0),
+            (a_rgb[2] * a + b_rgb[2] * b).clamp(0.0, 1.0),
+        ],
+        BlendMode::LumaKey => {
+            let luma_b = 0.2126 * b_rgb[0] + 0.7152 * b_rgb[1] + 0.0722 * b_rgb[2];
+            let luma_key = smoothstep_f32(0.08, 0.35, luma_b);
+            let a_present = smoothstep_f32(0.0, 0.20, a);
+            let effective_mask = (1.0 * (1.0 - a_present) + luma_key * a_present) * b;
+            let a_scaled = [a_rgb[0] * a, a_rgb[1] * a, a_rgb[2] * a];
+            mix_rgb(a_scaled, b_rgb, effective_mask)
+        }
+        BlendMode::Mix | BlendMode::Multiply | BlendMode::Difference => {
+            let sum = (a + b).max(1e-5);
+            let base = [
+                (a_rgb[0] * a + b_rgb[0] * b) / sum,
+                (a_rgb[1] * a + b_rgb[1] * b) / sum,
+                (a_rgb[2] * a + b_rgb[2] * b) / sum,
+            ];
+            let overlap = (a.min(b) / hi.max(1e-5)).clamp(0.0, 1.0);
+            let combined = match mode {
+                BlendMode::Multiply => {
+                    let prod = [
+                        a_rgb[0] * b_rgb[0],
+                        a_rgb[1] * b_rgb[1],
+                        a_rgb[2] * b_rgb[2],
+                    ];
+                    mix_rgb(base, prod, overlap)
+                }
+                BlendMode::Difference => {
+                    let diff = [
+                        (a_rgb[0] - b_rgb[0]).abs(),
+                        (a_rgb[1] - b_rgb[1]).abs(),
+                        (a_rgb[2] - b_rgb[2]).abs(),
+                    ];
+                    mix_rgb(base, diff, overlap)
+                }
+                _ => base,
+            };
+            [combined[0] * hi, combined[1] * hi, combined[2] * hi]
         }
     }
 }
@@ -220,7 +298,8 @@ out vec4 f_color;
 uniform sampler2D u_tex_a;
 uniform sampler2D u_tex_b;
 uniform sampler2D u_tex_freeze;
-uniform float u_crossfader;
+uniform float u_level_a;
+uniform float u_level_b;
 uniform int u_blend_mode;
 uniform float u_blackout_alpha;
 
@@ -273,22 +352,33 @@ vec2 apply_kaleidoscope_uv(vec2 uv, float amount) {
 vec3 blend_decks(vec2 uv) {
     vec3 A = texture(u_tex_a, uv).rgb;
     vec3 B = texture(u_tex_b, uv).rgb;
-    float t = clamp(u_crossfader, 0.0, 1.0);
-    float mid = 1.0 - abs(2.0 * t - 1.0);
+    float a = clamp(u_level_a, 0.0, 1.0);
+    float b = clamp(u_level_b, 0.0, 1.0);
+    float hi = max(a, b);
+    if (hi <= 0.00001) {
+        return vec3(0.0);
+    }
 
     if (u_blend_mode == 1) {
-        return clamp(A * min(1.0, 2.0 * (1.0 - t)) + B * min(1.0, 2.0 * t), 0.0, 1.0);
-    } else if (u_blend_mode == 2) {
-        return mix(mix(A, B, t), A * B, mid);
-    } else if (u_blend_mode == 3) {
-        return mix(mix(A, B, t), abs(A - B), mid);
+        return clamp(A * a + B * b, 0.0, 1.0);
     } else if (u_blend_mode == 4) {
         float luma_b = dot(B, vec3(0.2126, 0.7152, 0.0722));
-        float key_mask = smoothstep(0.08, 0.35, luma_b) * t;
-        vec3 keyed = mix(A, B, key_mask);
-        return mix(keyed, B, smoothstep(0.92, 1.0, t));
+        float luma_key = smoothstep(0.08, 0.35, luma_b);
+        float a_present = smoothstep(0.0, 0.20, a);
+        float effective_mask = mix(1.0, luma_key, a_present) * b;
+        return mix(A * a, B, effective_mask);
     }
-    return mix(A, B, t);
+
+    float sum = max(a + b, 0.00001);
+    vec3 base = (A * a + B * b) / sum;
+    float overlap = clamp(min(a, b) / max(hi, 0.00001), 0.0, 1.0);
+
+    if (u_blend_mode == 2) {
+        return mix(base, A * B, overlap) * hi;
+    } else if (u_blend_mode == 3) {
+        return mix(base, abs(A - B), overlap) * hi;
+    }
+    return base * hi;
 }
 
 void main() {
@@ -428,7 +518,8 @@ pub struct GpuMixer {
     u_tex_a: Option<glow::NativeUniformLocation>,
     u_tex_b: Option<glow::NativeUniformLocation>,
     u_tex_freeze: Option<glow::NativeUniformLocation>,
-    u_crossfader: Option<glow::NativeUniformLocation>,
+    u_level_a: Option<glow::NativeUniformLocation>,
+    u_level_b: Option<glow::NativeUniformLocation>,
     u_blend_mode: Option<glow::NativeUniformLocation>,
     u_blackout_alpha: Option<glow::NativeUniformLocation>,
     u_hue_shift: Option<glow::NativeUniformLocation>,
@@ -495,7 +586,8 @@ impl GpuMixer {
             let u_tex_a = gl.get_uniform_location(program, "u_tex_a");
             let u_tex_b = gl.get_uniform_location(program, "u_tex_b");
             let u_tex_freeze = gl.get_uniform_location(program, "u_tex_freeze");
-            let u_crossfader = gl.get_uniform_location(program, "u_crossfader");
+            let u_level_a = gl.get_uniform_location(program, "u_level_a");
+            let u_level_b = gl.get_uniform_location(program, "u_level_b");
             let u_blend_mode = gl.get_uniform_location(program, "u_blend_mode");
             let u_blackout_alpha = gl.get_uniform_location(program, "u_blackout_alpha");
             let u_hue_shift = gl.get_uniform_location(program, "u_hue_shift");
@@ -523,7 +615,8 @@ impl GpuMixer {
                 u_tex_a,
                 u_tex_b,
                 u_tex_freeze,
-                u_crossfader,
+                u_level_a,
+                u_level_b,
                 u_blend_mode,
                 u_blackout_alpha,
                 u_hue_shift,
@@ -578,13 +671,15 @@ impl GpuMixer {
     }
 
     /// Applies Traktor-style per-deck FX1/FX2 (`deck_a_target`, `deck_b_target`), then blends them
-    /// into `master_texture` with Master FX1/FX2 and smooth Emergency Blackout (`0.0..=1.0`).
+    /// into `master_texture` using independent per-deck levels (`0.0..=1.0`), Master FX1/FX2,
+    /// and smooth Emergency Blackout (`0.0..=1.0`).
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
         raw_tex_a: glow::NativeTexture,
         raw_tex_b: glow::NativeTexture,
-        crossfader: f32,
+        level_a: f32,
+        level_b: f32,
         blend_mode: BlendMode,
         blackout_alpha: f32,
         fx: MasterFxParams,
@@ -598,7 +693,7 @@ impl GpuMixer {
             self.gl
                 .viewport(0, 0, self.width as i32, self.height as i32);
 
-            // --- Pass 1a: Deck A pre-fader FX (visible in Deck A preview even while in CUE!) ---
+            // --- Pass 1a: Deck A pre-fader FX (always 100% visible in Deck A preview even in CUE) ---
             let fx_a = fx.filter_for_target(routing.fx1.deck_a, routing.fx2.deck_a);
             if fx_a.freeze && !self.was_frozen_a {
                 self.draw_pass(
@@ -606,8 +701,9 @@ impl GpuMixer {
                     raw_tex_a,
                     raw_tex_a,
                     self.freeze_a_target.tex,
+                    1.0,
                     0.0,
-                    BlendMode::Crossfade,
+                    BlendMode::Mix,
                     0.0,
                     MasterFxParams::default(),
                     false,
@@ -619,14 +715,15 @@ impl GpuMixer {
                 raw_tex_a,
                 raw_tex_a,
                 self.freeze_a_target.tex,
+                1.0,
                 0.0,
-                BlendMode::Crossfade,
+                BlendMode::Mix,
                 0.0,
                 fx_a,
                 fx_a.freeze,
             );
 
-            // --- Pass 1b: Deck B pre-fader FX (visible in Deck B preview even while in CUE!) ---
+            // --- Pass 1b: Deck B pre-fader FX (always 100% visible in Deck B preview even in CUE) ---
             let fx_b = fx.filter_for_target(routing.fx1.deck_b, routing.fx2.deck_b);
             if fx_b.freeze && !self.was_frozen_b {
                 self.draw_pass(
@@ -634,8 +731,9 @@ impl GpuMixer {
                     raw_tex_b,
                     raw_tex_b,
                     self.freeze_b_target.tex,
+                    1.0,
                     0.0,
-                    BlendMode::Crossfade,
+                    BlendMode::Mix,
                     0.0,
                     MasterFxParams::default(),
                     false,
@@ -647,8 +745,9 @@ impl GpuMixer {
                 raw_tex_b,
                 raw_tex_b,
                 self.freeze_b_target.tex,
+                1.0,
                 0.0,
-                BlendMode::Crossfade,
+                BlendMode::Mix,
                 0.0,
                 fx_b,
                 fx_b.freeze,
@@ -662,7 +761,8 @@ impl GpuMixer {
                     self.deck_a_target.tex,
                     self.deck_b_target.tex,
                     self.freeze_master_target.tex,
-                    crossfader,
+                    level_a,
+                    level_b,
                     blend_mode,
                     0.0,
                     MasterFxParams::default(),
@@ -675,12 +775,170 @@ impl GpuMixer {
                 self.deck_a_target.tex,
                 self.deck_b_target.tex,
                 self.freeze_master_target.tex,
-                crossfader,
+                level_a,
+                level_b,
                 blend_mode,
                 blackout_alpha,
                 fx_m,
                 fx_m.freeze,
             );
+        }
+    }
+
+    /// Quick GPU verification (`--verify-blend-gpu`): renders all 5 blend modes at 5 test level
+    /// combinations using tiny 2x2 RGBA8 textures, reads pixels back, and compares against
+    /// `blend_decks_cpu()` to prove the OpenGL shader matches the Rust reference function.
+    pub fn verify_blend_modes_gpu(&self) -> Result<(usize, f32), String> {
+        // 4 distinct pixels: bright+bright, bright+dark(B transparent in LumaKey), mid+mid, saturated+saturated.
+        let pixels_a_u8: [[u8; 4]; 4] = [
+            [204, 64, 26, 255],
+            [230, 153, 51, 255],
+            [77, 128, 179, 255],
+            [242, 26, 217, 255],
+        ];
+        let pixels_b_u8: [[u8; 4]; 4] = [
+            [38, 179, 230, 255],
+            [8, 8, 8, 255],
+            [51, 51, 51, 255],
+            [26, 230, 102, 255],
+        ];
+        let flat_a: Vec<u8> = pixels_a_u8.iter().flatten().copied().collect();
+        let flat_b: Vec<u8> = pixels_b_u8.iter().flatten().copied().collect();
+
+        let make_2x2_tex = |data: &[u8]| -> Result<glow::NativeTexture, String> {
+            unsafe {
+                let tex = self
+                    .gl
+                    .create_texture()
+                    .map_err(|e| format!("2x2 verify tex create failed: {e}"))?;
+                self.gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                self.gl.tex_parameter_i32(
+                    glow::TEXTURE_2D,
+                    glow::TEXTURE_MIN_FILTER,
+                    glow::NEAREST as i32,
+                );
+                self.gl.tex_parameter_i32(
+                    glow::TEXTURE_2D,
+                    glow::TEXTURE_MAG_FILTER,
+                    glow::NEAREST as i32,
+                );
+                self.gl.tex_parameter_i32(
+                    glow::TEXTURE_2D,
+                    glow::TEXTURE_WRAP_S,
+                    glow::CLAMP_TO_EDGE as i32,
+                );
+                self.gl.tex_parameter_i32(
+                    glow::TEXTURE_2D,
+                    glow::TEXTURE_WRAP_T,
+                    glow::CLAMP_TO_EDGE as i32,
+                );
+                self.gl.tex_image_2d(
+                    glow::TEXTURE_2D,
+                    0,
+                    glow::RGBA8 as i32,
+                    2,
+                    2,
+                    0,
+                    glow::RGBA,
+                    glow::UNSIGNED_BYTE,
+                    glow::PixelUnpackData::Slice(Some(data)),
+                );
+                self.gl.bind_texture(glow::TEXTURE_2D, None);
+                Ok(tex)
+            }
+        };
+
+        let tex_a = make_2x2_tex(&flat_a)?;
+        let tex_b = make_2x2_tex(&flat_b)?;
+        let out_fbo = unsafe { FboTarget::new(&self.gl, 2, 2, "Verify 2x2") }?;
+
+        let test_points = [
+            (0.0_f32, 0.0_f32),
+            (1.0, 0.0),
+            (0.0, 1.0),
+            (1.0, 1.0),
+            (0.5, 0.5),
+        ];
+        let mut readback = [0u8; 2 * 2 * 4];
+        let mut max_err = 0.0_f32;
+        let mut checks = 0usize;
+        let mut failure: Option<String> = None;
+
+        unsafe {
+            self.gl.disable(glow::SCISSOR_TEST);
+            self.gl.disable(glow::DEPTH_TEST);
+            self.gl.disable(glow::CULL_FACE);
+            self.gl.disable(glow::BLEND);
+            self.gl.viewport(0, 0, 2, 2);
+
+            'outer: for mode in BlendMode::ALL {
+                for (la, lb) in test_points {
+                    self.draw_pass(
+                        out_fbo.fbo,
+                        tex_a,
+                        tex_b,
+                        tex_a,
+                        la,
+                        lb,
+                        mode,
+                        0.0,
+                        MasterFxParams::default(),
+                        false,
+                    );
+                    self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(out_fbo.fbo));
+                    self.gl.read_pixels(
+                        0,
+                        0,
+                        2,
+                        2,
+                        glow::RGBA,
+                        glow::UNSIGNED_BYTE,
+                        glow::PixelPackData::Slice(Some(&mut readback)),
+                    );
+                    self.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+
+                    for p in 0..4 {
+                        let a_f = [
+                            pixels_a_u8[p][0] as f32 / 255.0,
+                            pixels_a_u8[p][1] as f32 / 255.0,
+                            pixels_a_u8[p][2] as f32 / 255.0,
+                        ];
+                        let b_f = [
+                            pixels_b_u8[p][0] as f32 / 255.0,
+                            pixels_b_u8[p][1] as f32 / 255.0,
+                            pixels_b_u8[p][2] as f32 / 255.0,
+                        ];
+                        let expected = blend_decks_cpu(a_f, b_f, la, lb, mode);
+                        for ch in 0..3 {
+                            let actual = readback[p * 4 + ch] as f32 / 255.0;
+                            let err = (actual - expected[ch]).abs();
+                            if err > max_err {
+                                max_err = err;
+                            }
+                            checks += 1;
+                            // Allow +-2/255 (~0.008) for 8-bit RGBA8 quantization/rounding.
+                            if err > (2.0 / 255.0) + 1e-4 {
+                                failure = Some(format!(
+                                    "GPU mismatch for {} at ({la:.1}, {lb:.1}) pixel {p} ch {ch}: gpu={actual:.4} vs cpu={:.4} (err={err:.4})",
+                                    mode.label(),
+                                    expected[ch]
+                                ));
+                                break 'outer;
+                            }
+                        }
+                    }
+                }
+            }
+
+            out_fbo.destroy(&self.gl);
+            self.gl.delete_texture(tex_a);
+            self.gl.delete_texture(tex_b);
+        }
+
+        if let Some(err) = failure {
+            Err(err)
+        } else {
+            Ok((checks, max_err))
         }
     }
 
@@ -691,7 +949,8 @@ impl GpuMixer {
         tex_a: glow::NativeTexture,
         tex_b: glow::NativeTexture,
         freeze_tex: glow::NativeTexture,
-        crossfader: f32,
+        level_a: f32,
+        level_b: f32,
         blend_mode: BlendMode,
         blackout_alpha: f32,
         fx: MasterFxParams,
@@ -713,7 +972,9 @@ impl GpuMixer {
         self.gl.uniform_1_i32(self.u_tex_freeze.as_ref(), 2);
 
         self.gl
-            .uniform_1_f32(self.u_crossfader.as_ref(), crossfader.clamp(0.0, 1.0));
+            .uniform_1_f32(self.u_level_a.as_ref(), level_a.clamp(0.0, 1.0));
+        self.gl
+            .uniform_1_f32(self.u_level_b.as_ref(), level_b.clamp(0.0, 1.0));
         self.gl
             .uniform_1_i32(self.u_blend_mode.as_ref(), blend_mode.as_index() as i32);
         self.gl.uniform_1_f32(
@@ -829,19 +1090,166 @@ mod tests {
     use super::*;
 
     #[test]
-    fn air_state_thresholds_match_spec() {
-        assert_eq!(DeckAirState::from_weight(0.0), DeckAirState::Cue);
-        assert_eq!(DeckAirState::from_weight(0.05), DeckAirState::Cue);
+    fn air_state_thresholds_match_level_spec() {
+        // Both <= 0.05 -> both CUE (unprotected).
+        assert_eq!(DeckAirState::from_levels(0.0, 0.0), DeckAirState::Cue);
+        assert_eq!(DeckAirState::from_levels(0.05, 0.05), DeckAirState::Cue);
         assert!(!DeckAirState::Cue.is_protected());
 
-        assert_eq!(DeckAirState::from_weight(0.06), DeckAirState::Mixed);
-        assert_eq!(DeckAirState::from_weight(0.50), DeckAirState::Mixed);
-        assert_eq!(DeckAirState::from_weight(0.94), DeckAirState::Mixed);
-        assert!(DeckAirState::Mixed.is_protected());
-
-        assert_eq!(DeckAirState::from_weight(0.95), DeckAirState::OnAir);
-        assert_eq!(DeckAirState::from_weight(1.0), DeckAirState::OnAir);
+        // Sole visible deck (> 0.05 while other <= 0.05) -> ON-AIR (protected).
+        assert_eq!(DeckAirState::from_levels(0.06, 0.05), DeckAirState::OnAir);
+        assert_eq!(DeckAirState::from_levels(1.0, 0.0), DeckAirState::OnAir);
+        assert_eq!(DeckAirState::from_levels(0.05, 1.0), DeckAirState::Cue);
         assert!(DeckAirState::OnAir.is_protected());
+
+        // Both visible (> 0.05) -> both MIXED (protected).
+        assert_eq!(DeckAirState::from_levels(0.06, 0.06), DeckAirState::Mixed);
+        assert_eq!(DeckAirState::from_levels(1.0, 1.0), DeckAirState::Mixed);
+        assert_eq!(DeckAirState::from_levels(0.25, 0.90), DeckAirState::Mixed);
+        assert!(DeckAirState::Mixed.is_protected());
+    }
+
+    #[test]
+    fn blend_modes_match_corners_and_avoid_nan() {
+        let a = [0.80_f32, 0.25, 0.10];
+        let b_bright = [0.15_f32, 0.70, 0.90]; // luma = 0.598 > 0.35 -> luma_key = 1.0
+        let b_dark = [0.03_f32, 0.03, 0.03]; // luma = 0.03 < 0.08 -> luma_key = 0.0
+
+        let assert_rgb = |got: [f32; 3], want: [f32; 3], label: &str| {
+            for i in 0..3 {
+                assert!(got[i].is_finite(), "{label}: NaN/Inf at ch {i}");
+                assert!(
+                    (got[i] - want[i]).abs() < 1e-4,
+                    "{label}: ch {i} got {} want {}",
+                    got[i],
+                    want[i]
+                );
+            }
+        };
+
+        for mode in BlendMode::ALL {
+            // (0, 0) and near-zero NaN guard -> pure black.
+            assert_rgb(blend_decks_cpu(a, b_bright, 0.0, 0.0, mode), [0.0; 3], "0,0");
+            assert_rgb(
+                blend_decks_cpu(a, b_bright, 1e-7, 1e-7, mode),
+                [0.0; 3],
+                "tiny",
+            );
+            // (1, 0) -> pure A, (0, 1) -> pure B (even for dark B in LumaKey!).
+            assert_rgb(blend_decks_cpu(a, b_bright, 1.0, 0.0, mode), a, "1,0");
+            assert_rgb(blend_decks_cpu(a, b_bright, 0.0, 1.0, mode), b_bright, "0,1 bright");
+            assert_rgb(blend_decks_cpu(a, b_dark, 0.0, 1.0, mode), b_dark, "0,1 dark");
+        }
+
+        // (1, 1) checks for every mode:
+        assert_rgb(
+            blend_decks_cpu(a, b_bright, 1.0, 1.0, BlendMode::Mix),
+            [0.475, 0.475, 0.50],
+            "Mix 1,1",
+        );
+        assert_rgb(
+            blend_decks_cpu(a, b_bright, 1.0, 1.0, BlendMode::Additive),
+            [0.95, 0.95, 1.0],
+            "Additive 1,1",
+        );
+        assert_rgb(
+            blend_decks_cpu(a, b_bright, 1.0, 1.0, BlendMode::Multiply),
+            [0.80 * 0.15, 0.25 * 0.70, 0.10 * 0.90],
+            "Multiply 1,1",
+        );
+        assert_rgb(
+            blend_decks_cpu(a, b_bright, 1.0, 1.0, BlendMode::Difference),
+            [(0.80 - 0.15_f32).abs(), (0.25 - 0.70_f32).abs(), (0.10 - 0.90_f32).abs()],
+            "Difference 1,1",
+        );
+        // LumaKey (1,1): bright B is 100% solid over A; dark B is transparent showing A!
+        assert_rgb(
+            blend_decks_cpu(a, b_bright, 1.0, 1.0, BlendMode::LumaKey),
+            b_bright,
+            "LumaKey 1,1 bright",
+        );
+        assert_rgb(
+            blend_decks_cpu(a, b_dark, 1.0, 1.0, BlendMode::LumaKey),
+            a,
+            "LumaKey 1,1 dark",
+        );
+
+        // (0.5, 0.5) checks:
+        assert_rgb(
+            blend_decks_cpu(a, b_bright, 0.5, 0.5, BlendMode::Mix),
+            [0.475 * 0.5, 0.475 * 0.5, 0.50 * 0.5],
+            "Mix 0.5,0.5",
+        );
+        assert_rgb(
+            blend_decks_cpu(a, b_bright, 0.5, 0.5, BlendMode::Additive),
+            [0.475, 0.475, 0.50],
+            "Additive 0.5,0.5",
+        );
+        assert_rgb(
+            blend_decks_cpu(a, b_bright, 0.5, 0.5, BlendMode::Multiply),
+            [0.80 * 0.15 * 0.5, 0.25 * 0.70 * 0.5, 0.10 * 0.90 * 0.5],
+            "Multiply 0.5,0.5",
+        );
+        assert_rgb(
+            blend_decks_cpu(a, b_bright, 0.5, 0.5, BlendMode::Difference),
+            [
+                (0.80 - 0.15_f32).abs() * 0.5,
+                (0.25 - 0.70_f32).abs() * 0.5,
+                (0.10 - 0.90_f32).abs() * 0.5,
+            ],
+            "Difference 0.5,0.5",
+        );
+        assert_rgb(
+            blend_decks_cpu(a, b_dark, 0.5, 0.5, BlendMode::LumaKey),
+            [a[0] * 0.5, a[1] * 0.5, a[2] * 0.5],
+            "LumaKey 0.5,0.5 dark",
+        );
+    }
+
+    #[test]
+    fn blend_modes_are_continuous_across_full_level_sweeps() {
+        let pairs = [
+            ([0.85_f32, 0.20, 0.10], [0.15_f32, 0.75, 0.90]),
+            ([0.90, 0.60, 0.20], [0.05, 0.05, 0.25]),
+        ];
+        let steps = 100;
+        for mode in BlendMode::ALL {
+            for (a_rgb, b_rgb) in pairs {
+                // Sweep A from 0..=1 at fixed B = 0.0, 0.5, 1.0, and sweep B at fixed A, plus diagonal A=B.
+                let sweeps: Vec<Vec<(f32, f32)>> = vec![
+                    (0..=steps).map(|i| (i as f32 / steps as f32, 0.0)).collect(),
+                    (0..=steps).map(|i| (i as f32 / steps as f32, 0.5)).collect(),
+                    (0..=steps).map(|i| (i as f32 / steps as f32, 1.0)).collect(),
+                    (0..=steps).map(|i| (0.0, i as f32 / steps as f32)).collect(),
+                    (0..=steps).map(|i| (0.5, i as f32 / steps as f32)).collect(),
+                    (0..=steps).map(|i| (1.0, i as f32 / steps as f32)).collect(),
+                    (0..=steps)
+                        .map(|i| {
+                            let v = i as f32 / steps as f32;
+                            (v, v)
+                        })
+                        .collect(),
+                ];
+                for sweep in sweeps {
+                    let mut prev = blend_decks_cpu(a_rgb, b_rgb, sweep[0].0, sweep[0].1, mode);
+                    for &(la, lb) in &sweep[1..] {
+                        let cur = blend_decks_cpu(a_rgb, b_rgb, la, lb, mode);
+                        for ch in 0..3 {
+                            assert!(cur[ch].is_finite(), "{} NaN at ({la},{lb})", mode.label());
+                            let jump = (cur[ch] - prev[ch]).abs();
+                            assert!(
+                                jump <= 0.06,
+                                "{} discontinuity at ({la:.2},{lb:.2}) ch {ch}: prev={} cur={} jump={jump}",
+                                mode.label(),
+                                prev[ch],
+                                cur[ch]
+                            );
+                        }
+                        prev = cur;
+                    }
+                }
+            }
+        }
     }
 
     #[test]

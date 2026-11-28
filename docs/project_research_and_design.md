@@ -498,18 +498,15 @@ All UI measurements use **`egui` logical points (`pt`)**, which Windows display 
 | VISUAL STAGE (306 pt at 720p min / 432 pt at 1080p design — 3 equal columns, 16:9 previews by height) |
 |                                                                                                       |
 | +-------------------------------+  +-------------------------------+  +-----------------------------+ |
-| | DECK A  [ON-AIR]*   [ 2.1 ms] |  | MASTER OUTPUT       [LIVE]    |  | DECK B   [CUE]*   [ 2.3 ms] | |
-| | (*hidden in 2A-1 until 2A-2)  |  | (2A-2 placeholder in 2A-1)    |  | (*hidden in 2A-1)           | |
-| |                               |  |                               |  |                             | |
-| |      16:9 Live Preview        |  |       16:9 Mixed Output       |  |      16:9 Live Preview      | |
-| |   (320x180 .. 544x306 pt)     |  |    (Exact Projector View)     |  |   (320x180 .. 544x306 pt)   | |
-| |                               |  |                               |  |                             | |
-| +-------------------------------+  +-------------------------------+  +-----------------------------+ |
-| | 02_Geometric... [LIGHT 78]    |  | Blend [M]: [Crossfade      v] |  | 06_Waveform... [LIGHT  1]   | |
-| | [! BLANK DECK] (only >=2s)    |  | A [=========|=========] B 50% |  | [! BLANK DECK] (only >=2s)  | |
-| | [< Prev] [Next >] [Smooth1.5s]|  | (Double-click = Center, <- ->)|  | [< Prev] [Next >][Smooth1.5s| |
-| |                               |  | [Cut A [] [Center \] [Cut B ]]|  |                             | |
-| |                               |  | [     BLACKOUT   (Bksp)     ] |  |                             | |
+| | DECK A  [ON-AIR]    [ 2.1 ms] |  | MASTER OUTPUT       [LIVE]    |  | DECK B   [CUE]    [ 2.3 ms] | |
+| | +--------------------+ [100%] |  | +---------------------------+ |  | [  0%] +------------------+ | |
+| | | 16:9 Live Preview  |   ||   |  | |     16:9 Mixed Output     | |  |   ||   | 16:9 Live Preview| | |
+| | | (288x162..501x282) |  [==]  |  | |   (Exact Projector View)  | |  |   ||   |(288x162..501x282)| | |
+| | +--------------------+   A    |  | +---------------------------+ |  |  [==] B+------------------+ | |
+| | 02_Geometric... [LIGHT 78]    |  | Blend [M]: [Mix     v] A100 B0|  | 06_Waveform... [LIGHT  1]   | |
+| | [< Prev] [Next >] [Smooth1.5s]|  | [Solo A [] [Both \] [Solo B]]|  | [< Prev] [Next >][Smooth1.5s| |
+| | EQ: B[Q]-- M[W]-- T[E]-- [0dB]|  | [     BLACKOUT   (Bksp)     ] |  | EQ: B[I]-- M[O]-- T[P]-[0dB]| |
+| | [1]..  [2]..  [3]..  [4]..    |  | [BEAT] [TAP] [---BPM] [AUTO]  |  | [5]..  [6]..  [7]..  [8]..  | |
 | +-------------------------------+  +-------------------------------+  +-----------------------------+ |
 +=======================================================================================================+
 | [CONDITIONAL 30 pt AMBER BANNER — ONLY WHILE SEARCH BOX HAS FOCUS:]                                   |
@@ -542,35 +539,37 @@ All UI measurements use **`egui` logical points (`pt`)**, which Windows display 
 2. **Global FPS + Per-Deck Render Time (`ms`):**
    - Rendering is single-threaded, so FPS is one global number: **Green** `>= 55.0 FPS`, **Yellow** `45.0–54.9 FPS`, **Red** `< 45.0 FPS`.
    - Each deck shows its rolling average render time (`cpu_submit_ms` in normal live mode): **Normal** `< 6.0 ms`, **Yellow (`SLOW`)** `6.0–9.9 ms`, **Red (`OVER BUDGET`)** `>= 10.0 ms` (provisional, laptop-limited, based on sharing a `16.67 ms` 60 Hz frame budget between two decks + mixer/UI).
-3. **`ON-AIR` / `MIXED` / `CUE` Labels (Hidden in `2A-1`, Active from `2A-2`):**
-   - From crossfader `x ∈ [0.0, 1.0]` (`w_A = 1.0 - x`, `w_B = x`):
-     - **`CUE`:** `w <= 0.05` (off-air, safe to load in one click/press).
-     - **`MIXED`:** `0.05 < w < 0.95` (both decks visible in Master).
-     - **`ON-AIR`:** `w >= 0.95` (deck dominates Master).
+3. **`ON-AIR` / `MIXED` / `CUE` Labels (Updated in Stage `4B-2b` for Independent Deck Levels):**
+   - From `a = deck_a.level ∈ [0.0, 1.0]` and `b = deck_b.level ∈ [0.0, 1.0]` (`CUE_LEVEL_THRESHOLD = 0.05`):
+     - **`CUE`:** own level `<= 0.05` (off-air / black, safe to load in one click/press).
+     - **`ON-AIR`:** own level `> 0.05` and other deck `<= 0.05` (sole visible deck, protected).
+     - **`MIXED`:** both deck levels `> 0.05` (both decks visible in Master, both protected).
+   - When both levels are `<= 0.05` and Emergency Blackout is OFF, the Master header shows an amber **`DARK`** pill.
+   - Double-clicking a vertical level fader **always sets it to `100%`** (never `0%`).
 4. **Blank-Deck Warning:**
    - Blit `output_texture` to a `32×18` FBO and read back asynchronously via PBO every **`500 ms`** (`2×/sec`, zero stall).
    - Compute Rec. 709 average luma `Y = 0.2126 R + 0.7152 G + 0.0722 B` (`0..=255`).
    - Trigger `[! BLANK DECK]` only when `avg_luma < 3.0` continuously for **`>= 2.0 seconds`** (`4` consecutive samples), so brief fades-to-black do not false-trigger while broken `shader_body` presets (`0.0/255`) are caught reliably.
 5. **Load Safety & Last-Load Stall Highlight:**
-   - Any deck with `w > 0.05` (`ON-AIR` or `MIXED`) is **protected**.
-   - `Enter` loads the selected browser row into the `CUE` deck (`w <= 0.05`). If both decks are live (`0.05 < x < 0.95`), `Enter` refuses and shows an inline notice instead of overwriting a live deck.
-   - Clicking `[Load A]`, `[Load B]`, or `[< Prev]`/`[Next >]` (previous/next in the currently filtered browser list) on a protected deck arms a **`[CONFIRM?]`** state for `3.0 seconds`; a second click executes the load. Keyboard force override: `Ctrl + A` / `Ctrl + B`.
+   - Any deck with `level > 0.05` (`ON-AIR` or `MIXED`) is **protected**.
+   - `Enter` loads the selected browser row into the `CUE` deck (`level <= 0.05`). If both decks are `CUE`, it loads into Deck A deterministically. If both decks are live (`MIXED`), `Enter` refuses and shows an inline notice instead of overwriting a live deck.
+   - Clicking `[Load A]`, `[Load B]`, `[< Prev]`/`[Next >]`, or a filled Hot-Bank pad on a protected deck arms a **`[CONFIRM?]`** state for `3.0 seconds`; a second click executes the load. Keyboard force override: `Ctrl + A` / `Ctrl + B` / `Ctrl + 1..8`; MIDI force override: hold `Device` + Hot-Bank pad.
    - In the Status Strip, `Last load` turns **yellow** if load time `>= 16.7 ms` (`> 1` frame) and **red** if `>= 33.3 ms` (`>= 2` frames).
 6. **Preset Behavior Verified in `libprojectM 4.1.8` Source:**
    - Verified in `libprojectM 4.1.8` source (`src/libprojectM/ProjectM.cpp` lines 108–125 and `ProjectM.hpp` lines 195–208): `libprojectM` never switches presets automatically (it only notifies a callback if registered). In `Deck::new()` we additionally call `projectm_set_preset_locked(handle, true)` and `projectm_set_hard_cut_enabled(handle, false)`, and never register a preset-switch-requested callback. **Only user actions can change a preset.**
    - **Default transition:** **`Smooth (1.5 s)`** (`smooth_transition = true`, `soft_cut_duration = 1.5`), shown in each deck bar (`[Smooth 1.5s]` / `[Hard Cut]`). Smooth avoids harsh flashes on live decks while completing quickly on cue decks; holding **`Shift`** on any load triggers a hard cut (`smooth_transition = false`).
-7. **Five GPU Blend Modes (`2A-2`, where `t = mixer.crossfader ∈ [0, 1]`):**
-   - **`Crossfade` (Default):** `mix(A, B, t)` — standard linear DJ crossfade.
-   - **`Additive`:** `clamp(A * min(1.0, 2.0 * (1.0 - t)) + B * min(1.0, 2.0 * t), 0.0, 1.0)` — glowing light addition in the center, clean pure A/B at ends.
-   - **`Multiply`:** `mix(mix(A, B, t), A * B, 1.0 - abs(2.0 * t - 1.0))` — darker color-filter overlap in the middle, pure A/B at ends.
-   - **`Difference`:** `mix(mix(A, B, t), abs(A - B), 1.0 - abs(2.0 * t - 1.0))` — high-contrast inverted overlap in the middle, pure A/B at ends.
-   - **`Luma Key`:** `mix(mix(A, B, smoothstep(0.08, 0.35, luma(B)) * t), B, smoothstep(0.92, 1.0, t))` — bright elements of Deck B key over Deck A while dark areas of B stay transparent, reaching pure B at `t = 1.0`.
-8. **Stage Placeholders:** Controls arriving in `2A-2`..`2B` are rendered greyed out (`add_enabled(false, ...)`) with their stage tag until implemented.
-9. **2A-3 Live vs. Inert Keys:** Live in `2A-3`: `[`, `\`, `]`, `←`, `→`, `M`, `Backspace`, `/`, `Esc`, `↑`, `↓`, `Enter`, `A`, `B` (plus `Shift` = Hard Cut, `Ctrl` = Force On-Air). Inert until Milestone 3 (not drawn or promised in Milestone 2): `1`–`8`, `Q`/`W`/`E`, `I`/`O`/`P`, `Z`/`X`/`C`/`V`, `Space`, `T`.
+7. **Five GPU Blend Modes (`4B-2b`, where `a = deck_a.level ∈ [0, 1]`, `b = deck_b.level ∈ [0, 1]`, `hi = max(a, b)`, `if (hi <= 1e-5) return vec3(0.0)`, `base = (A * a + B * b) / max(a + b, 1e-5)`, `overlap = clamp(min(a, b) / max(hi, 1e-5), 0.0, 1.0)`):**
+   - **`Mix` (Index 0, Default — renamed from `Crossfade`):** `base * hi` — pure `A` at `(1, 0)`, pure `B` at `(0, 1)`, `0.5*A + 0.5*B` at `(1, 1)`, smooth fade to black as both drop to `0`.
+   - **`Additive` (Index 1):** `clamp(A * a + B * b, 0.0, 1.0)` — glowing light addition.
+   - **`Multiply` (Index 2):** `mix(base, A * B, overlap) * hi` — darker color-filter overlap reaching `A * B` at `(1, 1)`.
+   - **`Difference` (Index 3):** `mix(base, abs(A - B), overlap) * hi` — high-contrast inverted overlap reaching `abs(A - B)` at `(1, 1)`.
+   - **`Luma Key` (Index 4):** `effective_mask = mix(1.0, smoothstep(0.08, 0.35, luma(B)), smoothstep(0.0, 0.20, a)) * b; return mix(A * a, B, effective_mask);` — bright elements of Deck B key solidly (`100%`) over Deck A at `(1, 1)` while dark areas of B stay transparent, and as `a → 0`, the key relaxes smoothly to `1.0` so `(0, 1)` is pure un-clipped `B` and `(0, b)` fades linearly from black.
+8. **Stage Placeholders:** Controls arriving in later milestones stay hidden or clearly tagged until implemented.
+9. **Default Live Performance Keys (`mappings.json` schema v2):** `[` (Solo A), `\` (Both Full), `]` (Solo B), `R`/`F` (Deck A Level Up/Down), `U`/`J` (Deck B Level Up/Down), `M` (Blend Mode), `Backspace` (Blackout), `/` (Search), `Esc`, `↑`/`↓` (Browse), `Enter`, `A`/`B` (+ `Shift`/`Ctrl`), `Q`/`W`/`E` & `I`/`O`/`P` (EQ Kills), `Space` (Beat Pulse), `T` (Tap Tempo), `Z`/`X`/`C`/`V` (Momentary FX), `1`–`8` (Hot Banks).
 
 ---
 
-## 14. Scenes (Matched Deck A + Deck B Pairs) — Revised Design (Pending Approval)
+## 14. Scenes (Matched Deck A + Deck B Pairs) — Approved Design (Updated for Deck Levels)
 
 ### 14.1 Data Model & Storage (`playlists.json`)
 - **Single source of truth:** One top-level `#[serde(default)] scenes: Vec<SceneEntry>` array inside `playlists.json` (backward-compatible with existing files; no duplicated two-place storage). Optional `playlist_names: Vec<String>` tags on each `SceneEntry` let a scene appear when filtering by a playlist without duplicating the scene object.
@@ -578,25 +577,22 @@ All UI measurements use **`egui` logical points (`pt`)**, which Windows display 
   - Required: `name`, `deck_a_rel_path`, `deck_b_rel_path`, cached `deck_a_name`, cached `deck_b_name`.
   - Optional (all default **`OFF` / `None`** when saving; user ticks per scene):
     - `blend_mode: Option<u8>` (`0..=4`)
-    - `crossfader: Option<f32>` (`0.0..=1.0`; when applied, glides smoothly over the deck transition time `1.5 s` — never jumps instantaneously!)
+    - `deck_levels: Option<[f32; 2]>` (one checkbox *"Include Deck Levels (A & B)"*, default **`OFF`**; when applied at Commit, both levels glide smoothly over `1.5 s` — touching either level fader via mouse, keyboard, or MIDI cancels the glide immediately!)
     - `fx1_route: Option<FxRouteSaved>`, `fx2_route: Option<FxRouteSaved>`
 
 ### 14.2 Complete Safe-Recall State Table
-Deck states use the **exact same badge weights** as `DeckAirState::from_weight` (`w_A = 1.0 - xfade`, `w_B = xfade`):
-- **`CUE`:** `w <= 0.05` · **`MIXED`:** `0.05 < w < 0.95` · **`ON-AIR`:** `w >= 0.95`
+Deck states use the **exact same level rules** as `DeckAirState::from_levels` (`CUE_LEVEL_THRESHOLD = 0.05`):
+- **`CUE`:** own level `<= 0.05` · **`ON-AIR`:** own level `> 0.05` & other `<= 0.05` · **`MIXED`:** both `> 0.05`
 - **Blackout ON:** `blackout_alpha >= 0.99` (audience screen is pure black). **Blackout OFF:** `blackout_alpha < 0.99`.
-- **Audience-visible changes rule:** Optional `blend_mode`, smooth `crossfader` glide, and `fx1_route`/`fx2_route` are **never** applied in the immediate step unless Blackout is full (`>= 0.99`). They apply only at the **Commit** step.
+- **Audience-visible changes rule:** Optional `blend_mode`, smooth `deck_levels` glide, and `fx1_route`/`fx2_route` are **never** applied in the immediate step unless Blackout is full (`>= 0.99`). They apply only at the **Commit** step.
 
 | Deck A | Deck B | Blackout | Loads Immediately | Queued (Pending Scene Banner) |
 | :--- | :--- | :---: | :--- | :--- |
-| `ON-AIR` (`w_A >= 0.95`) | `CUE` (`w_B <= 0.05`) | OFF | **Deck B** preset only | **Deck A** preset + any optional Blend / smooth Crossfader / FX routes |
-| `CUE` (`w_A <= 0.05`) | `ON-AIR` (`w_B >= 0.95`) | OFF | **Deck A** preset only | **Deck B** preset + any optional Blend / smooth Crossfader / FX routes |
-| `MIXED` (`0.05 < w_A < 0.95`) | `MIXED` (`0.05 < w_B < 0.95`) | OFF | **Nothing** | **Deck A + Deck B** presets + any optional Blend / smooth Crossfader / FX routes |
-| `ON-AIR` | `CUE` | **ON (`>= 0.99`)** | **Both decks** + optional Blend / Crossfader / FX routes | Nothing |
-| `CUE` | `ON-AIR` | **ON (`>= 0.99`)** | **Both decks** + optional Blend / Crossfader / FX routes | Nothing |
-| `MIXED` | `MIXED` | **ON (`>= 0.99`)** | **Both decks** + optional Blend / Crossfader / FX routes | Nothing |
-
-*(Note: `CUE + CUE`, `ON-AIR + ON-AIR`, and `MIXED + CUE/ON-AIR` cannot occur mathematically because `w_A + w_B = 1.0`.)*
+| `CUE` (`<= 0.05`) | `CUE` (`<= 0.05`) | OFF | **Deck A + Deck B** presets | Nothing if no optional items ticked; otherwise optional Blend / Deck Levels / FX routes *(prevents fading a dark screen bright without Commit)* |
+| `ON-AIR` (`> 0.05`) | `CUE` (`<= 0.05`) | OFF | **Deck B** preset only | **Deck A** preset + any optional Blend / smooth Deck Levels / FX routes |
+| `CUE` (`<= 0.05`) | `ON-AIR` (`> 0.05`) | OFF | **Deck A** preset only | **Deck B** preset + any optional Blend / smooth Deck Levels / FX routes |
+| `MIXED` (`> 0.05`) | `MIXED` (`> 0.05`) | OFF | **Nothing** | **Deck A + Deck B** presets + any optional Blend / smooth Deck Levels / FX routes |
+| Any state | Any state | **ON (`>= 0.99`)** | **Both decks** + optional Blend / Deck Levels / FX routes | Nothing |
 
 ### 14.3 Commit-Time Re-Check, Pending Banner, & UI Rules
 - **Pending Banner behavior (Stay Armed Until Commit or Cancel — NO silent timeout, ZERO layout shift at `1280×720 pt`):**
@@ -605,7 +601,7 @@ Deck states use the **exact same badge weights** as `DeckAirState::from_weight` 
 - **Commit click = Load Safety confirmation (no second confirm):** Because the pending strip already shows the scene name and queued deck(s), clicking **`[Commit]`** (or pressing `Ctrl+Enter`) **is** your explicit confirmation — no second `[CONFIRM?]` click needed. At commit time, we still re-check `DeckAirState` (and re-verify both `.milk` files exist on disk): if the queued deck is now `CUE`, it loads directly; if still `ON-AIR`/`MIXED`, Commit executes the confirmed load cleanly.
 - **Cancellation & replacement rules:**
   - Manually loading any preset into a queued deck, or triggering another Scene, immediately cancels or replaces the pending part and shows a clear toast naming what was cancelled (e.g., `Cancelled pending Scene "Warm Glow" (Deck A loaded manually)`).
-  - **Crossfader glide override:** If a Scene includes an optional Crossfader target, it glides smoothly over `1.5 s`. If you touch/move the crossfader (mouse, keyboard, or MIDI) during the glide, **your move wins immediately and the glide cancels**.
+  - **Deck-levels glide override:** If a Scene includes optional `deck_levels`, both levels glide smoothly over `1.5 s`. If you touch/move either level fader (mouse, keyboard, or MIDI) during the glide, **your move wins immediately and the glide cancels**.
   - **Fading Blackout safety:** While Emergency Blackout is still fading (`0.0 < blackout_alpha < 0.99`), treat Blackout as **OFF** and queue normally.
   - **File-existence checks:** Verify both Deck A and Deck B `.milk` files exist on disk at **Save**, at **Queue**, and at **Commit** (show a clear toast naming any missing file rather than half-loading silently).
 - **Clear row labeling & `Enter` safety:** Every Scene row in the Preset Browser displays a bold cyan **`SCENE`** badge (vs. normal preset rows), so pressing `Enter` never surprises the operator.
@@ -657,19 +653,19 @@ Deck states use the **exact same badge weights** as `DeckAirState::from_weight` 
     - **4 Arrows (Send Up/Down, Track Left/Right):** `CC 104, 105, 106, 107` (`127` press / `0` release)
   - **Still unverified until `4B-3`:** LED velocity color bytes & LED index table (not tested in listen-only `4B-1`), and `midir` `winrt` port-sharing behavior.
 
-#### Approved Novation Launch Control XL Default Layout (All CC/Note/Channel Numbers: *To Confirm by `4B-1` Probe*)
-*(Strict rule: Faders & Knobs = continuous values only; Buttons = toggles & triggers only; Mirrored Deck A / Deck B EQ on Faders 1–3 & 6–8; Crossfader on Fader 4 (`Bottom / 0.0 = 100% Deck A` -> `Top / 1.0 = 100% Deck B`, matching the on-screen slider `Left A (0.0)` -> `Right B (1.0)`); Fader 5 spare; Knob Row 2 reserved for future per-deck RGB gain from Issue `#1`; Knob Row 3 spare.)*
+#### Verified Novation Launch Control XL MK2 Default Layout (`Ch 1`, User Template #1 — Updated `4B-2b`)
+*(Strict rule: Faders & Knobs = continuous values only; Buttons = toggles & triggers only; Symmetric 8 Faders: Cols 1–3 Deck A EQ, Col 4 Deck A Level, Col 5 Deck B Level, Cols 6–8 mirrored Deck B EQ; Knob Row 2 reserved for future per-deck RGB gain from Issue `#1`; Knob Row 3 spare; backlog includes optional Master Level knob.)*
 
 | Row / Control | Col 1 | Col 2 | Col 3 | Col 4 | Col 5 | Col 6 | Col 7 | Col 8 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Knob Row 1 (Send A — FX1 & Master)** *(CC 13–20, to confirm)* | **FX1 Hue** | **FX1 Kaleidoscope** | *(Spare)* | **Input Trim Gain** | **Beat Pulse Strength** | *(Spare)* | *(Spare)* | *(Spare)* |
-| **Knob Row 2 (Send B — Reserved)** *(CC 29–36, to confirm)* | *(Reserved: Deck A R — `#1`)* | *(Reserved: Deck A G — `#1`)* | *(Reserved: Deck A B — `#1`)* | *(Spare)* | *(Spare)* | *(Reserved: Deck B R — `#1`)* | *(Reserved: Deck B G — `#1`)* | *(Reserved: Deck B B — `#1`)* |
-| **Knob Row 3 (Pan/Dev — Spare)** *(CC 49–56, to confirm)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* |
-| **8 Long Faders** *(CC 77–84, to confirm)* | **Deck A Bass EQ** | **Deck A Mid EQ** | **Deck A Treble EQ** | **Master Crossfader** *(Bottom `0.0` = A, Top `1.0` = B)* | *(Spare)* | **Deck B Treble EQ** | **Deck B Mid EQ** | **Deck B Bass EQ** |
-| **Button Row 1 (Track Focus — Hot Banks)** *(Notes 41–44, 57–60, to confirm)* | **Deck A Bank 1** | **Deck A Bank 2** | **Deck A Bank 3** | **Deck A Bank 4** | **Deck B Bank 1** | **Deck B Bank 2** | **Deck B Bank 3** | **Deck B Bank 4** |
-| **Button Row 2 (Track Control — Kills & FX)** *(Notes 73–76, 89–92, to confirm)* | **Deck A Bass Kill** | **Deck A Mid Kill** | **Deck A Treble Kill** | **FX2 Strobe (Hold)** | **FX2 Freeze (Hold)** | **Deck B Treble Kill** | **Deck B Mid Kill** | **Deck B Bass Kill** |
+| **Knob Row 1 (Send A — FX1 & Master)** *(CC 13–20)* | **FX1 Hue** | **FX1 Kaleidoscope** | *(Spare)* | **Input Trim Gain** | **Beat Pulse Strength** | *(Spare)* | *(Spare)* | *(Spare)* |
+| **Knob Row 2 (Send B — Reserved)** *(CC 29–36)* | *(Reserved: Deck A R — `#1`)* | *(Reserved: Deck A G — `#1`)* | *(Reserved: Deck A B — `#1`)* | *(Spare)* | *(Spare)* | *(Reserved: Deck B R — `#1`)* | *(Reserved: Deck B G — `#1`)* | *(Reserved: Deck B B — `#1`)* |
+| **Knob Row 3 (Pan/Dev — Spare)** *(CC 49–56)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* | *(Spare)* |
+| **8 Long Faders** *(CC 77–84)* | **Deck A Bass EQ** | **Deck A Mid EQ** | **Deck A Treble EQ** | **Deck A Level** *(0% black → 100% full)* | **Deck B Level** *(0% black → 100% full)* | **Deck B Treble EQ** | **Deck B Mid EQ** | **Deck B Bass EQ** |
+| **Button Row 1 (Track Focus — Hot Banks)** *(Notes 41–44, 57–60)* | **Deck A Bank 1** | **Deck A Bank 2** | **Deck A Bank 3** | **Deck A Bank 4** | **Deck B Bank 1** | **Deck B Bank 2** | **Deck B Bank 3** | **Deck B Bank 4** |
+| **Button Row 2 (Track Control — Kills & FX)** *(Notes 73–76, 89–92)* | **Deck A Bass Kill** | **Deck A Mid Kill** | **Deck A Treble Kill** | **FX2 Strobe (Hold)** | **FX2 Freeze (Hold)** | **Deck B Treble Kill** | **Deck B Mid Kill** | **Deck B Bass Kill** |
 
-**Right-Side Buttons & Arrows** *(CC 104–107 & Notes 105–108, to confirm by `4B-1` probe)*:
+**Right-Side Buttons & Arrows** *(CC 104–107 & Notes 105–108, verified by `4B-1` probe)*:
 - **Device:** **Modifier** — hold **`Device` + Hot-Bank Pad** to **Force Load On-Air** (using the normal smooth transition). Hard Cut remains keyboard-only (`Shift`) for now.
 - **Mute:** **Emergency Blackout (Toggle)** *(clearly reflected by the red `BLACKOUT` badge on-screen)*
 - **Solo:** **Tap Tempo (Trigger)**

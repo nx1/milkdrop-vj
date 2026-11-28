@@ -5,9 +5,9 @@
 //! - Design size: `1920x1080 pt`; minimum supported window size: `1280x720 pt`.
 //! - Preview sizes follow available stage height (`(window_h * 0.40).clamp(306, 432)`)
 //!   keeping exact `16:9` aspect ratio, and the Preset Browser fills all remaining height.
-//! - Every working control (crossfader, cuts, blend modes, blackout, deck load buttons,
-//!   browser row Load A/B buttons, transition mode, and remappable keyboard bindings)
-//!   reads and writes through the unified `ControlBus` (`0.0..=1.0`) and `mappings.json`.
+//! - Every working control (deck level faders, solo/both cuts, blend modes, blackout, deck load
+//!   buttons, browser row Load A/B buttons, transition mode, remappable keyboard shortcuts, and
+//!   USB MIDI) reads and writes through the unified `ControlBus` (`0.0..=1.0`) and `mappings.json`.
 //! - Top Bar (`2A-5` + `2B`): live Audio Source switch, unplug-safe Audio Device dropdown,
 //!   runtime `720p` <-> `1080p` deck toggle, and Borderless Fullscreen Projector Output menu.
 
@@ -19,7 +19,7 @@ use egui::{
     Stroke, TextStyle, TextureId, Vec2,
 };
 
-use crate::mixer::{BlendMode, DeckAirState};
+use crate::mixer::{BlendMode, DeckAirState, CUE_LEVEL_THRESHOLD};
 use crate::projector::{DisplayMonitorInfo, ProjectorTarget};
 use crate::render_deck::BlankDeckStatus;
 use milkdrop_vj::audio::{input_gain_norm_to_db, AudioDeviceInfo, AudioDeviceKind};
@@ -256,6 +256,8 @@ pub struct UiInteractionState {
     pub request_clear_tempo: bool,
     /// Temporary inline warning/notice shown in the Status Strip (e.g. Load Safety messages).
     toast: Option<(String, Instant)>,
+    /// Measured logical-point layout snapshot captured each frame for real-run layout verification.
+    pub last_layout_report: Option<String>,
 }
 
 impl UiInteractionState {
@@ -401,14 +403,19 @@ pub fn draw_console_ui(
 ) {
     load_guard.expire_if_needed();
 
-    let window_h = ui.ctx().content_rect().height().max(720.0);
+    let window_rect = ui.ctx().content_rect();
+    let window_w = window_rect.width().max(1280.0);
+    let window_h = window_rect.height().max(720.0);
     let stage_h = (window_h * 0.40).clamp(312.0, 440.0);
     let shift_held = ui.input(|i| i.modifiers.shift);
+    let mut stage_report = String::new();
+    let mut browser_h = 0.0_f32;
 
-    // Derive ON-AIR / MIXED / CUE live states strictly from Control Bus crossfader position.
-    let xfade = bus.get(param::MIXER_CROSSFADER);
-    let air_a = DeckAirState::from_weight(1.0 - xfade);
-    let air_b = DeckAirState::from_weight(xfade);
+    // Derive ON-AIR / MIXED / CUE live states strictly from independent Control Bus deck levels.
+    let level_a = bus.get(param::DECK_A_LEVEL);
+    let level_b = bus.get(param::DECK_B_LEVEL);
+    let air_a = DeckAirState::from_levels(level_a, level_b);
+    let air_b = DeckAirState::from_levels(level_b, level_a);
 
     // 1. TOP BAR — fixed 56 pt height.
     egui::Panel::top("top_bar")
@@ -445,14 +452,15 @@ pub fn draw_console_ui(
                 .inner_margin(Margin::symmetric(10, 6)),
         )
         .show(ui, |ui| {
-            let preview_h_from_stage = (stage_h - 150.0).max(140.0);
+            let preview_h_from_stage = (stage_h - 168.0).max(132.0);
             let selected_browser_preset: Option<(&str, &str)> = state
                 .filtered_indices
                 .get(interact.selected_preset_idx)
                 .and_then(|&idx| state.all_presets.get(idx))
                 .map(|e| (e.rel_path.as_str(), e.display_name.as_str()));
             ui.columns(3, |cols| {
-                draw_deck_column(
+                let col_w = cols[0].available_width();
+                let deck_a_rect = draw_deck_column(
                     &mut cols[0],
                     true,
                     "DECK A",
@@ -466,6 +474,7 @@ pub fn draw_console_ui(
                     bus,
                     load_guard,
                     interact,
+                    param::DECK_A_LEVEL,
                     param::DECK_A_PREV_PRESET,
                     param::DECK_A_NEXT_PRESET,
                     param::DECK_A_TRANSITION_SMOOTH,
@@ -481,7 +490,7 @@ pub fn draw_console_ui(
                     shift_held,
                     state.soft_takeover,
                 );
-                draw_master_mixer_column(
+                let master_rect = draw_master_mixer_column(
                     &mut cols[1],
                     state.master_texture_id,
                     state.blackout_alpha,
@@ -492,7 +501,7 @@ pub fn draw_console_ui(
                     interact,
                     state.soft_takeover,
                 );
-                draw_deck_column(
+                let deck_b_rect = draw_deck_column(
                     &mut cols[2],
                     false,
                     "DECK B",
@@ -506,6 +515,7 @@ pub fn draw_console_ui(
                     bus,
                     load_guard,
                     interact,
+                    param::DECK_B_LEVEL,
                     param::DECK_B_PREV_PRESET,
                     param::DECK_B_NEXT_PRESET,
                     param::DECK_B_TRANSITION_SMOOTH,
@@ -520,6 +530,15 @@ pub fn draw_console_ui(
                     },
                     shift_held,
                     state.soft_takeover,
+                );
+                stage_report = format!(
+                    "col_w={col_w:.1}pt | deck_a={:.1}x{:.1}pt | master={:.1}x{:.1}pt | deck_b={:.1}x{:.1}pt | stage_cap={stage_h:.1}pt",
+                    deck_a_rect.width(),
+                    deck_a_rect.height(),
+                    master_rect.width(),
+                    master_rect.height(),
+                    deck_b_rect.width(),
+                    deck_b_rect.height(),
                 );
             });
         });
@@ -569,6 +588,7 @@ pub fn draw_console_ui(
                 .stroke(Stroke::new(1.0, BORDER_SUBTLE)),
         )
         .show(ui, |ui| {
+            browser_h = ui.available_height();
             draw_browser_panel(
                 ui,
                 state,
@@ -580,6 +600,11 @@ pub fn draw_console_ui(
                 interact,
             );
         });
+
+    let ppp = ui.ctx().pixels_per_point();
+    interact.last_layout_report = Some(format!(
+        "window={window_w:.0}x{window_h:.0}pt (ppp={ppp:.2}) | {stage_report} | browser_h={browser_h:.1}pt"
+    ));
 
     // 6. IN-APP REMAPPABLE KEYS & MIDI LEARN MODAL (`mappings.json`).
     if interact.keys_modal_open {
@@ -632,7 +657,7 @@ fn draw_fx_route_pills(ui: &mut egui::Ui, bus: &mut ControlBus, unit: u8) {
                 'M',
                 on_m,
                 COLOR_OK,
-                format!("Assign {unit_desc} to Master Output (post-crossfader)"),
+                format!("Assign {unit_desc} to Master Output (post-mix)"),
             ),
         ] {
             let btn = if active {
@@ -1731,6 +1756,7 @@ fn draw_deck_column(
     bus: &mut ControlBus,
     load_guard: &mut LoadGuardState,
     interact: &mut UiInteractionState,
+    level_param: &str,
     prev_target: &str,
     next_target: &str,
     smooth_param: &str,
@@ -1738,7 +1764,7 @@ fn draw_deck_column(
     eq_params: DeckEqParamNames,
     shift_held: bool,
     soft_takeover: &SoftTakeoverState,
-) {
+) -> Rect {
     let border_color = match air_state {
         DeckAirState::OnAir => accent,
         DeckAirState::Mixed => COLOR_WARN.gamma_multiply(0.8),
@@ -1821,15 +1847,54 @@ fn draw_deck_column(
                 });
             });
 
+            const FADER_STRIP_W: f32 = 44.0;
+            const FADER_GAP: f32 = 8.0;
             let col_inner_w = ui.available_width().max(160.0);
-            let preview_h = preview_h_from_stage.min(col_inner_w * 9.0 / 16.0);
+            let preview_max_w = (col_inner_w - FADER_STRIP_W - FADER_GAP).max(120.0);
+            let preview_h = preview_h_from_stage.min(preview_max_w * 9.0 / 16.0);
             let preview_w = preview_h * 16.0 / 9.0;
             let preview_size = Vec2::new(preview_w, preview_h);
+            let total_row_w = preview_w + FADER_GAP + FADER_STRIP_W;
+            let side_pad = ((col_inner_w - total_row_w) * 0.5).max(0.0);
 
-            ui.vertical_centered(|ui| {
-                let img = egui::Image::new((snap.texture_id, preview_size))
-                    .uv(Rect::from_min_max(egui::pos2(0.0, 1.0), egui::pos2(1.0, 0.0)));
-                ui.add(img);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                if side_pad > 0.5 {
+                    ui.add_space(side_pad);
+                }
+                if is_deck_a {
+                    // Deck A: [16:9 Preview] on left, [Vertical Level Fader A] inboard on right.
+                    let img = egui::Image::new((snap.texture_id, preview_size))
+                        .uv(Rect::from_min_max(egui::pos2(0.0, 1.0), egui::pos2(1.0, 0.0)));
+                    ui.add(img);
+                    ui.add_space(FADER_GAP);
+                    draw_vertical_deck_fader(
+                        ui,
+                        "A",
+                        accent,
+                        level_param,
+                        FADER_STRIP_W,
+                        preview_h,
+                        bus,
+                        soft_takeover,
+                    );
+                } else {
+                    // Deck B: [Vertical Level Fader B] inboard on left, [16:9 Preview] on right.
+                    draw_vertical_deck_fader(
+                        ui,
+                        "B",
+                        accent,
+                        level_param,
+                        FADER_STRIP_W,
+                        preview_h,
+                        bus,
+                        soft_takeover,
+                    );
+                    ui.add_space(FADER_GAP);
+                    let img = egui::Image::new((snap.texture_id, preview_size))
+                        .uv(Rect::from_min_max(egui::pos2(0.0, 1.0), egui::pos2(1.0, 0.0)));
+                    ui.add(img);
+                }
             });
 
             ui.horizontal(|ui| {
@@ -1856,7 +1921,8 @@ fn draw_deck_column(
                         );
                     });
 
-                let short_name = truncate_chars(snap.preset_name, 32);
+                let max_name = ((col_inner_w - 130.0) / 7.5).clamp(14.0, 36.0) as usize;
+                let short_name = truncate_chars(snap.preset_name, max_name);
                 ui.label(
                     RichText::new(short_name)
                         .font(FontId::proportional(14.0))
@@ -1968,7 +2034,9 @@ fn draw_deck_column(
                 interact,
                 shift_held,
             );
-        });
+        })
+        .response
+        .rect
 }
 
 /// Draws the 4 Traktor-style Hot-Preset Bank pads (`[1]-[4]` Deck A, `[5]-[8]` Deck B).
@@ -1988,7 +2056,9 @@ fn draw_deck_hot_banks_row(
     shift_held: bool,
 ) {
     let pad_w = ((ui.available_width() - 12.0) / HOT_BANK_SLOTS_PER_DECK as f32).max(56.0);
-    let max_name_chars = ((pad_w - 30.0) / 6.5).clamp(4.0, 14.0) as usize;
+    // Reserve space for `"[1] "` (4) + `"..."` (3) + button horizontal margins so pads never widen the column.
+    let avail_chars = ((pad_w - 16.0) / 7.2).floor().max(5.0) as usize;
+    let max_name_chars = avail_chars.saturating_sub(7).max(2);
 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -2058,7 +2128,7 @@ fn draw_deck_hot_banks_row(
                 )
             };
 
-            let resp = ui.add(btn).on_hover_text(hover);
+            let resp = ui.add_sized(Vec2::new(pad_w, 22.0), btn).on_hover_text(hover);
 
             if resp.clicked() {
                 if assigned.is_some() {
@@ -2311,7 +2381,104 @@ fn draw_slider_pickup_overlay(
     );
 }
 
-/// Live Center Column: Master Preview + 5 Blend Modes + Crossfader + Blackout + Beat Pulse/Tap Tempo.
+/// Draws a vertical per-deck visibility level fader strip (`%` readout + vertical slider + deck
+/// letter) with a horizontal amber Soft Takeover pickup tick. Double-clicking ALWAYS sets to 100%
+/// and NEVER blacks out a live deck.
+#[allow(clippy::too_many_arguments)]
+fn draw_vertical_deck_fader(
+    ui: &mut egui::Ui,
+    deck_letter: &str,
+    accent: Color32,
+    level_param: &str,
+    strip_w: f32,
+    total_h: f32,
+    bus: &mut ControlBus,
+    soft_takeover: &SoftTakeoverState,
+) {
+    let mut level = bus.get(level_param);
+    let pct = (level * 100.0).round() as u32;
+    let hint_up = bus.mappings.hint_for_nudge(level_param, true);
+    let hint_down = bus.mappings.hint_for_nudge(level_param, false);
+    let pct_color = if level > CUE_LEVEL_THRESHOLD {
+        accent
+    } else {
+        TEXT_MUTED
+    };
+
+    ui.allocate_ui_with_layout(
+        Vec2::new(strip_w, total_h),
+        Layout::top_down(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.label(
+                RichText::new(format!("{pct:>3}%"))
+                    .font(FontId::monospace(12.0))
+                    .strong()
+                    .color(pct_color),
+            );
+
+            let slider_len = (total_h - 38.0).max(70.0);
+            ui.spacing_mut().slider_width = slider_len;
+            let resp = ui
+                .add_sized(Vec2::new(strip_w - 4.0, slider_len), egui::Slider::new(&mut level, 0.0..=1.0)
+                    .vertical()
+                    .show_value(false))
+                .on_hover_text(format!(
+                    "Deck {deck_letter} Visibility Level: {pct}% (0% = black, 100% = full).\n\
+                     Double-click to set 100% (never blacks out).\n\
+                     Keys: [{hint_up}] Up / [{hint_down}] Down (hold to fade smoothly)."
+                ));
+            draw_vertical_slider_pickup_overlay(ui, &resp, soft_takeover, level_param, level);
+            if slider_double_clicked(ui, &resp) {
+                bus.set(level_param, 1.0);
+            } else if resp.changed() {
+                bus.set(level_param, level);
+            }
+
+            ui.label(
+                RichText::new(deck_letter)
+                    .font(FontId::monospace(12.5))
+                    .strong()
+                    .color(accent),
+            );
+        },
+    );
+}
+
+/// Paints an amber outline and a horizontal physical-fader marker tick on a vertical level slider
+/// whenever Soft Takeover (MIDI Pickup) is waiting for the physical fader to catch up.
+fn draw_vertical_slider_pickup_overlay(
+    ui: &egui::Ui,
+    resp: &egui::Response,
+    soft_takeover: &SoftTakeoverState,
+    target: &str,
+    current_bus_val: f32,
+) {
+    let Some(hint) = soft_takeover.hint_for_target(target, current_bus_val, Duration::from_secs(3))
+    else {
+        return;
+    };
+    let rect = resp.rect;
+    let painter = ui.painter();
+    painter.rect_stroke(
+        rect.expand(1.0),
+        3.0,
+        Stroke::new(1.5, COLOR_WARN),
+        egui::StrokeKind::Outside,
+    );
+    let t = hint.physical_norm.clamp(0.0, 1.0);
+    // Vertical slider: 0.0 is at bottom (`rect.max.y`), 1.0 is at top (`rect.min.y`).
+    let tick_y = rect.max.y - 6.0 - (rect.height() - 12.0).max(1.0) * t;
+    painter.line_segment(
+        [
+            egui::pos2(rect.min.x + 1.0, tick_y),
+            egui::pos2(rect.max.x - 1.0, tick_y),
+        ],
+        Stroke::new(2.5, COLOR_WARN),
+    );
+}
+
+/// Live Center Column: Master Preview + 5 Blend Modes + Solo/Both Quick Cuts + Blackout + Beat Pulse/Tap Tempo.
 #[allow(clippy::too_many_arguments)]
 fn draw_master_mixer_column(
     ui: &mut egui::Ui,
@@ -2323,11 +2490,16 @@ fn draw_master_mixer_column(
     bus: &mut ControlBus,
     interact: &mut UiInteractionState,
     soft_takeover: &SoftTakeoverState,
-) {
+) -> Rect {
+    let level_a = bus.get(param::DECK_A_LEVEL);
+    let level_b = bus.get(param::DECK_B_LEVEL);
+    let both_dark = level_a <= CUE_LEVEL_THRESHOLD && level_b <= CUE_LEVEL_THRESHOLD;
     let blackout_target = bus.get_bool(param::MASTER_BLACKOUT);
     let is_darkening = blackout_target || blackout_alpha > 0.01;
     let border_color = if blackout_target {
         COLOR_ALERT
+    } else if both_dark {
+        COLOR_WARN.gamma_multiply(0.6)
     } else {
         COLOR_OK.gamma_multiply(0.65)
     };
@@ -2336,9 +2508,15 @@ fn draw_master_mixer_column(
     let hint_blend = bus
         .mappings
         .hint_for_target(param::MIXER_BLEND_MODE, MappingMode::Cycle);
-    let hint_cut_a = bus.mappings.hint_for_set(param::MIXER_CROSSFADER, 0.0);
-    let hint_center = bus.mappings.hint_for_set(param::MIXER_CROSSFADER, 0.5);
-    let hint_cut_b = bus.mappings.hint_for_set(param::MIXER_CROSSFADER, 1.0);
+    let hint_solo_a = bus
+        .mappings
+        .hint_for_target(param::MIXER_SOLO_A, MappingMode::Trigger);
+    let hint_both = bus
+        .mappings
+        .hint_for_target(param::MIXER_BOTH_FULL, MappingMode::Trigger);
+    let hint_solo_b = bus
+        .mappings
+        .hint_for_target(param::MIXER_SOLO_B, MappingMode::Trigger);
     let hint_blackout = bus
         .mappings
         .hint_for_target(param::MASTER_BLACKOUT, MappingMode::Toggle);
@@ -2357,12 +2535,34 @@ fn draw_master_mixer_column(
                         .color(TEXT_PRIMARY),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let (pill_text, pill_bg, pill_fg) = if blackout_target {
-                        ("BLACKOUT", COLOR_ALERT, Color32::WHITE)
+                    let (pill_text, pill_bg, pill_fg, pill_tip) = if blackout_target {
+                        (
+                            "BLACKOUT",
+                            COLOR_ALERT,
+                            Color32::WHITE,
+                            "Emergency Blackout is ON (deck levels preserved underneath)",
+                        )
                     } else if is_darkening {
-                        ("FADING...", Color32::from_rgb(100, 40, 20), COLOR_WARN)
+                        (
+                            "FADING...",
+                            Color32::from_rgb(100, 40, 20),
+                            COLOR_WARN,
+                            "Emergency Blackout smooth 0.4s fade in progress",
+                        )
+                    } else if both_dark {
+                        (
+                            "DARK",
+                            Color32::from_rgb(76, 58, 12),
+                            COLOR_WARN,
+                            "Both Deck A and Deck B levels are at or below 5% (Blackout is OFF)",
+                        )
                     } else {
-                        ("LIVE", Color32::from_rgb(16, 62, 42), COLOR_OK)
+                        (
+                            "LIVE",
+                            Color32::from_rgb(16, 62, 42),
+                            COLOR_OK,
+                            "Master Output is live",
+                        )
                     };
                     Frame::new()
                         .fill(pill_bg)
@@ -2375,7 +2575,8 @@ fn draw_master_mixer_column(
                                     .font(FontId::monospace(12.5))
                                     .strong()
                                     .color(pill_fg),
-                            );
+                            )
+                            .on_hover_text(pill_tip);
                         });
                     draw_header_fx_assign_buttons(ui, bus, 'M', COLOR_OK, "Master Output");
                 });
@@ -2402,7 +2603,7 @@ fn draw_master_mixer_column(
                 );
                 egui::ComboBox::from_id_salt("master_blend_mode")
                     .selected_text(RichText::new(current_mode.label()).strong())
-                    .width(130.0)
+                    .width(126.0)
                     .show_ui(ui, |ui| {
                         for mode in BlendMode::ALL {
                             let selected = mode == current_mode;
@@ -2417,64 +2618,39 @@ fn draw_master_mixer_column(
                         }
                     });
 
-                let xfade = bus.get(param::MIXER_CROSSFADER);
-                let pct_b = (xfade * 100.0).round() as u32;
-                let pct_a = 100_u32.saturating_sub(pct_b);
+                let pct_a = (level_a * 100.0).round() as u32;
+                let pct_b = (level_b * 100.0).round() as u32;
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(
-                        RichText::new(format!("A {pct_a:>3}% / {pct_b:>3}% B"))
+                        RichText::new(format!("A {pct_a:>3}% | B {pct_b:>3}%"))
                             .font(FontId::monospace(12.5))
                             .color(TEXT_MUTED),
                     );
                 });
             });
 
-            let mut xfade = bus.get(param::MIXER_CROSSFADER);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("A").strong().color(ACCENT_DECK_A));
-                let slider_w = (ui.available_width() - 34.0).max(80.0);
-                ui.spacing_mut().slider_width = slider_w;
-                let resp = ui
-                    .add(egui::Slider::new(&mut xfade, 0.0..=1.0).show_value(false))
-                    .on_hover_text("Crossfader (double-click to center; Left/Right arrows nudge 5%)");
-                draw_slider_pickup_overlay(
-                    ui,
-                    &resp,
-                    soft_takeover,
-                    param::MIXER_CROSSFADER,
-                    xfade,
-                    0.0,
-                    1.0,
-                );
-                if slider_double_clicked(ui, &resp) {
-                    bus.set(param::MIXER_CROSSFADER, 0.5);
-                } else if resp.changed() {
-                    bus.set(param::MIXER_CROSSFADER, xfade);
-                }
-                ui.label(RichText::new("B").strong().color(ACCENT_DECK_B));
-            });
-
-            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 5.0;
                 if ui
-                    .button(format!("Cut A [{hint_cut_a}]"))
-                    .on_hover_text("Jump crossfader to 100% Deck A")
+                    .button(format!("Solo A [{hint_solo_a}]"))
+                    .on_hover_text("Instant cut: Deck A 100%, Deck B 0%")
                     .clicked()
                 {
-                    bus.set(param::MIXER_CROSSFADER, 0.0);
+                    bus.trigger(param::MIXER_SOLO_A, false, false);
                 }
                 if ui
-                    .button(format!("Center [{hint_center}]"))
-                    .on_hover_text("Center crossfader (50% A / 50% B)")
+                    .button(format!("Both [{hint_both}]"))
+                    .on_hover_text("Set both Deck A and Deck B to 100%")
                     .clicked()
                 {
-                    bus.set(param::MIXER_CROSSFADER, 0.5);
+                    bus.trigger(param::MIXER_BOTH_FULL, false, false);
                 }
                 if ui
-                    .button(format!("Cut B [{hint_cut_b}]"))
-                    .on_hover_text("Jump crossfader to 100% Deck B")
+                    .button(format!("Solo B [{hint_solo_b}]"))
+                    .on_hover_text("Instant cut: Deck A 0%, Deck B 100%")
                     .clicked()
                 {
-                    bus.set(param::MIXER_CROSSFADER, 1.0);
+                    bus.trigger(param::MIXER_SOLO_B, false, false);
                 }
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -2615,7 +2791,9 @@ fn draw_master_mixer_column(
                     bus.set(param::MASTER_BEAT_STRENGTH, strength);
                 }
             });
-        });
+        })
+        .response
+        .rect
 }
 
 #[allow(clippy::too_many_arguments)]

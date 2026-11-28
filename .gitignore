@@ -3,6 +3,7 @@
 /logs
 /presets
 /mappings.json
+/mappings.json.bak-*
 /preset_cache.json
 /playlists.json
 /hot_banks.json

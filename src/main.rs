@@ -120,7 +120,10 @@ struct CliConfig {
     audio_device_filter: Option<String>,
     deck_width: u32,
     deck_height: u32,
+    window_width: f64,
+    window_height: f64,
     measure_gpu: bool,
+    verify_blend_gpu: bool,
     auto_exit_secs: Option<f64>,
     test_res_toggles: u32,
     test_projector_windowed: bool,
@@ -269,7 +272,7 @@ impl ConsoleState {
     fn initialize(event_loop: &ActiveEventLoop, config: CliConfig) -> Result<Self, String> {
         let mut logger = GlErrorLogger::open(&config.log_path)?;
         logger.log_info(
-            "Milestone 4 Stage 4B-2: USB MIDI Input Engine, Launch Control XL MK2 Profile, Soft Takeover (Pickup), & MIDI Learn",
+            "Milestone 4 Stage 4B-2b: Per-Deck Vertical Level Faders, Mix/Blend Continuity, & Schema v2 Migration",
         );
         logger.log_info(&format!(
             "Deck render resolution: {}x{} (default 1280x720 per Light-Load Rules) | measure_gpu={}",
@@ -277,18 +280,34 @@ impl ConsoleState {
         ));
         logger.log_info(&format!("libprojectM runtime version: {}", projectm_version_string()));
 
-        // 1. Control Bus FIRST (`mappings.json` loaded or created before any UI widgets exist).
+        // 1. Control Bus FIRST (`mappings.json` loaded, migrated safely with backup if v1, or created).
         let mappings_path = Path::new("mappings.json");
-        let (mappings_cfg, created_new) = MappingsConfig::load_or_create_default(mappings_path)?;
-        let mappings_status = if created_new {
+        let load_res = MappingsConfig::load_or_create_default(mappings_path)?;
+        if let Some(ref bak) = load_res.backup_path {
+            let bak_msg = format!(
+                "[MAPPINGS] Migrated mappings.json v1 -> v2 (backup saved to {})",
+                bak.display()
+            );
+            println!("{bak_msg}");
+            logger.log_info(&bak_msg);
+            for note in &load_res.migration_notes {
+                let line = format!("[MAPPINGS-MIGRATE] {note}");
+                println!("{line}");
+                logger.log_info(&line);
+            }
+        }
+        let mappings_cfg = load_res.config;
+        let mappings_status = if load_res.created_new {
             format!(
-                "Bus: mappings.json created ({} keys, {} MIDI)",
+                "Bus: mappings.json v{} created ({} keys, {} MIDI)",
+                mappings_cfg.schema_version,
                 mappings_cfg.keyboard.len(),
                 mappings_cfg.midi.len()
             )
         } else {
             format!(
-                "Bus: mappings.json ({} keys, {} MIDI)",
+                "Bus: mappings.json v{} ({} keys, {} MIDI)",
+                mappings_cfg.schema_version,
                 mappings_cfg.keyboard.len(),
                 mappings_cfg.midi.len()
             )
@@ -372,10 +391,10 @@ impl ConsoleState {
 
         let window_attrs = Window::default_attributes()
             .with_title(format!(
-                "MilkDrop VJ — Stage 4B-2 Console & USB MIDI ({}x{} decks)",
+                "MilkDrop VJ — Stage 4B-2b Console & Deck Level Faders ({}x{} decks)",
                 config.deck_width, config.deck_height
             ))
-            .with_inner_size(LogicalSize::new(1440.0, 860.0))
+            .with_inner_size(LogicalSize::new(config.window_width, config.window_height))
             .with_min_inner_size(LogicalSize::new(1280.0, 720.0));
 
         let template = ConfigTemplateBuilder::new()
@@ -1093,7 +1112,7 @@ impl ConsoleState {
         self.config.deck_width = new_w;
         self.config.deck_height = new_h;
         self.window.set_title(&format!(
-            "MilkDrop VJ — Stage 4B-2 Console & USB MIDI ({new_w}x{new_h} decks)"
+            "MilkDrop VJ — Stage 4B-2b Console & Deck Level Faders ({new_w}x{new_h} decks)"
         ));
 
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -1443,9 +1462,10 @@ impl ConsoleState {
         }
 
         let triggers = self.bus.drain_triggers();
-        let xfade = self.bus.get(param::MIXER_CROSSFADER);
-        let air_a = DeckAirState::from_weight(1.0 - xfade);
-        let air_b = DeckAirState::from_weight(xfade);
+        let level_a = self.bus.get(param::DECK_A_LEVEL);
+        let level_b = self.bus.get(param::DECK_B_LEVEL);
+        let air_a = DeckAirState::from_levels(level_a, level_b);
+        let air_b = DeckAirState::from_levels(level_b, level_a);
         let selected_entry_idx = self
             .filtered_indices
             .get(self.interact.selected_preset_idx)
@@ -1453,6 +1473,18 @@ impl ConsoleState {
 
         for trig in triggers {
             match trig.target.as_str() {
+                param::MIXER_SOLO_A => {
+                    self.bus.set(param::DECK_A_LEVEL, 1.0);
+                    self.bus.set(param::DECK_B_LEVEL, 0.0);
+                }
+                param::MIXER_BOTH_FULL => {
+                    self.bus.set(param::DECK_A_LEVEL, 1.0);
+                    self.bus.set(param::DECK_B_LEVEL, 1.0);
+                }
+                param::MIXER_SOLO_B => {
+                    self.bus.set(param::DECK_A_LEVEL, 0.0);
+                    self.bus.set(param::DECK_B_LEVEL, 1.0);
+                }
                 param::DECK_A_PREV_PRESET => {
                     if let Some(next_idx) =
                         self.step_deck_in_filtered_list(&self.deck_a_current.path, false)
@@ -1498,8 +1530,9 @@ impl ConsoleState {
                             .show_toast("No presets match the current filter — press Esc to clear");
                         continue;
                     };
-                    // Section 13.3 Load Safety: `Enter` loads only into a `CUE` deck (<= 5% weight).
-                    if !air_b.is_protected() {
+                    // Section 13.3 Load Safety: `Enter` loads only into a `CUE` deck (level <= 5%).
+                    // If both decks are in `CUE`, load into Deck A deterministically.
+                    if !air_b.is_protected() && air_a.is_protected() {
                         let smooth =
                             !trig.hard_cut && self.bus.get_bool(param::DECK_B_TRANSITION_SMOOTH);
                         self.load_deck_preset(false, sel_idx, smooth);
@@ -1509,7 +1542,7 @@ impl ConsoleState {
                         self.load_deck_preset(true, sel_idx, smooth);
                     } else {
                         self.interact.show_toast(
-                            "Both decks are live (MIXED) — cue a deck (<=5%) or press Ctrl+A / Ctrl+B to force",
+                            "Both decks are live (MIXED) — lower a deck fader (<=5%) or press Ctrl+A / Ctrl+B to force",
                         );
                     }
                 }
@@ -1897,7 +1930,7 @@ impl ConsoleState {
         }
 
         for mapping in matches {
-            // Allow key repeat ONLY for Nudge (smooth crossfader sliding); ignore repeat on Toggle/Trigger/Cycle/Set/Momentary.
+            // Allow key repeat ONLY for Nudge (smooth level fading with R/F/U/J); ignore repeat on Toggle/Trigger/Cycle/Set/Momentary.
             if event.repeat && mapping.mode != MappingMode::Nudge {
                 continue;
             }
@@ -2562,7 +2595,8 @@ impl ConsoleState {
         let dt_secs = (frame_dt_ms / 1000.0) as f32;
         let blackout_on = self.bus.get_bool(param::MASTER_BLACKOUT);
         self.blackout_alpha = step_blackout_alpha(self.blackout_alpha, blackout_on, dt_secs);
-        let xfade = self.bus.get(param::MIXER_CROSSFADER);
+        let level_a = self.bus.get(param::DECK_A_LEVEL);
+        let level_b = self.bus.get(param::DECK_B_LEVEL);
         let blend_idx = self
             .bus
             .get_discrete_index(param::MIXER_BLEND_MODE, BLEND_MODE_COUNT);
@@ -2600,7 +2634,8 @@ impl ConsoleState {
         self.mixer.render(
             self.deck_a.output_texture(),
             self.deck_b.output_texture(),
-            xfade,
+            level_a,
+            level_b,
             blend_mode,
             self.blackout_alpha,
             fx,
@@ -2761,6 +2796,11 @@ impl ConsoleState {
         let full_output = self.egui_ctx.run_ui(raw_input, |ui| {
             draw_console_ui(ui, &ui_state, bus_ref, guard_ref, interact_ref);
         });
+        if self.frame_count == 5 {
+            if let Some(ref rep) = self.interact.last_layout_report {
+                self.logger.log_info(&format!("[LAYOUT] {rep}"));
+            }
+        }
         self.egui_winit
             .handle_platform_output(&self.window, full_output.platform_output);
         let clipped_primitives = self
@@ -2936,7 +2976,7 @@ impl ConsoleState {
         let end_mem = current_process_memory_mb();
 
         self.release_held_midi_controls();
-        self.logger.log_info("=== Stage 4B-2 Shutdown Summary (provisional, laptop-limited) ===");
+        self.logger.log_info("=== Stage 4B-2b Shutdown Summary (provisional, laptop-limited) ===");
         self.logger.log_info(&format!(
             "Elapsed: {:.2}s | Frames: {} | Avg FPS: {:.2} | Total GL errors: {}",
             elapsed,
@@ -3003,7 +3043,7 @@ impl ConsoleState {
         self.live_capture.take();
 
         println!(
-            "Stage 4B-2 closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
+            "Stage 4B-2b closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
             self.frame_count,
             avg_fps,
             self.presets.len(),
@@ -3025,7 +3065,42 @@ impl ApplicationHandler for App {
             return;
         }
         match ConsoleState::initialize(event_loop, self.config.clone()) {
-            Ok(state) => {
+            Ok(mut state) => {
+                if state.config.verify_blend_gpu {
+                    let res = state.mixer.verify_blend_modes_gpu();
+                    state
+                        .logger
+                        .check_frame(&state.main_gl, 1, "verify-blend-gpu");
+                    let gl_errs = state.logger.total_errors();
+                    match res {
+                        Ok((checks, max_err)) if gl_errs == 0 => {
+                            let msg = format!(
+                                "[BLEND-GPU-CHECK] PASS: {checks} channel readbacks matched CPU reference (max_err={max_err:.5}, GL_errors=0)"
+                            );
+                            println!("{msg}");
+                            state.logger.log_info(&msg);
+                            state.shutdown();
+                            event_loop.exit();
+                            return;
+                        }
+                        Ok((checks, max_err)) => {
+                            let msg = format!(
+                                "[BLEND-GPU-CHECK] FAIL: {checks} readbacks OK (max_err={max_err:.5}) but GL_errors={gl_errs}"
+                            );
+                            eprintln!("{msg}");
+                            state.logger.log_info(&msg);
+                            state.shutdown();
+                            std::process::exit(1);
+                        }
+                        Err(e) => {
+                            let msg = format!("[BLEND-GPU-CHECK] FAIL: {e}");
+                            eprintln!("{msg}");
+                            state.logger.log_info(&msg);
+                            state.shutdown();
+                            std::process::exit(1);
+                        }
+                    }
+                }
                 self.state = Some(state);
             }
             Err(err) => {
@@ -3272,11 +3347,14 @@ fn parse_cli_args() -> Result<CliConfig, String> {
         // Light-Load Rules: default to 1280x720 per deck during development.
         deck_width: 1280,
         deck_height: 720,
+        window_width: 1440.0,
+        window_height: 860.0,
         measure_gpu: false,
+        verify_blend_gpu: false,
         auto_exit_secs: None,
         test_res_toggles: 0,
         test_projector_windowed: false,
-        log_path: PathBuf::from("logs").join("stage_4b2.log"),
+        log_path: PathBuf::from("logs").join("stage_4b2b.log"),
     };
 
     let mut args = std::env::args().skip(1);
@@ -3318,6 +3396,22 @@ fn parse_cli_args() -> Result<CliConfig, String> {
                     .map_err(|_| format!("Invalid height `{h_str}`"))?;
             }
             "--measure-gpu" => cfg.measure_gpu = true,
+            "--verify-blend-gpu" => cfg.verify_blend_gpu = true,
+            "--window-size" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "--window-size requires WxH (e.g. 1280x720)".to_string())?;
+                let (w_str, h_str) = val
+                    .split_once('x')
+                    .or_else(|| val.split_once('X'))
+                    .ok_or_else(|| format!("Invalid --window-size `{val}` (expected WxH)"))?;
+                cfg.window_width = w_str
+                    .parse::<f64>()
+                    .map_err(|_| format!("Invalid window width `{w_str}`"))?;
+                cfg.window_height = h_str
+                    .parse::<f64>()
+                    .map_err(|_| format!("Invalid window height `{h_str}`"))?;
+            }
             "--auto-exit-secs" => {
                 let val = args
                     .next()

@@ -9,10 +9,10 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 ## What Works Today
 
 - **Dual Independent MilkDrop Decks (Deck A & Deck B):** Two isolated `libprojectM 4.1.8` OpenGL 3.3 Core instances rendering simultaneously with zero visual bleed.
-- **Live GPU Mixer & Master Preview:** Real-time crossfader (`0.0` to `1.0`, double-click to center), **`ON-AIR` / `MIXED` / `CUE`** deck indicators, and 5 blend modes:
-  - `Crossfade`, `Additive`, `Multiply`, `Difference`, and `Luma Key`
-- **Emergency Blackout:** Smooth `0.4 s` fade-to-black panic toggle (`Backspace`) on the Master output.
-- **Live Windows System Audio (WASAPI Loopback):** Captures music playing out of Windows speakers/headphones/USB audio interfaces via a lock-free ring buffer, with live **Audio Source** switching (`Live WASAPI` ↔ `Test Audio`), an **unplug-safe Audio Device dropdown** with non-blocking background reconnect and one-click **`Retry`** on `DEVICE LOST`, and automatic silence handling.
+- **Live GPU Mixer & Master Preview:** Independent vertical visibility level faders per deck (`0%` = black to `100%` = full, double-click sets `100%` and never blacks out), **`ON-AIR` / `MIXED` / `CUE`** deck indicators, **`DARK`** Master pill when both decks are `<= 5%`, **`Solo A` / `Both` / `Solo B`** quick-cut buttons, and 5 blend modes:
+  - `Mix`, `Additive`, `Multiply`, `Difference`, and `Luma Key`
+- **Emergency Blackout:** Smooth `0.4 s` fade-to-black panic toggle (`Backspace` / MIDI `Mute`) on the Master output (preserves both deck levels underneath).
+- **Live Windows Audio Inputs & Loopback (`4A`):** Captures both Windows system audio (`[Loopback]`) and external Line-In / USB audio interfaces (`[Input]`) via a lock-free ring buffer, with live **Audio Source** switching (`Live WASAPI` ↔ `Test Audio`), an **unplug-safe Audio Device dropdown** with non-blocking reconnect and one-click **`Retry`** on `DEVICE LOST`, a compact Top Bar **Trim Gain** slider (`-24 dB` to `+24 dB`), separate pre-gain hardware **`CLIP`** and post-gain **`OVER`** badges, and an Input-only Windows Mic Privacy warning (`MIC BLOCKED?`).
 - **Runtime Resolution Toggle (`720p` ↔ `1080p`):** Switch both decks and the Master FBO cleanly between `1280x720` and `1920x1080` live in the Top Bar with zero OpenGL errors.
 - **Borderless Fullscreen Projector Output:** Open a clean, cursor-hidden borderless fullscreen output on any external monitor or projector (plus a `1280x720` Windowed Preview option), using GPU-only cross-context fence sync, aspect-preserving letterboxing, forwarded hotkeys, and a Single-VSync rule so dual windows hold locked `60.0–60.1 FPS` (`logs/stage_2b.log`, *provisional, laptop-limited*).
 - **Keyboard-First Controls & Unified Control Bus:** Every live control reads and writes normalized values (`0.0` to `1.0`) through `mappings.json`. Remap any key in the app (**`Keys`** button), including UK/European ISO `\` keyboard support.
@@ -27,8 +27,9 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 - **Two Live GPU Effect Racks with Traktor-Style Routing (`A` / `B` / `M`):**
   - **FX1 (Color & Geometry):** Luminance-preserving **Hue Shift (`0°–360°`)**, **Mirror / Kaleidoscope (`[C]`, `2x`–`8x`)**, and **Color Invert (`[X]`)**.
   - **FX2 (Performance & Punch):** BPM-synced (or `12 Hz`) **Strobe (`[Z]`)**, independent per-target **Frame Freeze (`[V]`)** with live FX1/Strobe on top, and **Beat Zoom-Punch** synced to `Space` / Auto-Pulse.
-  - Route **FX1** and **FX2** independently to **Deck A**, **Deck B**, **`A + B`**, or **Master** (from the FX bar or column headers) with **live Cue-deck FX previews** before moving the crossfader.
-- **Hot-Preset Banks (`1`–`4` Deck A, `5`–`8` Deck B):** 4 instant-recall pads per deck saved to local `hot_banks.json`, with Load Safety (`Ctrl+1..8` Force On-Air, `Shift+1..8` Hard Cut) and right-click assign/clear menus.
+  - Route **FX1** and **FX2** independently to **Deck A**, **Deck B**, **`A + B`**, or **Master** (from the FX bar or column headers) with **live Cue-deck FX previews** even when a deck's level fader is at `0%`.
+- **Hot-Preset Banks (`1`–`4` Deck A, `5`–`8` Deck B):** 4 instant-recall pads per deck saved to local `hot_banks.json`, with Load Safety (`Ctrl+1..8` or MIDI `Device` + pad to Force On-Air, `Shift+1..8` Hard Cut) and right-click assign/clear menus.
+- **USB MIDI Controller Support & MIDI Learn (`4B-2` / `4B-2b`):** Non-blocking `midir 0.11.1` engine with a verified **Novation Launch Control XL MK2** default profile (User Template #1, `Ch 1`, symmetric 8 faders with Fader 4 = Deck A Level and Fader 5 = Deck B Level), Soft Takeover (Pickup) with amber slider ticks, last-seen MIDI channel display, explicit **MIDI Learn** tab in `mappings.json` (schema v2 with automatic timestamped backup on v1 → v2 migration), and hot-unplug momentary FX release.
 
 ---
 
@@ -39,8 +40,8 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 | **Milestone 1** | Dual `libprojectM 4.1.8` OpenGL engine + WASAPI Loopback audio + lock-free ring buffer | **Complete** |
 | **Milestone 2 (`2A-1` – `2B`)** | Control Bus, dark-venue `egui` console, GPU mixer (5 blend modes + Blackout), remappable keys, 10k-preset browser + Favorites/Playlists, Top Bar audio switcher & `720p`/`1080p` toggle, Borderless Fullscreen Projector Output | **Complete** |
 | **Milestone 3 (`3A` – `3D`)** | Per-deck 3-band Visual EQ + Kills (`Q`/`W`/`E`, `I`/`O`/`P`), Beat Pulse (`Space`) + Tap Tempo (`T`) + Auto-Pulse, 2 GPU Effect Racks with Traktor `A`/`B`/`M` routing, Hot-Preset Banks (`1`–`8`, `hot_banks.json`) | **Complete** |
-| **Milestone 4** | **4A:** Audio input devices (Line-In / USB interfaces in existing dropdown + compact Trim Gain, raw `CLIP` & post-gain `OVER`) · **4B:** USB MIDI (`midir`) + MIDI Learn + Soft Takeover (Novation Launch Control XL) | **In Progress (`4A`)** |
-| **Post-M4 Polish** | **Scenes** (matched Deck A + B pairs in `playlists.json`), **Hide Preset** flag, **Session Restore**, **`4B-3` LED feedback**, **`--preflight`** pre-gig check, and **Portable Release Folder** *(if needed for Windows testing)* | Planned |
+| **Milestone 4** | **4A:** Audio inputs + Trim + `CLIP`/`OVER` (Done) · **4B-1/4B-2:** USB MIDI + MIDI Learn + Soft Takeover (Verified) · **4B-2b:** Per-Deck Vertical Level Faders (Built) · **4B-3:** Launch Control XL LED feedback (Next) | **In Progress (`4B-2b`)** |
+| **Post-M4 Polish** | **Scenes** (matched Deck A + B pairs + optional smooth `deck_levels` in `playlists.json`), **Hide Preset** flag, **Session Restore**, **Master level knob** (backlog), **`--preflight`** pre-gig check, and **Portable Release Folder** *(if needed for Windows testing)* | Planned |
 | **Later Milestone** | **Video Output & macOS Port:** swappable `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, opt-in NDI for Resolume), per-deck RGB gain (`#1`), and macOS port (see [docs/issue_triage.md](docs/issue_triage.md)) | Planned |
 
 For full architecture notes, benchmarks, and UI specifications, read [docs/project_research_and_design.md](docs/project_research_and_design.md).
@@ -125,12 +126,13 @@ All live shortcuts can be remapped inside the app via the top-bar **`Keys`** but
 
 | Key | Action |
 | :--- | :--- |
-| **`[`** / **`\`** / **`]`** | Crossfader: Cut Deck A (`100% A`) / Center (`50/50`) / Cut Deck B (`100% B`) |
-| **`←`** / **`→`** | Nudge crossfader left / right (`5%` steps; hold to slide smoothly) |
-| **`M`** | Cycle GPU blend mode (`Crossfade` → `Additive` → `Multiply` → `Difference` → `Luma Key`) |
-| **`Backspace`** | Toggle **Emergency Blackout** (`0.4 s` smooth fade to/from black) |
+| **`[`** / **`\`** / **`]`** | Quick Mix: **Solo Deck A** (`A 100% / B 0%`) / **Both Full** (`A 100% / B 100%`) / **Solo Deck B** (`A 0% / B 100%`) |
+| **`R`** / **`F`** | Deck A Level: Fade Up / Fade Down (`5%` steps; hold to fade smoothly) |
+| **`U`** / **`J`** | Deck B Level: Fade Up / Fade Down (`5%` steps; hold to fade smoothly) |
+| **`M`** | Cycle GPU blend mode (`Mix` → `Additive` → `Multiply` → `Difference` → `Luma Key`) |
+| **`Backspace`** | Toggle **Emergency Blackout** (`0.4 s` smooth fade to/from black; keeps deck levels underneath) |
 | **`↑`** / **`↓`** | Select previous / next preset row in the filtered browser list |
-| **`Enter`** | Load selected preset into whichever deck is off-air (`CUE`, `<= 5%` weight). Hold **`Shift`** for Hard Cut |
+| **`Enter`** | Load selected preset into whichever deck is off-air (`CUE`, level `<= 5%`; if both are `CUE`, loads Deck A). Hold **`Shift`** for Hard Cut |
 | **`A`** / **`B`** | Load selected preset into Deck A / Deck B (blocked if live; use **`Ctrl+A`** / **`Ctrl+B`** to force load; add **`Shift`** for Hard Cut) |
 | **`Q`** / **`W`** / **`E`** | Deck A Visual EQ: Bass / Mid / Treble Kill toggle |
 | **`I`** / **`O`** / **`P`** | Deck B Visual EQ: Bass / Mid / Treble Kill toggle |
@@ -142,8 +144,8 @@ All live shortcuts can be remapped inside the app via the top-bar **`Keys`** but
 
 ### Load Safety Rules
 
-- **`CUE`** (`<= 5%` crossfader weight): Loads immediately on one click or keypress.
-- **`ON-AIR`** (`>= 95%`) or **`MIXED`** (`5%–95%`): Protected. Clicking `[Load A]`, `[Load B]`, `< Prev`, or `Next >` arms a yellow **`CONFIRM?`** state for 3 seconds; click again to confirm.
+- **`CUE`** (deck level `<= 5%`): Off-air / black. Loads immediately on one click or keypress.
+- **`ON-AIR`** (deck level `> 5%` while the other deck is `<= 5%`) or **`MIXED`** (both deck levels `> 5%`): Protected. Clicking `[Load A]`, `[Load B]`, `< Prev`, `Next >`, or a filled Hot-Bank pad arms a yellow **`CONFIRM?`** state for 3 seconds; click again to confirm. On keyboard use **`Ctrl`**; on MIDI hold **`Device`** + pad.
 
 ---
 

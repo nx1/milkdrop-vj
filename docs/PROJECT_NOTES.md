@@ -1,9 +1,9 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-11-24 — Stage `4A` Verified; Stage `4B-1` MIDI Probe Built)**
-> - **Milestones 1, 2, 3, & Stage `4A`:** Complete and verified (`0` GL errors across all stages). Stage `4A` verified Windows 11 25H2 Mic Privacy returns `E_ACCESSDENIED` (`0x80070005`) on Input open (zero-buffer case did not occur) and confirmed `59.4–59.6 FPS` steady with `0` GL errors; Test 1 live-signal level check on USB Audio CODEC is logged as an open retest item (#12).
-> - **Stage `4B-1` (Verified — `logs/midi_probe.log`, `3,569` messages, `35.66 s`):** Confirmed exact Windows WinMM ports (`Launch Control XL` / `MIDIIN2` / `MIDIOUT2`), verified all 36 CCs (`13–20`, `29–36`, `49–56`, `77–84`, arrows `104–107`) and 20 Notes (`41–44`, `57–60`, `73–76`, `89–92`, side `105–108`) on `Ch 1`, and verified MK1/MK2 SysEx template-change frame `F0 00 20 29 02 11 77 08 F7` (Factory Template 1).
-> - **Next Step (Waiting on User):** Confirm hardware model label + preferred default template channel (`Ch 1` User Template 1 vs. `Ch 9` Factory Template 1), then start **Stage `4B-2`** (MIDI engine, MIDI Learn, Soft Takeover, Load Safety modifier, hot-plug safety).
+> **Where We Are Now (Updated 2026-11-28 — Stage `4B-2b` Built: Per-Deck Vertical Level Faders)**
+> - **Milestones 1, 2, 3, Stage `4A`, & Stage `4B-1`/`4B-2`:** Complete and verified (`0` GL errors across all stages; `4B-2` verified for tested controls over a `1,550.01 s` / `25.8 min` run in `logs/stage_4b2.log`, `59.57 FPS` avg, `WS 80.6 -> 141.4 MiB`, `PC 229.2 -> 312.8 MiB`, provisional, laptop-limited). Remaining untested `4B-2` items will be tested alongside `4B-2b`.
+> - **Stage `4B-2b` (Built, Ready for Desktop Verification):** Removed the crossfader completely and replaced it with two independent vertical deck level faders (`deck_a.level`, `deck_b.level`), renamed Mode 0 to `Mix` (index 0), implemented continuous Luma Key + NaN-guarded blend formulas verified on both CPU (`42/42` unit tests, 0 warnings) and GPU (`--verify-blend-gpu`: `300/300` readbacks matched within `0.00196`, `0` GL errors), added `Solo A`/`Both`/`Solo B`, `R`/`F`/`U`/`J` nudges, `DARK` Master pill, safe `100%`-only double-click, and one-time `mappings.json` v1 → v2 migration with timestamped backup.
+> - **Next Step (Waiting on User Verification):** Verify Stage `4B-2b` + remaining `4B-2` items on desktop, then proceed to **Stage `4B-3`** (Launch Control XL LED feedback), **Scenes**, **Hide Preset + Session Restore**, and **`--preflight`**. Backlog includes **Master level knob**.
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -410,7 +410,9 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
 5. **Projector output:** Verify which GPU drives the external display, measure lag, and check VSync behavior across two windows.
 6. **Full preset library scan time:** Measure background scan and cache-build time across the full ~9,795-preset `presets-cream-of-the-crop` pack.
 7. **Resolution toggle stress test — DONE (provisional, laptop-limited):** Completed **24 consecutive live `720p ↔ 1080p` toggles** in `logs/stage_2a5.log` with **`0` GL errors** and flat `124.5 MiB` working set (re-verify on stronger hardware / non-NVIDIA GPU when available).
-8. **1-hour+ live soak with full Milestone 3 pipeline:** Run for `>= 60 minutes` with live audio, Visual EQ active, FX1/FX2 routed across Deck A, Deck B, and Master, Borderless Fullscreen Projector open, and periodic preset + Hot-Bank switching (log FPS, memory drift, GL errors, thermals).
+8. **1-hour+ live soak with full Milestone 3 pipeline *(Partial result recorded — provisional, laptop-limited)*:**
+   - *Partial result (`logs/stage_4b2.log`, 2026-11-28, `1,550.01 s` / `25.8 min`, `92,341` frames, `1280×720` decks, live WASAPI + MIDI, Projector OFF during most of run):* **`Avg FPS: 59.57`**, **`Total GL errors: 0`**, memory `WorkingSet 80.6 → 141.4 MiB` (`124.2 → 141.4 MiB` after startup scan settled), `PrivateCommit 229.2 → 312.8 MiB` (held flat at `141.3–141.4 MiB WS` / `312.8 MiB PC` over the final 2+ minutes).
+   - *Still needed on better hardware:* Full `>= 60 minute` soak with Visual EQ active, FX1/FX2 routed everywhere, Borderless Fullscreen Projector open continuously, periodic preset + Hot-Bank switching, and thermal/clock logging.
 9. **`1920×1080` timings with both FX racks active and Projector open:** Measure per-deck `GL_TIME_ELAPSED`, 3-pass `GpuMixer` + Freeze cost, and steady-state dual-window FPS at `1080p`.
 10. **Projector lag measurement:** Measure Console-to-Projector glass-to-glass lag by placing the laptop display and external projector side-by-side, filming both at `240 fps` on a high-speed phone camera (or using a photodiode latency tester) while triggering an instant single-frame visual event (such as `Invert [X]` or `Strobe [Z]`), and counting the frame difference (`frames / 240 × 1000 ms`).
 11. **Non-NVIDIA GPU verification (AMD / Intel — e.g., friend's machine):** Test shared WGL pbuffer contexts, `glFenceSync`/`glWaitSync`, `GL_TIME_ELAPSED` timer queries, `EguiGlRenderer` (`glBufferSubData`), and runtime resolution toggles on non-NVIDIA drivers to confirm zero GL errors and no driver-specific regressions.
@@ -838,4 +840,44 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
   - Auto-connected live to hardware: `[MIDI] MIDI connected: Launch Control XL`.
   - `mappings.json` auto-upgraded to `35 keys, 35 MIDI`.
   - `Frames=358`, `Avg FPS=59.55` (`60.1 FPS` steady at `t=5.0s`), `DeckA=0.78 ms`, `DeckB=1.04 ms`, **`Total GL errors: 0`**, clean exit.
-- **Next step (waiting on user):** Run the `<= 60s` Launch Control XL MK2 desktop verification checklist (faders, Soft Takeover pickup, Hot Banks + `Device` Load Safety, Kills, Strobe/Freeze, Arrows, MIDI Learn, and unplug/replug test).
+- **Stage `4B-2` Desktop Verification Results (`logs/stage_4b2.log`, `1,550.01 s`, `92,341` frames — provisional, laptop-limited):**
+  - **Stability & metrics:** **`Avg FPS: 59.57`**, **`Total GL errors: 0`** across 25.8 minutes of live operation; Deck A avg `0.86 ms`, Deck B avg `0.76 ms`; async Blank PBO avg `215.7 us`; WASAPI `audio_age` avg `21.75 ms`; memory `WS 80.6 -> 141.4 MiB`, `PC 229.2 -> 312.8 MiB`.
+  - **Verified on Launch Control XL MK2 (User Template #1, `Ch 1`):**
+    - Selecting User Template #1 switches readout to `MIDI Ch1`.
+    - Fader 4 Crossfader; Faders 1–3 Deck A EQ.
+    - Knob Row 1: Col 1 Hue, Col 2 Kaleidoscope, Col 4 Input Trim, Col 5 Beat Strength.
+    - Side buttons: `Mute` Blackout, `Solo` Tap Tempo, `Record Arm` Beat Pulse.
+    - Arrows: Up/Down preset browse, Right arrow holds Invert.
+    - Track Focus pads 1–3 load Deck A Hot Banks; Load Safety blocks on-air load and holding `Device` overrides it.
+    - MIDI Learn remapping from the Keys & MIDI modal (saved to `mappings.json`).
+    - Holding Strobe and unplugging USB releases Strobe cleanly (`[MIDI] MIDI controller unplugged: Launch Control XL`).
+  - **Not yet tested:** Deck B faders 6–8, EQ kills, Freeze, Left arrow (Blend Mode cycle), 4th Hot-Bank pad, Deck B Hot-Bank pads, and replug auto-reconnect.
+- **Next step (Design First — Waiting on User Approval):** Design replacing the crossfader with independent per-deck vertical level faders (`Deck A Level` and `Deck B Level`) before Stage `4B-3` (LED feedback).
+
+---
+
+## Entry 25 — 2026-11-28: Milestone 4 Stage `4B-2b` Built (Per-Deck Vertical Level Faders, `Mix` Mode 0, GPU Blend Check, & `mappings.json` v2 Migration)
+
+### What Was Built (Zero Warnings, `42/42` Unit Tests Passed)
+- **Complete Crossfader Removal & Two-Level Blend Engine (`src/mixer.rs`):**
+  - Removed `mixer.crossfader`, `u_crossfader`, `DeckAirState::from_weight`, `Cut A`/`Center`/`Cut B`, and `←`/`→` crossfader nudges across code, tests, profiles, and docs.
+  - Replaced with independent `deck_a.level` and `deck_b.level` (`u_level_a`, `u_level_b`, `0.0` = black → `1.0` = 100% visible) and renamed Mode 0 from `Crossfade` to **`Mix`** (kept at index `0`).
+  - Added continuous Luma Key (`effective_mask = mix(1.0, smoothstep(0.08, 0.35, luma(B)), smoothstep(0.0, 0.20, a)) * b; return mix(A * a, B, effective_mask);`) and explicit `hi <= 1e-5` / `max(sum, 1e-5)` NaN guards across all 5 blend modes.
+  - Added `DeckAirState::from_levels(my_level, other_level)` (`CUE <= 0.05`, `ON-AIR` when `> 0.05` and other `<= 0.05`, `MIXED` when both `> 0.05`).
+  - Added CPU reference function `blend_decks_cpu()` with unit tests for all 5 modes at `(0,0)`, `(1,0)`, `(0,1)`, `(1,1)`, `(0.5,0.5)`, tiny near-zero NaN guards, and 100-step continuity sweeps across every axis and diagonal.
+  - Added `--verify-blend-gpu` (2×2 RGBA8 textures with 4 distinct test pixels across all 5 modes × 5 level pairs = `300` RGB channel readbacks): **PASS (`max_err = 0.00196`, `GL_errors = 0`)**.
+- **Vertical Deck Level Faders, Quick Cuts, & Layout Fix (`src/ui.rs`, `src/main.rs`):**
+  - Added inboard vertical level fader strips (`%` label + vertical slider + deck letter + horizontal amber Soft Takeover pickup tick) beside Deck A's and Deck B's 16:9 previews; double-clicking ALWAYS sets level to **`100%`** (never `0%`).
+  - Replaced `Cut A`/`Center`/`Cut B` with **`Solo A [[]`**, **`Both [\]`**, **`Solo B []]`**; added **`R`/`F`** (Deck A) and **`U`/`J`** (Deck B) smooth held-key level nudges (`MappingMode::Nudge`); added amber **`DARK`** pill on Master when both levels are `<= 5%` and Blackout is OFF.
+  - Caught and fixed a pre-existing width overflow on filled Hot-Bank pads (`add_sized` + exact char truncation) and tightened `preview_h_from_stage` (`stage_h - 168.0`) during real-run layout testing.
+- **Safe `mappings.json` Schema v2 Migration (`src/control/mod.rs`, `midi_profiles/novation_launch_control_xl_mk2.json`):**
+  - Bumped `CURRENT_SCHEMA_VERSION = 2` and updated Launch Control XL MK2 defaults to symmetric 8 faders (`CC 80 = deck_a.level`, `CC 81 = deck_b.level`; `36` bindings total).
+  - Always writes a timestamped backup (`mappings.json.bak-<YYYYMMDD-HHMMSS>`) before migrating v1 → v2 and aborts if the backup fails; preserves all custom keyboard remaps and MIDI Learn bindings (verified by 3 new unit tests + live migration of local `mappings.json` → backup `mappings.json.bak-20261128-120308`, `37 keys, 7 MIDI` preserved).
+- **Docs & Backlog Updated:** Updated `README.md`, `AGENTS.md`, `docs/project_research_and_design.md` (Sections 13–15, including `deck_levels` Scenes spec), `.agents/skills/control-bus-and-ui/SKILL.md`, and recorded the `1,550.01 s` (`25.8 min`) `logs/stage_4b2.log` memory result (`WS 80.6 -> 141.4 MiB`, `PC 229.2 -> 312.8 MiB`) as a partial result under Retest item #8 (provisional, laptop-limited). Added **Master level knob** to the backlog.
+
+### Real-Run Verification (Release, `--audio-source test`, provisional, laptop-limited)
+- **GPU 2×2 Blend Check (`--verify-blend-gpu`):** `300/300` channel readbacks matched CPU reference (`max_err = 0.00196`, **`Total GL errors: 0`**).
+- **`1280×720 pt` (6s sanity check & equivalent to `1920×1080` at `150%` Windows scale):** `col_w=414.7pt`, `deck_a/b=416.2×297.0pt` (`<= 300pt` inner stage), `master=414.7×271.0pt`, `browser_h=272.0pt`, `Avg FPS = 59.28`, `DeckA 0.55 ms`, `DeckB 1.06 ms`, **`Total GL errors: 0`**.
+- **`1536×864 pt` (3s check, equivalent to `1920×1080` at `125%` Windows scale):** `col_w=500.0pt`, `deck_a/b=501.6×330.6pt` (`<= 333.6pt` inner stage), `master=500.0×304.6pt`, `browser_h=382.4pt`, **`Total GL errors: 0`**.
+- **`1920×1080 pt` (3s check, `100%` scale):** `col_w=628.0pt`, `deck_a/b=628.0×417.0pt` (`<= 420.0pt` inner stage), `master=628.0×391.0pt`, `browser_h=512.0pt`, **`Total GL errors: 0`**.
+- **Next step (waiting on user):** Run the Stage `4B-2b` desktop checklist (plus remaining untested `4B-2` controls), then move to **Stage `4B-3`** (LED feedback).

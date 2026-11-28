@@ -14,7 +14,7 @@ For full background, design specs, and benchmarks, see [docs/project_research_an
 - **Milestone 1 (Complete):** Dual isolated `libprojectM 4.1.8` OpenGL 3.3 Core decks + native Windows WASAPI Loopback audio capture via a lock-free SPSC ring buffer.
 - **Milestone 2 (Complete — All 6 Sub-Stages Verified on Desktop):**
   - `2A-1` **Done:** Control Bus (`0.0..=1.0`) + `mappings.json`, dark-venue `egui 0.37` console, custom zero-leak GL renderer (`src/egui_renderer.rs`), OpenGL 5.3 fence sync, non-blocking `GL_TIME_ELAPSED` deck timers, async `32x18` PBO blank-deck detector, `[LOAD-STALL]` logging.
-  - `2A-2` **Done:** `GpuMixer` FBO (`src/mixer.rs`), Master preview, 5 blend modes (`Crossfade`, `Additive`, `Multiply`, `Difference`, `Luma Key`), crossfader + double-click center, `ON-AIR`/`MIXED`/`CUE` badges, 2-click Load Safety, `0.4 s` smooth Emergency Blackout (`Backspace`).
+  - `2A-2` **Done:** `GpuMixer` FBO (`src/mixer.rs`), Master preview, 5 blend modes (`Mix`, `Additive`, `Multiply`, `Difference`, `Luma Key`), `ON-AIR`/`MIXED`/`CUE` badges, 2-click Load Safety, `0.4 s` smooth Emergency Blackout (`Backspace`). *(Original crossfader was replaced by independent per-deck level faders in `4B-2b`.)*
   - `2A-3` **Done:** Remappable keyboard routing via Control Bus + Focus Model (`/` Typing Mode, `Esc`, `↑`/`↓`, `Enter`, `A`/`B`/`Shift`/`Ctrl`) + in-app `Keys` remap modal + UK ISO `KeyCode::IntlBackslash` fix.
   - `2A-4` & `2A-4b` **Done:** Background `preset-scanner` thread + `preset_cache.json` (with 1,000-file checkpoints), live Search / `Weight:` / `Folder:` filters, virtualized `ScrollArea::show_rows` (handles 9,800+ presets cleanly), Favorites (`*` / `FAV`) & ordered Curated Playlists (`playlists.json`).
   - `2A-5` **Done:** Top bar — live audio device dropdown (non-blocking background capture-thread restart, unplug-safe), `Live WASAPI` ↔ `Test Audio` switch, and runtime `1280x720` ↔ `1920x1080` deck resolution toggle.
@@ -25,9 +25,11 @@ For full background, design specs, and benchmarks, see [docs/project_research_an
   - `3C` & `3C+` **Done:** Two live GPU Effect Racks (`FX1` Hue/Kaleidoscope `[C]`/Invert `[X]` + `FX2` BPM Strobe `[Z]`/Freeze `[V]`/Beat Zoom-Punch) with Traktor-style per-unit routing (`A` / `B` / `M`), 3-pass `GpuMixer` with live Cue-deck FX previews and independent Freeze FBOs (`Deck A`, `Deck B`, `Master`), and focus-loss momentary key safety.
   - `3D` **Done:** Hot-Preset Banks (`1`–`4` Deck A, `5`–`8` Deck B) persisted in `hot_banks.json` (`src/hot_banks.rs`), with Load Safety (`Ctrl+1..8` Force On-Air, `Shift+1..8` Hard Cut) and right-click assign/clear menus.
 - **Milestone 4 (In Progress):**
-  - `4A` **(Active):** Audio input devices (`[Input]` + `[Loopback]` in existing dropdown, compact Top Bar Trim Gain, raw `CLIP` & post-gain `OVER`, Input-only mic-privacy warning, `#[cfg(windows)]` seams).
-  - `4B`: USB MIDI (`midir`) with Novation Launch Control XL (`4B-1` console probe -> `4B-2` MIDI Learn, Soft Takeover, Load Safety modifier -> `4B-3` optional LED feedback).
-- **Post-M4 Approved Order:** Scenes (matched Deck A + B pairs in `playlists.json`) -> Hide Preset + Session Restore -> `4B-3` LEDs -> `--preflight` -> Portable Windows release zip (if needed). See [docs/issue_triage.md](docs/issue_triage.md) for triaged GitHub issues `#1`–`#12`.
+  - `4A` **Verified:** Audio input devices (`[Input]` + `[Loopback]` in existing dropdown, compact Top Bar Trim Gain, raw `CLIP` & post-gain `OVER`, Input-only mic-privacy warning, `#[cfg(windows)]` seams).
+  - `4B-1` & `4B-2` **Verified (for tested items):** Listen-only MIDI probe (`midi_test.exe`) + non-blocking `midir 0.11.1` engine, Launch Control XL MK2 profile (`Ch 1`), CC coalescing, Soft Takeover (Pickup), Load Safety `Device` modifier, MIDI Learn, and unplug safety.
+  - `4B-2b` **Built (Current):** Replaced the crossfader completely with two independent vertical deck level faders (`deck_a.level`, `deck_b.level`), renamed Mode 0 to `Mix` (index 0), updated `DeckAirState::from_levels`, added `Solo A`/`Both`/`Solo B` + `R`/`F`/`U`/`J` nudges + `DARK` Master pill, added `mappings.json` schema v2 migration with mandatory timestamped backup, and added CPU + 2x2 GPU blend verification (`--verify-blend-gpu`).
+  - `4B-3` **Next:** Optional Launch Control XL MK2 LED feedback via SysEx.
+- **Post-M4 Approved Order:** Scenes (matched Deck A + B pairs + optional smooth `deck_levels` in `playlists.json`) -> Hide Preset + Session Restore -> `--preflight` -> Portable Windows release zip (if needed). Backlog also includes a **Master level knob** (`master.level`). See [docs/issue_triage.md](docs/issue_triage.md) for triaged GitHub issues `#1`–`#12`.
 - **Later Milestone (Planned):** Cross-platform `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, opt-in NDI for Resolume), per-deck RGB gain (`#1`), and macOS port.
 
 ---
@@ -57,7 +59,7 @@ These rules exist because each one solved a real, measured bug on Windows / Open
 6. **UI Layout, Keyboard, & Safety Contracts (`src/ui.rs`, `src/main.rs`):**
    - All UI sizes are `egui` logical points (`pt`), never raw pixels. Support minimum `1280x720 pt` and design `1920x1080 pt` without cutting off controls (Section 13 of design doc).
    - Keep UK/European ISO keyboard support (`KeyCode::IntlBackslash` -> `"Backslash"`, UK `#` -> `"Hash"`).
-   - Keep Load Safety on `ON-AIR` (`w >= 0.95`) and `MIXED` (`0.05 < w < 0.95`) decks: 2-click 3-second `CONFIRM?` on mouse; `Ctrl` override on keyboard; `Shift` = Hard Cut.
+   - Keep Load Safety on `ON-AIR` (`level > 0.05` while other `<= 0.05`) and `MIXED` (both levels `> 0.05`) decks (`CUE` = `level <= 0.05`): 2-click 3-second `CONFIRM?` on mouse; `Ctrl` override on keyboard; `Device` + pad override on MIDI; `Shift` = Hard Cut. Double-clicking a deck level fader ALWAYS sets it to `100%` (never `0%`).
    - Pause all live performance hotkeys whenever Search Typing Mode or any modal (`Keys`, `Playlists`) is open. `Esc` exits modes/modals and NEVER quits the app.
 
 ---

@@ -9,12 +9,12 @@ Follow these conventions whenever adding or modifying controls, shortcuts, or UI
 
 ## 1. Control Bus First (`src/control/mod.rs`)
 
-Every live performance control (crossfader, blend mode, blackout, future Visual EQ, Effect Racks, Beat Pulse, Hot-Preset Banks, and MIDI) MUST flow through `ControlBus`:
-- Add a canonical dot-separated constant in `control::param` (e.g., `"mixer.crossfader"`, `"deck_a.eq.bass"`).
+Every live performance control (deck levels, solo/both cuts, blend mode, blackout, Visual EQ, Effect Racks, Beat Pulse, Hot-Preset Banks, Input Trim, and USB MIDI) MUST flow through `ControlBus`:
+- Add a canonical dot-separated constant in `control::param` (e.g., `"deck_a.level"`, `"deck_b.level"`, `"deck_a.eq.bass"`).
 - Store continuous and boolean state normalized in **`0.0..=1.0`** (`>= 0.5` = `true`).
-- Discrete selectors (like 5 blend modes) map evenly across `0.0..=1.0` via `get_discrete_index()` / `cycle()`.
+- Discrete selectors (like 5 blend modes: `Mix`, `Additive`, `Multiply`, `Difference`, `Luma Key`) map evenly across `0.0..=1.0` via `get_discrete_index()` / `cycle()`.
 - One-shot actions use `bus.trigger(target, hard_cut, force_on_air)` and are drained once per frame in `ConsoleState::process_bus_triggers()`.
-- Any default keyboard shortcut goes into `MappingsConfig::default()` (`mappings.json` schema v1) with a plain-language `action_description()` so the in-app **`Keys`** modal can display and remap it automatically.
+- Any default keyboard/MIDI shortcut goes into `MappingsConfig::default()` (`mappings.json` schema v2) with a plain-language `action_description()` so the in-app **`Keys`** modal (Keyboard + MIDI Learn tabs) can display and remap it automatically. Any future schema bump must create a timestamped backup (`mappings.json.bak-<date>`) first and abort if backup fails.
 
 ## 2. Keyboard & UK ISO Compatibility (`src/main.rs`)
 
@@ -39,10 +39,11 @@ Every live performance control (crossfader, blend mode, blackout, future Visual 
 
 ## 4. Load Safety & Destructive Guards
 
-- Air states derived strictly from `mixer.crossfader`:
-  - `ON-AIR`: deck weight `>= 0.95`
-  - `MIXED`: `0.05 < w < 0.95`
-  - `CUE`: `w <= 0.05` (safe off-air deck)
-- Any mouse load button (`Load A`, `Load B`, `< Prev`, `Next >`) on a protected deck (`w > 0.05`) MUST use `guarded_load_button` (2-click 3-second yellow `CONFIRM?`).
+- Air states derived strictly from `deck_a.level` and `deck_b.level` (`CUE_LEVEL_THRESHOLD = 0.05`):
+  - `CUE`: own level `<= 0.05` (safe off-air deck; 1-click/1-press load)
+  - `ON-AIR`: own level `> 0.05` and other deck `<= 0.05` (protected)
+  - `MIXED`: both deck levels `> 0.05` (both protected)
+- Any mouse load button (`Load A`, `Load B`, `< Prev`, `Next >`, filled Hot-Bank pad) on a protected deck (`level > 0.05`) MUST use `guarded_load_button` (2-click 3-second yellow `CONFIRM?`).
+- Double-clicking a deck level fader ALWAYS sets it to `100%` (never `0%`), preventing accidental blackouts.
 - Any destructive curation action (like deleting a playlist) also uses a 2-click `CONFIRM?` guard.
 - Never show unimplemented future controls as active; grey out upcoming stage placeholders with their stage tag or omit Milestone 3/4 controls until scheduled.

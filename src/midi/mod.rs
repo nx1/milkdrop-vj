@@ -817,7 +817,7 @@ mod tests {
 
     #[test]
     fn decodes_cc_note_on_off_and_pitch_bend_cleanly() {
-        // CC 80 (Crossfader) on Ch 1, value 127 -> norm 1.0, pressed = Some(true).
+        // CC 80 (Deck A Level) on Ch 1, value 127 -> norm 1.0, pressed = Some(true).
         let cc = decode_raw_midi(&[0xB0, 80, 127]).expect("decode CC");
         assert_eq!(cc.channel, 1);
         assert_eq!(cc.kind, MidiMsgKind::Cc);
@@ -902,8 +902,8 @@ mod tests {
         };
         let t0 = Instant::now();
 
-        // App crossfader is at 0.0 (Deck A); physical fader starts at 0.85 -> must NOT jump!
-        let r1 = st.process_at(fader, "mixer.crossfader", 0.85, 0.0, "Ch1 CC 80", t0);
+        // App Deck A level is at 0.0; physical fader starts at 0.85 -> must NOT jump!
+        let r1 = st.process_at(fader, "deck_a.level", 0.85, 0.0, "Ch1 CC 80", t0);
         match r1 {
             TakeoverOutcome::WaitingForPickup(hint) => {
                 assert_eq!(hint.direction_label(), "DOWN");
@@ -914,7 +914,7 @@ mod tests {
         // Moving down to 0.50 is still far from 0.0 -> still waiting.
         let r2 = st.process_at(
             fader,
-            "mixer.crossfader",
+            "deck_a.level",
             0.50,
             0.0,
             "Ch1 CC 80",
@@ -925,7 +925,7 @@ mod tests {
         // Entering deadband (0.02 <= 0.03) catches immediately!
         let r3 = st.process_at(
             fader,
-            "mixer.crossfader",
+            "deck_a.level",
             0.02,
             0.0,
             "Ch1 CC 80",
@@ -936,7 +936,7 @@ mod tests {
         // Subsequent sweeps apply immediately.
         let r4 = st.process_at(
             fader,
-            "mixer.crossfader",
+            "deck_a.level",
             0.35,
             0.02,
             "Ch1 CC 80",
@@ -944,10 +944,10 @@ mod tests {
         );
         assert_eq!(r4, TakeoverOutcome::Apply(0.35));
 
-        // Now mouse/keyboard cuts crossfader to 1.0! Physical fader is still near 0.35 -> must re-arm!
+        // Now mouse/Solo A jumps Deck A level to 1.0! Physical fader is still near 0.35 -> must re-arm!
         let r5 = st.process_at(
             fader,
-            "mixer.crossfader",
+            "deck_a.level",
             0.40,
             1.0,
             "Ch1 CC 80",
