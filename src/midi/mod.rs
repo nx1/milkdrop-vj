@@ -13,12 +13,16 @@
 //!   ports, releases dead connections cleanly on unplug, detects exclusive-port busy errors
 //!   (for example when Novation Components is open), and reconnects automatically on replug.
 
+pub mod lcxl_leds;
+
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use midir::{Ignore, MidiInput, MidiInputConnection};
+use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
+
+pub use lcxl_leds::LcxlLedSnapshot;
 
 /// Deadband (`0.0..=1.0`) within which a physical MIDI fader/knob catches the current bus value.
 pub const PICKUP_DEADBAND: f32 = 0.03;
@@ -429,10 +433,21 @@ impl MidiConnectionState {
     }
 }
 
+/// Current Launch Control XL MK2 LED feedback state reported to the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum MidiLedState {
+    #[default]
+    Inactive,
+    Active { port_name: String },
+    Disabled,
+    Unavailable { reason: String },
+}
+
 /// Status update emitted by the background MIDI worker thread to the main thread.
 #[derive(Debug, Clone)]
 pub struct MidiStatusUpdate {
     pub state: MidiConnectionState,
+    pub led_state: MidiLedState,
     pub ports: Vec<String>,
     pub selected_port: Option<String>,
     pub notice: Option<String>,
@@ -446,6 +461,8 @@ enum MidiCommand {
     SelectPort(String),
     Disconnect,
     RefreshPorts,
+    SetLedsEnabled(bool),
+    UpdateLeds(LcxlLedSnapshot),
     Shutdown,
 }
 
@@ -513,6 +530,14 @@ impl MidiInputEngine {
     pub fn refresh_ports(&self) {
         let _ = self.cmd_tx.send(MidiCommand::RefreshPorts);
     }
+
+    pub fn set_leds_enabled(&self, enabled: bool) {
+        let _ = self.cmd_tx.send(MidiCommand::SetLedsEnabled(enabled));
+    }
+
+    pub fn update_leds(&self, snapshot: LcxlLedSnapshot) {
+        let _ = self.cmd_tx.send(MidiCommand::UpdateLeds(snapshot));
+    }
 }
 
 impl Drop for MidiInputEngine {
@@ -566,14 +591,42 @@ fn is_port_busy_error(err: &str) -> bool {
         || low.contains("error 4")
 }
 
+fn is_launch_control_xl_port(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    low.contains("launch control xl") && !low.contains("midiin2") && !low.contains("midiout2")
+}
+
+fn open_lcxl_led_output() -> Result<(String, MidiOutputConnection), String> {
+    let midi_out =
+        MidiOutput::new("milkdrop-vj-leds").map_err(|e| format!("MIDI output init failed: {e}"))?;
+    let mut target: Option<(String, midir::MidiOutputPort)> = None;
+    for port in midi_out.ports() {
+        if let Ok(name) = midi_out.port_name(&port) {
+            if is_launch_control_xl_port(&name) {
+                target = Some((name, port));
+                break;
+            }
+        }
+    }
+    let Some((port_name, port)) = target else {
+        return Err("No Launch Control XL MIDI output port found".to_string());
+    };
+    let conn = midi_out
+        .connect(&port, "milkdrop-vj-lcxl-leds")
+        .map_err(|e| format!("Failed to open `{port_name}` LED output: {e}"))?;
+    Ok((port_name, conn))
+}
+
 fn open_midi_port(
     target_port_name: &str,
     event_tx: Sender<MidiInputEvent>,
+    template_tx: Sender<u8>,
 ) -> Result<MidiInputConnection<()>, (bool, String)> {
     let mut midi_in = MidiInput::new("milkdrop-vj-in")
         .map_err(|e| (false, format!("MIDI init failed: {e}")))?;
-    // Ignore SysEx/Time/ActiveSense on the performance input stream so clock floods never wake us.
-    midi_in.ignore(Ignore::All);
+    // Keep SysEx enabled so we can detect Launch Control XL template switches (`F0 .. 77 <tpl> F7`),
+    // while still ignoring MIDI Clock and Active Sense floods.
+    midi_in.ignore(Ignore::TimeAndActiveSense);
 
     let matching_port = midi_in
         .ports()
@@ -589,6 +642,10 @@ fn open_midi_port(
             &port,
             "milkdrop-vj-live",
             move |_stamp_us, msg, _| {
+                if let Some(tpl) = lcxl_leds::decode_lcxl_template_change_sysex(msg) {
+                    let _ = template_tx.send(tpl);
+                    return;
+                }
                 if let Some(ev) = decode_raw_midi(msg) {
                     let _ = event_tx.send(ev);
                 }
@@ -615,14 +672,25 @@ fn midi_worker_loop(
     status_tx: Sender<MidiStatusUpdate>,
     cmd_rx: Receiver<MidiCommand>,
 ) {
+    let (template_tx, template_rx) = mpsc::channel::<u8>();
     let mut desired = DesiredPort::Auto;
     let mut active_conn: Option<(String, MidiInputConnection<()>)> = None;
+    let mut active_led_out: Option<(String, MidiOutputConnection)> = None;
+    let mut leds_enabled = true;
+    let mut last_led_state = MidiLedState::Inactive;
+    let mut latest_led_snap = LcxlLedSnapshot::default();
+    let mut last_sent_leds: Option<[u8; lcxl_leds::LCXL_LED_COUNT]> = None;
+    let mut last_led_send_at = Instant::now() - Duration::from_secs(1);
+    let mut leds_dirty = false;
+
     let mut last_ports: Vec<String> = Vec::new();
     let mut last_state = MidiConnectionState::Disconnected;
     let mut last_retry_at = Instant::now() - Duration::from_secs(10);
+    let mut next_port_poll = Instant::now();
 
     let emit_status = |status_tx: &Sender<MidiStatusUpdate>,
                        state: &MidiConnectionState,
+                       led_state: &MidiLedState,
                        ports: &[String],
                        desired: &DesiredPort,
                        notice: Option<String>,
@@ -633,6 +701,7 @@ fn midi_worker_loop(
         };
         let _ = status_tx.send(MidiStatusUpdate {
             state: state.clone(),
+            led_state: led_state.clone(),
             ports: ports.to_vec(),
             selected_port,
             notice,
@@ -640,60 +709,200 @@ fn midi_worker_loop(
         });
     };
 
-    // Perform an immediate first scan/connect on startup.
-    let mut first_scan = true;
+    let clear_and_close_leds = |active_led_out: &mut Option<(String, MidiOutputConnection)>,
+                                last_sent_leds: &mut Option<[u8; lcxl_leds::LCXL_LED_COUNT]>,
+                                send_off: bool| {
+        if let Some((_, mut conn)) = active_led_out.take() {
+            if send_off {
+                let off_msg = lcxl_leds::build_lcxl_all_off_sysex(lcxl_leds::LCXL_USER_TEMPLATE_1);
+                let _ = conn.send(&off_msg);
+            }
+        }
+        *last_sent_leds = None;
+    };
 
     loop {
-        // Wait for either a user command or the periodic port-watch timer.
-        if first_scan {
-            first_scan = false;
-        } else {
-            match cmd_rx.recv_timeout(PORT_POLL_INTERVAL) {
-                Ok(cmd) => match cmd {
-                    MidiCommand::Shutdown => {
-                        drop(active_conn);
+        // Check for any Launch Control XL template switch notifications from the input callback.
+        while let Ok(tpl) = template_rx.try_recv() {
+            let tpl_name = lcxl_leds::format_lcxl_template_name(tpl);
+            if tpl == lcxl_leds::LCXL_USER_TEMPLATE_1 {
+                // Force full LED refresh whenever user returns to User Template #1!
+                last_sent_leds = None;
+                leds_dirty = true;
+            } else {
+                emit_status(
+                    &status_tx,
+                    &last_state,
+                    &last_led_state,
+                    &last_ports,
+                    &desired,
+                    Some(format!(
+                        "Launch Control XL switched to {tpl_name} (default profile & LEDs use User Template #1)"
+                    )),
+                    false,
+                );
+            }
+        }
+
+        // Flush any pending diff-throttled LED update (<= 30 Hz, zero USB flood).
+        if leds_enabled && leds_dirty {
+            if let Some((_, ref mut led_conn)) = active_led_out {
+                let min_interval = Duration::from_millis(33);
+                if last_sent_leds.is_none() || last_led_send_at.elapsed() >= min_interval {
+                    let next_frame = lcxl_leds::compute_lcxl_led_frame(&latest_led_snap);
+                    if let Some(sysex) = lcxl_leds::build_lcxl_sysex_diff(
+                        lcxl_leds::LCXL_USER_TEMPLATE_1,
+                        last_sent_leds.as_ref(),
+                        &next_frame,
+                    ) {
+                        if led_conn.send(&sysex).is_ok() {
+                            last_sent_leds = Some(next_frame);
+                            last_led_send_at = Instant::now();
+                        } else {
+                            // Output failed (likely mid-unplug); drop cleanly and let poll recover.
+                            active_led_out = None;
+                            last_sent_leds = None;
+                            last_led_state = MidiLedState::Inactive;
+                        }
+                    }
+                    leds_dirty = false;
+                }
+            } else {
+                leds_dirty = false;
+            }
+        }
+
+        // Wait until either the next command, the next LED throttle tick, or the next port poll.
+        let now = Instant::now();
+        let mut wait_until = next_port_poll;
+        if leds_enabled && leds_dirty && active_led_out.is_some() {
+            let led_due = last_led_send_at + Duration::from_millis(33);
+            if led_due < wait_until {
+                wait_until = led_due;
+            }
+        }
+
+        let mut run_port_poll = now >= next_port_poll;
+        if !run_port_poll {
+            let timeout = wait_until.saturating_duration_since(now);
+            match cmd_rx.recv_timeout(timeout) {
+                Ok(cmd) => {
+                    let mut handle_cmd = |c: MidiCommand| -> bool {
+                        match c {
+                            MidiCommand::Shutdown => {
+                                clear_and_close_leds(&mut active_led_out, &mut last_sent_leds, true);
+                                drop(active_conn.take());
+                                return true;
+                            }
+                            MidiCommand::SelectAuto => {
+                                desired = DesiredPort::Auto;
+                                last_retry_at = Instant::now() - Duration::from_secs(10);
+                                run_port_poll = true;
+                            }
+                            MidiCommand::SelectPort(name) => {
+                                let same = active_conn
+                                    .as_ref()
+                                    .map(|(cur, _)| cur == &name)
+                                    .unwrap_or(false);
+                                desired = DesiredPort::Named(name);
+                                if !same && active_conn.take().is_some() {
+                                    clear_and_close_leds(
+                                        &mut active_led_out,
+                                        &mut last_sent_leds,
+                                        true,
+                                    );
+                                    last_led_state = MidiLedState::Inactive;
+                                    last_state = MidiConnectionState::Disconnected;
+                                }
+                                last_retry_at = Instant::now() - Duration::from_secs(10);
+                                run_port_poll = true;
+                            }
+                            MidiCommand::Disconnect => {
+                                desired = DesiredPort::Disconnected;
+                                clear_and_close_leds(&mut active_led_out, &mut last_sent_leds, true);
+                                let was_connected = active_conn.take().is_some();
+                                last_state = MidiConnectionState::Disconnected;
+                                last_led_state = if leds_enabled {
+                                    MidiLedState::Inactive
+                                } else {
+                                    MidiLedState::Disabled
+                                };
+                                emit_status(
+                                    &status_tx,
+                                    &last_state,
+                                    &last_led_state,
+                                    &last_ports,
+                                    &desired,
+                                    Some("MIDI disconnected".to_string()),
+                                    was_connected,
+                                );
+                            }
+                            MidiCommand::RefreshPorts => {
+                                last_retry_at = Instant::now() - Duration::from_secs(10);
+                                run_port_poll = true;
+                            }
+                            MidiCommand::SetLedsEnabled(enabled) => {
+                                leds_enabled = enabled;
+                                if !enabled {
+                                    clear_and_close_leds(
+                                        &mut active_led_out,
+                                        &mut last_sent_leds,
+                                        true,
+                                    );
+                                    last_led_state = MidiLedState::Disabled;
+                                    emit_status(
+                                        &status_tx,
+                                        &last_state,
+                                        &last_led_state,
+                                        &last_ports,
+                                        &desired,
+                                        Some("Launch Control XL LED feedback: OFF".to_string()),
+                                        false,
+                                    );
+                                } else {
+                                    // Re-open LED output on next poll if a Launch Control XL is connected.
+                                    last_sent_leds = None;
+                                    leds_dirty = true;
+                                    run_port_poll = true;
+                                }
+                            }
+                            MidiCommand::UpdateLeds(snap) => {
+                                if snap != latest_led_snap {
+                                    latest_led_snap = snap;
+                                    leds_dirty = true;
+                                }
+                            }
+                        }
+                        false
+                    };
+
+                    if handle_cmd(cmd) {
                         return;
                     }
-                    MidiCommand::SelectAuto => {
-                        desired = DesiredPort::Auto;
-                        last_retry_at = Instant::now() - Duration::from_secs(10);
-                    }
-                    MidiCommand::SelectPort(name) => {
-                        let same = active_conn
-                            .as_ref()
-                            .map(|(cur, _)| cur == &name)
-                            .unwrap_or(false);
-                        desired = DesiredPort::Named(name);
-                        if !same && active_conn.take().is_some() {
-                            last_state = MidiConnectionState::Disconnected;
+                    // Drain any extra queued commands (coalescing rapid UpdateLeds bursts).
+                    while let Ok(next_cmd) = cmd_rx.try_recv() {
+                        if handle_cmd(next_cmd) {
+                            return;
                         }
-                        last_retry_at = Instant::now() - Duration::from_secs(10);
                     }
-                    MidiCommand::Disconnect => {
-                        desired = DesiredPort::Disconnected;
-                        let was_connected = active_conn.take().is_some();
-                        last_state = MidiConnectionState::Disconnected;
-                        emit_status(
-                            &status_tx,
-                            &last_state,
-                            &last_ports,
-                            &desired,
-                            Some("MIDI disconnected".to_string()),
-                            was_connected,
-                        );
-                        continue;
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if Instant::now() >= next_port_poll {
+                        run_port_poll = true;
                     }
-                    MidiCommand::RefreshPorts => {
-                        last_retry_at = Instant::now() - Duration::from_secs(10);
-                    }
-                },
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                }
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    clear_and_close_leds(&mut active_led_out, &mut last_sent_leds, true);
                     drop(active_conn);
                     return;
                 }
             }
         }
+
+        if !run_port_poll {
+            continue;
+        }
+        next_port_poll = Instant::now() + PORT_POLL_INTERVAL;
 
         // 1. Enumerate current WinMM MIDI input ports.
         let ports = match enumerate_midi_input_ports() {
@@ -701,8 +910,16 @@ fn midi_worker_loop(
             Err(err) => {
                 let next_state = MidiConnectionState::Error { message: err };
                 if next_state != last_state {
-                    last_state = next_state.clone();
-                    emit_status(&status_tx, &last_state, &last_ports, &desired, None, false);
+                    last_state = next_state;
+                    emit_status(
+                        &status_tx,
+                        &last_state,
+                        &last_led_state,
+                        &last_ports,
+                        &desired,
+                        None,
+                        false,
+                    );
                 }
                 continue;
             }
@@ -717,11 +934,18 @@ fn midi_worker_loop(
             if !ports.iter().any(|p| p == cur_name) {
                 let gone_name = cur_name.clone();
                 active_conn = None;
+                clear_and_close_leds(&mut active_led_out, &mut last_sent_leds, false);
                 lost_connection = true;
                 last_state = MidiConnectionState::Disconnected;
+                last_led_state = if leds_enabled {
+                    MidiLedState::Inactive
+                } else {
+                    MidiLedState::Disabled
+                };
                 emit_status(
                     &status_tx,
                     &last_state,
+                    &last_led_state,
                     &last_ports,
                     &desired,
                     Some(format!("MIDI controller unplugged: {gone_name}")),
@@ -747,31 +971,32 @@ fn midi_worker_loop(
         if let Some((ref cur_name, _)) = active_conn {
             if target_port.as_deref() != Some(cur_name.as_str()) {
                 active_conn = None;
+                clear_and_close_leds(&mut active_led_out, &mut last_sent_leds, true);
                 lost_connection = true;
                 last_state = MidiConnectionState::Disconnected;
+                last_led_state = if leds_enabled {
+                    MidiLedState::Inactive
+                } else {
+                    MidiLedState::Disabled
+                };
             }
         }
 
-        // 4. Attempt to connect if we want a port and aren't connected yet.
+        // 4. Attempt to connect input port if desired and not connected yet.
+        let mut just_connected = false;
         if active_conn.is_none() {
             if let Some(port_name) = target_port {
-                let retry_due = ports_changed || last_retry_at.elapsed() >= Duration::from_millis(2400);
+                let retry_due =
+                    ports_changed || last_retry_at.elapsed() >= Duration::from_millis(2400);
                 if retry_due {
                     last_retry_at = Instant::now();
-                    match open_midi_port(&port_name, event_tx.clone()) {
+                    match open_midi_port(&port_name, event_tx.clone(), template_tx.clone()) {
                         Ok(conn) => {
                             active_conn = Some((port_name.clone(), conn));
                             last_state = MidiConnectionState::Connected {
                                 port_name: port_name.clone(),
                             };
-                            emit_status(
-                                &status_tx,
-                                &last_state,
-                                &last_ports,
-                                &desired,
-                                Some(format!("MIDI connected: {port_name}")),
-                                lost_connection,
-                            );
+                            just_connected = true;
                         }
                         Err((is_busy, message)) => {
                             let next_state = if is_busy {
@@ -789,6 +1014,7 @@ fn midi_worker_loop(
                                 emit_status(
                                     &status_tx,
                                     &last_state,
+                                    &last_led_state,
                                     &last_ports,
                                     &desired,
                                     Some(message),
@@ -798,15 +1024,105 @@ fn midi_worker_loop(
                         }
                     }
                 } else if ports_changed {
-                    emit_status(&status_tx, &last_state, &last_ports, &desired, None, lost_connection);
+                    emit_status(
+                        &status_tx,
+                        &last_state,
+                        &last_led_state,
+                        &last_ports,
+                        &desired,
+                        None,
+                        lost_connection,
+                    );
                 }
             } else if ports_changed || last_state != MidiConnectionState::Disconnected {
                 last_state = MidiConnectionState::Disconnected;
-                emit_status(&status_tx, &last_state, &last_ports, &desired, None, lost_connection);
+                last_led_state = if leds_enabled {
+                    MidiLedState::Inactive
+                } else {
+                    MidiLedState::Disabled
+                };
+                emit_status(
+                    &status_tx,
+                    &last_state,
+                    &last_led_state,
+                    &last_ports,
+                    &desired,
+                    None,
+                    lost_connection,
+                );
             }
-        } else if ports_changed {
-            // Still connected, just notify UI of updated available port list.
-            emit_status(&status_tx, &last_state, &last_ports, &desired, None, false);
+        }
+
+        // 5. Manage Launch Control XL MK2 LED output connection (strictly off main thread).
+        let mut led_state_changed = false;
+        if let Some((ref in_name, _)) = active_conn {
+            if !leds_enabled {
+                if active_led_out.is_some() || last_led_state != MidiLedState::Disabled {
+                    clear_and_close_leds(&mut active_led_out, &mut last_sent_leds, true);
+                    last_led_state = MidiLedState::Disabled;
+                    led_state_changed = true;
+                }
+            } else if is_launch_control_xl_port(in_name) {
+                if active_led_out.is_none() {
+                    match open_lcxl_led_output() {
+                        Ok((out_name, out_conn)) => {
+                            active_led_out = Some((out_name.clone(), out_conn));
+                            last_sent_leds = None;
+                            leds_dirty = true;
+                            let next_led = MidiLedState::Active {
+                                port_name: out_name,
+                            };
+                            if next_led != last_led_state {
+                                last_led_state = next_led;
+                                led_state_changed = true;
+                            }
+                        }
+                        Err(reason) => {
+                            let next_led = MidiLedState::Unavailable { reason };
+                            if next_led != last_led_state {
+                                last_led_state = next_led;
+                                led_state_changed = true;
+                            }
+                        }
+                    }
+                }
+            } else if active_led_out.is_some() || last_led_state != MidiLedState::Inactive {
+                clear_and_close_leds(&mut active_led_out, &mut last_sent_leds, true);
+                last_led_state = MidiLedState::Inactive;
+                led_state_changed = true;
+            }
+        }
+
+        if just_connected {
+            let notice = match (&last_state, &last_led_state) {
+                (
+                    MidiConnectionState::Connected { port_name },
+                    MidiLedState::Active { .. },
+                ) => format!("MIDI connected: {port_name} (LEDs active)"),
+                (MidiConnectionState::Connected { port_name }, _) => {
+                    format!("MIDI connected: {port_name}")
+                }
+                _ => "MIDI connected".to_string(),
+            };
+            emit_status(
+                &status_tx,
+                &last_state,
+                &last_led_state,
+                &last_ports,
+                &desired,
+                Some(notice),
+                lost_connection,
+            );
+        } else if ports_changed || led_state_changed {
+            emit_status(
+                &status_tx,
+                &last_state,
+                &last_led_state,
+                &last_ports,
+                &desired,
+                None,
+                false,
+            );
         }
     }
 }

@@ -1,9 +1,9 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-11-28 — Stage `4B-2b` Built: Per-Deck Vertical Level Faders)**
-> - **Milestones 1, 2, 3, Stage `4A`, & Stage `4B-1`/`4B-2`:** Complete and verified (`0` GL errors across all stages; `4B-2` verified for tested controls over a `1,550.01 s` / `25.8 min` run in `logs/stage_4b2.log`, `59.57 FPS` avg, `WS 80.6 -> 141.4 MiB`, `PC 229.2 -> 312.8 MiB`, provisional, laptop-limited). Remaining untested `4B-2` items will be tested alongside `4B-2b`.
-> - **Stage `4B-2b` (Built, Ready for Desktop Verification):** Removed the crossfader completely and replaced it with two independent vertical deck level faders (`deck_a.level`, `deck_b.level`), renamed Mode 0 to `Mix` (index 0), implemented continuous Luma Key + NaN-guarded blend formulas verified on both CPU (`42/42` unit tests, 0 warnings) and GPU (`--verify-blend-gpu`: `300/300` readbacks matched within `0.00196`, `0` GL errors), added `Solo A`/`Both`/`Solo B`, `R`/`F`/`U`/`J` nudges, `DARK` Master pill, safe `100%`-only double-click, and one-time `mappings.json` v1 → v2 migration with timestamped backup.
-> - **Next Step (Waiting on User Verification):** Verify Stage `4B-2b` + remaining `4B-2` items on desktop, then proceed to **Stage `4B-3`** (Launch Control XL LED feedback), **Scenes**, **Hide Preset + Session Restore**, and **`--preflight`**. Backlog includes **Master level knob**.
+> **Where We Are Now (Updated 2026-11-28 — Stage `4B-2b` Verified; Stage `4B-3` Launch Control XL LED Feedback Built)**
+> - **Milestones 1, 2, 3, Stage `4A`, & Stages `4B-1` / `4B-2` / `4B-2b`:** Complete and verified (`0` GL errors across all stages). Stage `4B-2b` verified over `845.85 s` (`50,556` frames, `59.77 FPS` avg, `0` GL errors, `WS 86.7 -> 133.4 MiB`, `PC 231.8 -> 292.2 MiB` — `logs/stage_4b2b.log`, provisional, laptop-limited): Faders 4 & 5 Deck A/B levels (`0%` = pure black), `R`/`F` & `U`/`J` ±5% nudges, safe `100%`-only double-click + Soft Takeover preventing blackout, `M` blend cycling, `Backspace` blackout, and Deck A & Deck B EQ faders.
+> - **Stage `4B-3` (Built, Ready for Desktop Verification):** Launch Control XL MK2 SysEx LED feedback (`src/midi/lcxl_leds.rs`, `F0 00 20 29 02 11 78 00 ... F7`) running strictly on the background MIDI worker thread with diff-throttling (`<= 30 Hz`), Hot-Bank Green/Amber brightness states, Red EQ Kills / Blackout / Strobe / Clip alerts, Beat Pulse flashes, Top Bar `MIDI` menu `LED Feedback` toggle, template-switch detection, and automatic all-LEDs-off on exit/disable (`45/45` unit tests, 0 warnings, `0` GL errors).
+> - **Next Step (Waiting on User Verification):** Verify Stage `4B-3` LED feedback on your Launch Control XL MK2, then move to **Scenes** (matched Deck A + B pairs in `playlists.json`), **Hide Preset + Session Restore**, and **`--preflight`**. Backlog includes **Master level knob**.
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -880,4 +880,33 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
 - **`1280×720 pt` (6s sanity check & equivalent to `1920×1080` at `150%` Windows scale):** `col_w=414.7pt`, `deck_a/b=416.2×297.0pt` (`<= 300pt` inner stage), `master=414.7×271.0pt`, `browser_h=272.0pt`, `Avg FPS = 59.28`, `DeckA 0.55 ms`, `DeckB 1.06 ms`, **`Total GL errors: 0`**.
 - **`1536×864 pt` (3s check, equivalent to `1920×1080` at `125%` Windows scale):** `col_w=500.0pt`, `deck_a/b=501.6×330.6pt` (`<= 333.6pt` inner stage), `master=500.0×304.6pt`, `browser_h=382.4pt`, **`Total GL errors: 0`**.
 - **`1920×1080 pt` (3s check, `100%` scale):** `col_w=628.0pt`, `deck_a/b=628.0×417.0pt` (`<= 420.0pt` inner stage), `master=628.0×391.0pt`, `browser_h=512.0pt`, **`Total GL errors: 0`**.
-- **Next step (waiting on user):** Run the Stage `4B-2b` desktop checklist (plus remaining untested `4B-2` controls), then move to **Stage `4B-3`** (LED feedback).
+- **Stage `4B-2b` Desktop Verification Results (`logs/stage_4b2b.log`, `845.85 s` / `14.1 min`, `50,556` frames — provisional, laptop-limited):**
+  - **Stability & metrics:** **`Avg FPS: 59.77`**, **`Total GL errors: 0`**, Deck A avg `0.60 ms`, Deck B avg `0.66 ms`, async Blank PBO avg `197.4 us`, WASAPI `audio_age` avg `21.79 ms`, memory `WorkingSet 86.7 -> 133.4 MiB` / `PrivateCommit 231.8 -> 292.2 MiB` (including live Display 1 & Display 2 Borderless Fullscreen Projector switching at `60.0 FPS`!).
+  - **User confirmed:** Faders 4 & 5 control Deck A/B brightness (`0%` = pure black), `R`/`F` & `U`/`J` step ±5%, double-clicking faders jumps to `100%`, Soft Takeover (Pickup) prevents blacking out after double-click until physical fader reaches `100%`, `M` cycles blend modes, `Backspace` blacks out cleanly, and default Launch Control XL EQ faders work on both Deck A and Deck B.
+
+---
+
+## Entry 26 — 2026-11-28: Milestone 4 Stage `4B-3` Built (Novation Launch Control XL MK2 SysEx LED Feedback)
+
+### What Was Built (Zero Warnings, `45/45` Unit Tests Passed)
+- **Launch Control XL MK2 SysEx LED Protocol (`src/midi/lcxl_leds.rs`):**
+  - Verified against the *Novation Launch Control XL Programmer's Reference Guide* and our `4B-1` probe header (`F0 00 20 29 02 11`):
+    - LED SysEx command: `F0 00 20 29 02 11 78 <template> [<index> <color>]... F7` targeting User Template #1 (`0x00`).
+    - Bi-color LEDs (`0x00–0x27` Knobs + Track Focus + Track Control): `(green << 4) | red | 0x0C` (`Off=0x0C`, `Red=0x0D/0x0F`, `Green=0x1C/0x3C`, `Amber=0x1D/0x3F`, `Yellow=0x3E`).
+    - Single-color LEDs (`0x28–0x2F` Side buttons + Arrows): driven with Red bits (`0x0C` off, `0x0D` low, `0x0F` full).
+  - **Dark-booth color map:**
+    - Track Focus Pads `1–4` (Deck A Hot Banks): Off = empty, Green Low = saved, Green Full = currently loaded on Deck A.
+    - Track Focus Pads `5–8` (Deck B Hot Banks): Off = empty, Amber Low = saved, Amber Full = currently loaded on Deck B.
+    - Track Control Pads `1–3` & `6–8` (mirrored EQ Kills): Green/Amber Low = normal, **Red Full** = band killed; Pad `4` = **Red Full** while Strobe active; Pad `5` = **Amber Full** while Freeze active.
+    - Knob Row 1: Col 1 Amber when Hue active, Col 2 Green when Kaleidoscope active, Col 4 Green Low at 0 dB / Amber when trimmed / **Red Full** on `CLIP`/`OVER`, Col 5 flashes Green Full on Beat Pulse.
+    - Side buttons & Arrows: `Device` Full while held, `Mute` Full when Blackout ON, `Solo` pulses on Beat Pulse when BPM is set, `Record Arm` flashes on Beat Pulse, Arrows Up/Down Low when library loaded, Left Full on non-default Blend Mode, Right Full while Invert active.
+  - 3 new unit tests verify Novation color encoding, batched diff-only SysEx framing + 48-LED all-off reset, and template-change SysEx decoding (`F0 00 20 29 02 11 77 08 F7`).
+- **Off-Thread Non-Blocking LED Output Worker (`src/midi/mod.rs`, `src/main.rs`, `src/ui.rs`):**
+  - `MidiOutput` opens and writes strictly on `midi-input-worker` (zero OpenGL calls, diff-throttled `<= 30 Hz`, coalesces burst updates).
+  - Re-enables SysEx on input (`Ignore::TimeAndActiveSense`) to detect hardware template switches (`F0 .. 77 <tpl> F7`), automatically refreshing all 48 LEDs when returning to User Template #1 and showing a toast if switched away.
+  - Added **`Launch Control XL LED Feedback`** toggle checkbox + status line inside the Top Bar **`MIDI`** menu.
+  - Sends a clean all-48-LEDs-off SysEx frame on app shutdown, MIDI disconnect, or disabling LEDs.
+- **6-Second Release Sanity Check (`--audio-source test --auto-exit-secs 6`, provisional, laptop-limited):**
+  - Auto-opened live LED port: `[MIDI-LED] State -> Active { port_name: "Launch Control XL" }` / `[MIDI] MIDI connected: Launch Control XL (LEDs active)`.
+  - `Frames=359`, `Avg FPS=59.67` (`60.0 FPS` steady at `t=5.0s`), `DeckA 0.66 ms`, `DeckB 1.13 ms`, **`Total GL errors: 0`**, clean all-LEDs-off shutdown.
+- **Next step (waiting on user):** Verify Launch Control XL MK2 LEDs live on hardware (`<= 60s`), then start **Scenes** (matched Deck A + B pairs in `playlists.json`).

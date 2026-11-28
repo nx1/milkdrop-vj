@@ -27,7 +27,7 @@ use milkdrop_vj::control::{
     param, target_display_name, ControlBus, MappingMode, MappingsConfig, BLEND_MODE_COUNT,
 };
 use milkdrop_vj::hot_banks::{HotBankStore, HOT_BANK_SLOTS_PER_DECK};
-use milkdrop_vj::midi::{MidiConnectionState, PickupHint, SoftTakeoverState};
+use milkdrop_vj::midi::{MidiConnectionState, MidiLedState, PickupHint, SoftTakeoverState};
 use milkdrop_vj::playlists::{CollectionFilter, PlaylistStore};
 use milkdrop_vj::preset_browser::{PresetEntry, ScanStatus, WeightFilter};
 use milkdrop_vj::preset_meta::{ComplexityTier, PresetComplexity};
@@ -124,6 +124,7 @@ pub enum TopBarAction {
     MidiSelectPort(String),
     MidiDisconnect,
     MidiRefreshPorts,
+    MidiSetLedsEnabled(bool),
 }
 
 /// Active tab inside the `Keys & MIDI Mappings (mappings.json)` modal.
@@ -351,6 +352,8 @@ pub struct ConsoleUiState<'a> {
     pub playlists: &'a PlaylistStore,
     pub hot_banks: &'a HotBankStore,
     pub midi_state: &'a MidiConnectionState,
+    pub midi_led_state: &'a MidiLedState,
+    pub midi_leds_enabled: bool,
     pub midi_ports: &'a [String],
     pub midi_selected_port: Option<&'a str>,
     pub midi_last_seen_channel: Option<u8>,
@@ -1462,6 +1465,37 @@ fn draw_top_bar(
                             }
                         }
                     }
+
+                    ui.separator();
+                    let mut leds_on = state.midi_leds_enabled;
+                    if ui
+                        .checkbox(&mut leds_on, "Launch Control XL LED Feedback")
+                        .on_hover_text(
+                            "Light Hot Banks, EQ Kills, FX, Blackout, and Beat Pulse on Launch Control XL MK2 (User Template #1)",
+                        )
+                        .changed()
+                    {
+                        interact
+                            .top_bar_actions
+                            .push(TopBarAction::MidiSetLedsEnabled(leds_on));
+                    }
+                    let (led_txt, led_col) = match state.midi_led_state {
+                        MidiLedState::Active { port_name } => {
+                            (format!("LEDs: Active ({port_name})"), COLOR_OK)
+                        }
+                        MidiLedState::Disabled => ("LEDs: Off (disabled)".to_string(), TEXT_MUTED),
+                        MidiLedState::Unavailable { reason } => {
+                            (format!("LEDs: Unavailable ({})", truncate_chars(reason, 42)), COLOR_WARN)
+                        }
+                        MidiLedState::Inactive => {
+                            ("LEDs: Waiting for Launch Control XL".to_string(), TEXT_MUTED)
+                        }
+                    };
+                    ui.label(
+                        RichText::new(led_txt)
+                            .font(FontId::monospace(11.5))
+                            .color(led_col),
+                    );
 
                     ui.separator();
                     if state.midi_state.connected_port_name().is_some()

@@ -73,8 +73,8 @@ use milkdrop_vj::deck::{
 };
 use milkdrop_vj::hot_banks::HotBankStore;
 use milkdrop_vj::midi::{
-    coalesce_midi_events, MidiConnectionState, MidiInputEngine, MidiMsgKind, SoftTakeoverState,
-    TakeoverOutcome,
+    coalesce_midi_events, LcxlLedSnapshot, MidiConnectionState, MidiInputEngine, MidiLedState,
+    MidiMsgKind, SoftTakeoverState, TakeoverOutcome,
 };
 use milkdrop_vj::playlists::{CollectionFilter, PlaylistStore};
 use milkdrop_vj::preset_browser::{
@@ -175,10 +175,13 @@ struct ConsoleState {
     blackout_alpha: f32,
     mappings_status: String,
 
-    // Stage 4B-2: USB MIDI input engine (background WinMM worker; zero GL calls), Soft Takeover,
-    // last-seen channel display, and Load Safety `Device` modifier.
+    // Stage 4B-2 / 4B-3: USB MIDI input + Launch Control XL MK2 SysEx LED feedback worker
+    // (zero GL calls), Soft Takeover, last-seen channel display, and Load Safety `Device` modifier.
     midi_engine: MidiInputEngine,
     midi_state: MidiConnectionState,
+    midi_led_state: MidiLedState,
+    midi_leds_enabled: bool,
+    last_led_snapshot: Option<LcxlLedSnapshot>,
     midi_ports: Vec<String>,
     midi_selected_port: Option<String>,
     midi_last_seen_channel: Option<u8>,
@@ -272,7 +275,7 @@ impl ConsoleState {
     fn initialize(event_loop: &ActiveEventLoop, config: CliConfig) -> Result<Self, String> {
         let mut logger = GlErrorLogger::open(&config.log_path)?;
         logger.log_info(
-            "Milestone 4 Stage 4B-2b: Per-Deck Vertical Level Faders, Mix/Blend Continuity, & Schema v2 Migration",
+            "Milestone 4 Stage 4B-3: Launch Control XL MK2 SysEx LED Feedback + Per-Deck Vertical Level Faders",
         );
         logger.log_info(&format!(
             "Deck render resolution: {}x{} (default 1280x720 per Light-Load Rules) | measure_gpu={}",
@@ -391,7 +394,7 @@ impl ConsoleState {
 
         let window_attrs = Window::default_attributes()
             .with_title(format!(
-                "MilkDrop VJ — Stage 4B-2b Console & Deck Level Faders ({}x{} decks)",
+                "MilkDrop VJ — Stage 4B-3 Console & Launch Control XL LEDs ({}x{} decks)",
                 config.deck_width, config.deck_height
             ))
             .with_inner_size(LogicalSize::new(config.window_width, config.window_height))
@@ -633,6 +636,9 @@ impl ConsoleState {
             mappings_status,
             midi_engine,
             midi_state: MidiConnectionState::Disconnected,
+            midi_led_state: MidiLedState::Inactive,
+            midi_leds_enabled: true,
+            last_led_snapshot: None,
             midi_ports: Vec::new(),
             midi_selected_port: None,
             midi_last_seen_channel: None,
@@ -953,6 +959,15 @@ impl ConsoleState {
                 TopBarAction::MidiRefreshPorts => {
                     self.midi_engine.refresh_ports();
                 }
+                TopBarAction::MidiSetLedsEnabled(enabled) => {
+                    self.midi_leds_enabled = enabled;
+                    self.last_led_snapshot = None;
+                    self.midi_engine.set_leds_enabled(enabled);
+                    self.logger.log_info(&format!(
+                        "[MIDI-LED] Launch Control XL LED feedback -> {}",
+                        if enabled { "ON" } else { "OFF" }
+                    ));
+                }
             }
         }
     }
@@ -1112,7 +1127,7 @@ impl ConsoleState {
         self.config.deck_width = new_w;
         self.config.deck_height = new_h;
         self.window.set_title(&format!(
-            "MilkDrop VJ — Stage 4B-2b Console & Deck Level Faders ({new_w}x{new_h} decks)"
+            "MilkDrop VJ — Stage 4B-3 Console & Launch Control XL LEDs ({new_w}x{new_h} decks)"
         ));
 
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -2082,14 +2097,23 @@ impl ConsoleState {
     /// Coalesces continuous CC floods, routes MIDI Learn capture, enforces Soft Takeover (Pickup),
     /// and applies Load Safety (`Device` modifier for Force Load On-Air).
     fn poll_midi_events(&mut self) {
-        // 1. Apply background port/connection updates (hot-plug, unplug, port-busy).
+        // 1. Apply background port/connection updates (hot-plug, unplug, port-busy, LED status).
         for upd in self.midi_engine.drain_status_updates() {
             if upd.connection_lost {
                 self.release_held_midi_controls();
                 self.soft_takeover.reset_all();
+                self.last_led_snapshot = None;
+            }
+            if upd.led_state != self.midi_led_state {
+                self.logger
+                    .log_info(&format!("[MIDI-LED] State -> {:?}", upd.led_state));
+                if matches!(upd.led_state, MidiLedState::Active { .. }) {
+                    self.last_led_snapshot = None;
+                }
             }
             self.midi_ports = upd.ports;
             self.midi_state = upd.state;
+            self.midi_led_state = upd.led_state;
             if let Some(notice) = upd.notice {
                 self.logger.log_info(&format!("[MIDI] {notice}"));
                 self.interact.show_toast(notice);
@@ -2780,6 +2804,8 @@ impl ConsoleState {
             playlists: &self.playlists,
             hot_banks: &self.hot_banks,
             midi_state: &self.midi_state,
+            midi_led_state: &self.midi_led_state,
+            midi_leds_enabled: self.midi_leds_enabled,
             midi_ports: &self.midi_ports,
             midi_selected_port: self.midi_selected_port.as_deref(),
             midi_last_seen_channel: self.midi_last_seen_channel,
@@ -2788,6 +2814,57 @@ impl ConsoleState {
             midi_pickup_hint: midi_pickup_hint.as_ref(),
             soft_takeover: &self.soft_takeover,
         };
+
+        // 5b. Stage 4B-3: Push diff-checked Launch Control XL MK2 LED snapshot to background worker.
+        if self.midi_leds_enabled && matches!(self.midi_led_state, MidiLedState::Active { .. }) {
+            let mut deck_a_bank_assigned = [false; 4];
+            let mut deck_a_bank_loaded = [false; 4];
+            let mut deck_b_bank_assigned = [false; 4];
+            let mut deck_b_bank_loaded = [false; 4];
+            for slot in 0..4 {
+                if let Some(a) = self.hot_banks.get(true, slot) {
+                    deck_a_bank_assigned[slot] = true;
+                    deck_a_bank_loaded[slot] = deck_a_rel == Some(a.rel_path.as_str());
+                }
+                if let Some(b) = self.hot_banks.get(false, slot) {
+                    deck_b_bank_assigned[slot] = true;
+                    deck_b_bank_loaded[slot] = deck_b_entry.rel_path == b.rel_path;
+                }
+            }
+            let led_snap = LcxlLedSnapshot {
+                deck_a_bank_assigned,
+                deck_a_bank_loaded,
+                deck_b_bank_assigned,
+                deck_b_bank_loaded,
+                deck_a_eq_kills: [
+                    self.bus.get_bool(param::DECK_A_EQ_BASS_KILL),
+                    self.bus.get_bool(param::DECK_A_EQ_MID_KILL),
+                    self.bus.get_bool(param::DECK_A_EQ_TREBLE_KILL),
+                ],
+                deck_b_eq_kills: [
+                    self.bus.get_bool(param::DECK_B_EQ_BASS_KILL),
+                    self.bus.get_bool(param::DECK_B_EQ_MID_KILL),
+                    self.bus.get_bool(param::DECK_B_EQ_TREBLE_KILL),
+                ],
+                fx1_hue_active: self.bus.get(param::MASTER_FX_HUE) > 0.01,
+                fx1_kaleid_active: self.bus.get(param::MASTER_FX_KALEIDOSCOPE) >= 0.05,
+                fx1_invert_active: self.bus.get_bool(param::MASTER_FX_INVERT),
+                fx2_strobe_active: self.bus.get(param::MASTER_FX_STROBE) >= 0.05,
+                fx2_freeze_active: self.bus.get_bool(param::MASTER_FX_FREEZE),
+                audio_trim_modified: (self.bus.get(param::AUDIO_INPUT_GAIN) - 0.5).abs() > 0.02,
+                audio_clip_or_over: ui_state.audio_raw_clip || ui_state.audio_post_over,
+                blackout_on: blackout_on,
+                force_modifier_held: self.midi_force_held,
+                has_bpm: self.beat_pulse.bpm().is_some(),
+                beat_flash_active: self.beat_pulse.ui_flash() > 0.25,
+                non_default_blend_mode: blend_idx != 0,
+                library_has_presets: !self.presets.is_empty(),
+            };
+            if self.last_led_snapshot != Some(led_snap) {
+                self.last_led_snapshot = Some(led_snap);
+                self.midi_engine.update_leds(led_snap);
+            }
+        }
 
         let bus_ref = &mut self.bus;
         let guard_ref = &mut self.load_guard;
@@ -2976,7 +3053,8 @@ impl ConsoleState {
         let end_mem = current_process_memory_mb();
 
         self.release_held_midi_controls();
-        self.logger.log_info("=== Stage 4B-2b Shutdown Summary (provisional, laptop-limited) ===");
+        self.midi_engine.set_leds_enabled(false);
+        self.logger.log_info("=== Stage 4B-3 Shutdown Summary (provisional, laptop-limited) ===");
         self.logger.log_info(&format!(
             "Elapsed: {:.2}s | Frames: {} | Avg FPS: {:.2} | Total GL errors: {}",
             elapsed,
@@ -3043,7 +3121,7 @@ impl ConsoleState {
         self.live_capture.take();
 
         println!(
-            "Stage 4B-2b closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
+            "Stage 4B-3 closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
             self.frame_count,
             avg_fps,
             self.presets.len(),
@@ -3354,7 +3432,7 @@ fn parse_cli_args() -> Result<CliConfig, String> {
         auto_exit_secs: None,
         test_res_toggles: 0,
         test_projector_windowed: false,
-        log_path: PathBuf::from("logs").join("stage_4b2b.log"),
+        log_path: PathBuf::from("logs").join("stage_4b3.log"),
     };
 
     let mut args = std::env::args().skip(1);
