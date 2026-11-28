@@ -1,9 +1,11 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-11-28 — Milestone 4 Verified; Stage `4C` Scenes Built)**
-> - **Milestones 1, 2, 3, & Milestone 4 (`4A`, `4B-1`, `4B-2`, `4B-2b`, `4B-3`):** 100% complete and verified on real hardware (`0` GL errors across every stage). Stage `4B-3` verified Launch Control XL MK2 SysEx LED feedback (`logs/stage_4b3.log`, `435.9+ s`, `60.0–60.2 FPS` with Projector ON, `0` GL errors, provisional, laptop-limited): pads light up on User Template #1, Hot-Bank pads light/clear when slots change, EQ Kill pads turn Red, and the Top Bar LED toggle works.
-> - **Stage `4C` — Scenes (Built, Ready for Desktop Verification):** Matched Deck A + Deck B pairs stored in `playlists.json` (`src/playlists.rs`, `src/preset_browser.rs`, `src/ui.rs`, `src/main.rs`) following the approved Section 14 spec: `+ Save Scene` modal (all optional mixer toggles default OFF, pauses live keys), `Scenes (N)` browser view + playlist-tagged Scenes with bold cyan `SCENE` badges, 5-row safe-recall state table, zero-layout-shift floating Pending Scene banner (`Commit [Ctrl+Enter]` / `Cancel [Esc]`), manual-load cancellation toast, file-existence checks on Save/Recall/Commit, and smooth `1.5 s` deck-level glide cancelled immediately on manual fader touch (`48/48` unit tests, 0 warnings, `0` GL errors at `1280×720`).
-> - **Next Step (Waiting on User Verification):** Verify Scenes on desktop, then build **"Hide this preset" + Session Restore**, **`--preflight`**, and (if needed) a portable Windows release folder. Backlog includes **Master level knob**.
+> **Where We Are Now (Updated 2026-11-28 — Stage `4C` Scenes Verified; Stage `4D` Hide Preset & Session Restore Built)**
+> - **Milestones 1, 2, 3, Milestone 4 (`4A`–`4B-3`), & Stage `4C` (Scenes):** 100% complete and verified on real hardware (`0` GL errors across every stage). Stage `4C` verified over `999.42 s` (`16.7 min`, `59,371` frames, `59.41 FPS` avg, `0` GL errors, including Display 2 Borderless Fullscreen Projector + `1080p` toggle — `logs/stage_4c_scenes.log`, provisional, laptop-limited): saving two Scenes (`BounceGlow`, `ShifterDisks`) with checkboxes + `Esc` close, `Enter` queuing + `Ctrl+Enter` Commit, and `Backspace` Blackout immediate recall.
+> - **Stage `4D` — Manual Hide Preset & Session Restore (Built, Ready for Desktop Verification):**
+>   - **Manual Hide Preset (`playlists.json`):** `Hide` / `Unhide` buttons on every browser row and inside Deck A/B's `+List` menu (strictly manual, never auto-hides), **`Show Hidden (N)`** toolbar toggle, muted **`HIDDEN`** badge, and an 8-second one-click **`Undo`** button in the bottom Status Strip.
+>   - **Session Restore (`src/session.rs` → gitignored `session.json`):** Atomically saves and restores Deck A/B presets (verified on disk before load), Blend Mode, deck resolution (`1280×720` / `1920×1080`), and audio source/device (with automatic System Default fallback if unplugged), while **ALWAYS forcing all GPU FX OFF and Blackout OFF on startup**. Includes optional `--no-session-restore` flag (`50/50` unit tests, 0 warnings, `0` GL errors at `1280×720`).
+> - **Next Step (Waiting on User Verification):** Verify Stage `4D` on desktop, then build **`--preflight`** pre-gig diagnostics and (if needed) a portable Windows release folder. Backlog includes **Master level knob**.
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -940,4 +942,28 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
   - Existing `playlists.json` loaded cleanly (`26 favorites, 0 curated lists, 0 scenes`).
   - `[LAYOUT] window=1280x720pt (ppp=1.00) | col_w=414.7pt | deck_a=416.2x297.0pt | master=414.7x271.0pt | deck_b=416.2x297.0pt | stage_cap=312.0pt | browser_h=272.0pt` (zero overflow / zero shift).
   - `Frames=358`, `Avg FPS=59.53` (`60.1 FPS` steady at `t=5.0s`), `DeckA=0.56 ms`, `DeckB=1.24 ms`, **`Total GL errors: 0`**, clean exit.
-- **Next step (waiting on user):** Verify Stage `4C` Scenes on desktop (`<= 60s` checklist), then move to **"Hide this preset" + Session Restore**.
+- **Stage `4C` Desktop Verification Results (`logs/stage_4c_scenes.log`, `999.42 s` / `16.7 min`, `59,371` frames — provisional, laptop-limited):**
+  - **Stability & metrics:** **`Avg FPS: 59.41`**, **`Total GL errors: 0`**, Deck A avg `0.73 ms`, Deck B avg `2.28 ms`, async Blank PBO avg `202.5 us`, WASAPI `audio_age` avg `21.07 ms`, memory `WorkingSet 83.5 -> 132.4 MiB`, `PrivateCommit 233.8 -> 404.4 MiB` (included Display 2 Borderless Fullscreen Projector ON and live `1920×1080` toggle at `60.0 FPS`).
+  - **User confirmed:** Saved two Scenes (`BounceGlow`, `ShifterDisks`) with checkboxes and `Esc` modal close, `Enter` queues a Scene, `Ctrl+Enter` commits smoothly (with level glide), `Backspace` blacks out, and pressing `Enter` during full Blackout switches to the new Scene immediately.
+
+---
+
+## Entry 28 — 2026-11-28: Stage `4D` Built (Manual "Hide This Preset" Flag + Session Restore)
+
+### What Was Built (Zero Warnings, `50/50` Unit Tests Passed)
+- **Manual "Hide This Preset" Flag (`src/playlists.rs`, `src/preset_browser.rs`, `src/ui.rs`, `src/main.rs`):**
+  - Added backward-compatible `hidden: Vec<String>` (with O(1) `hidden_set`) inside `playlists.json` (never auto-populated; manual hide only).
+  - Added **`Hide`** / **`Unhide`** buttons directly on every Preset Browser row and **`Hide this preset`** / **`Unhide this preset`** inside Deck A/B's `+List` menu (keeping `1280×720` deck column width unchanged).
+  - Added a **`Show Hidden (N)`** toggle button in the Preset Browser filter bar (amber when active) and a muted **`HIDDEN`** pill badge on hidden rows.
+  - Added an 8-second one-click **`Undo`** / **`Undo Hide`** button right inside the bottom Status Strip whenever a preset is hidden.
+  - Extended `preset_browser.rs` unit test to confirm hidden presets are excluded when `show_hidden = false`, revealed when `show_hidden = true`, and restored on `unhide_preset()`.
+- **Session Restore (`src/session.rs` → gitignored `session.json`, `.gitignore`, `src/lib.rs`, `src/main.rs`):**
+  - Atomically saves and restores Deck A & Deck B presets (each verified on disk before loading, with starter fallback if moved/deleted and full complexity refresh once background scan finishes), Blend Mode (`0..5`), deck render resolution (`1280×720` or `1920×1080`), and audio source/device (with safe fallback to Windows System Default if a saved USB endpoint is unplugged).
+  - **Hard Live Safety Rule enforced on every launch (`apply_session_to_bus_safely`):** ALL GPU FX (`Hue`, `Kaleidoscope`, `Invert`, `Strobe`, `Freeze`, `Zoom-Punch`) and Emergency **Blackout** are explicitly forced **OFF** on every startup.
+  - Explicit CLI flags (`--deck-size`, `--audio-source`, `--audio-device`) override saved session values; `--no-session-restore` skips restore/save cleanly; short diagnostic `--auto-exit-secs` runs never overwrite a user's live `session.json`.
+  - 2 new unit tests verify `session.json` atomic round-trip, corrupt/missing file safety, resolution/blend clamping, and forced FX-OFF / Blackout-OFF startup invariant.
+- **6-Second Release Sanity Check (`--audio-source test --window-size 1280x720 --auto-exit-secs 6`, provisional, laptop-limited):**
+  - Loaded existing `playlists.json` cleanly (`26 favorites, 0 curated lists, 2 scenes, 0 hidden`).
+  - `[LAYOUT] window=1280x720pt (ppp=1.00) | col_w=414.7pt | deck_a=416.2x297.0pt | master=414.7x271.0pt | deck_b=416.2x297.0pt | stage_cap=312.0pt | browser_h=272.0pt`.
+  - `Frames=357`, `Avg FPS=59.48` (`60.0 FPS` steady at `t=5.0s`), `DeckA=0.51 ms`, `DeckB=1.06 ms`, **`Total GL errors: 0`**, clean exit.
+- **Next step (waiting on user):** Verify Stage `4D` on desktop (`<= 60s` checklist), then build **`--preflight`** pre-gig diagnostics.

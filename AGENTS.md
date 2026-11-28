@@ -30,8 +30,9 @@ For full background, design specs, and benchmarks, see [docs/project_research_an
   - `4B-2b` **Verified:** Replaced the crossfader completely with two independent vertical deck level faders (`deck_a.level`, `deck_b.level`), renamed Mode 0 to `Mix` (index 0), updated `DeckAirState::from_levels`, added `Solo A`/`Both`/`Solo B` + `R`/`F`/`U`/`J` nudges + `DARK` Master pill, added `mappings.json` schema v2 migration with mandatory timestamped backup, and added CPU + 2x2 GPU blend verification (`--verify-blend-gpu`).
   - `4B-3` **Verified:** Launch Control XL MK2 SysEx LED feedback (`src/midi/lcxl_leds.rs`, diff-throttled off-thread `MidiOutput`, Hot-Bank/EQ-Kill/FX/Blackout/Beat LEDs, Top Bar toggle, all-LEDs-off on exit).
 - **Post-M4 Approved Order:**
-  - `4C` **Scenes (Built — Current):** Matched Deck A + Deck B pairs in `playlists.json` (`src/playlists.rs`, `src/ui.rs`, `src/main.rs`) with 5-row safe-recall state table, zero-layout-shift floating Pending Scene banner (`Ctrl+Enter` Commit / `Esc` Cancel), manual-load cancellation toast, disk file checks, and `1.5 s` smooth `deck_levels` glide with instant manual-fader override.
-  - **Next:** Hide Preset + Session Restore -> `--preflight` -> Portable Windows release zip (if needed). Backlog also includes a **Master level knob** (`master.level`). See [docs/issue_triage.md](docs/issue_triage.md) for triaged GitHub issues `#1`–`#12`.
+  - `4C` **Scenes (Verified):** Matched Deck A + Deck B pairs in `playlists.json` (`src/playlists.rs`, `src/ui.rs`, `src/main.rs`) with 5-row safe-recall state table, zero-layout-shift floating Pending Scene banner (`Ctrl+Enter` Commit / `Esc` Cancel), manual-load cancellation toast, disk file checks, and `1.5 s` smooth `deck_levels` glide with instant manual-fader override.
+  - `4D` **Hide Preset & Session Restore (Built — Current):** Manual `Hide` / `Unhide` preset flag in `playlists.json` with `Show Hidden (N)` toggle + Status Strip `Undo` button; atomic `session.json` Session Restore (`src/session.rs`) restoring presets, blend mode, resolution, and audio source/device while **ALWAYS forcing FX OFF and Blackout OFF on startup**.
+  - **Next:** `--preflight` -> Portable Windows release zip (if needed). Backlog also includes a **Master level knob** (`master.level`). See [docs/issue_triage.md](docs/issue_triage.md) for triaged GitHub issues `#1`–`#12`.
 - **Later Milestone (Planned):** Cross-platform `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, opt-in NDI for Resolume), per-deck RGB gain (`#1`), and macOS port.
 
 ---
@@ -77,7 +78,7 @@ These rules exist because each one solved a real, measured bug on Windows / Open
 - **Pre-PR Verification:** Before opening a PR, run `cargo test` (0 warnings), `cargo build --release --bin milkdrop-vj`, and a `<= 60s` Release check confirming `Total GL errors: 0`.
 - **Hardware-Limited Checks:** Record any hardware-limited or driver-specific behavior in the Retest list in [docs/PROJECT_NOTES.md](docs/PROJECT_NOTES.md) rather than silently skipping it.
 - **Plain Language (ISO 24495-1):** Write comments, docs, commit messages, and user explanations in clear, concise plain English. Explain non-obvious Rust or OpenGL concepts plainly.
-- **Keep Local Data Out of Git:** Never commit `target/`, `vcpkg_installed/`, `presets/`, `logs/`, `mappings.json`, `preset_cache.json`, `playlists.json`, or `hot_banks.json`.
+- **Keep Local Data Out of Git:** Never commit `target/`, `vcpkg_installed/`, `presets/`, `logs/`, `mappings.json`, `preset_cache.json`, `playlists.json`, `hot_banks.json`, or `session.json`.
 - **Measure Performance in Release Only:** Never compare Debug timings. When running on a constrained laptop, default to `1280x720` per deck and short `<= 60s` test runs, and label laptop benchmarks as *provisional, laptop-limited*.
 - **No Silent Workarounds:** If a build, OpenGL check, or test fails, report the exact error rather than hiding it.
 

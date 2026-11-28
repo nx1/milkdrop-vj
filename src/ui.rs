@@ -179,6 +179,14 @@ pub enum PlaylistAction {
     DeletePlaylist {
         idx: usize,
     },
+    HidePreset {
+        rel_path: String,
+        display_name: String,
+    },
+    UnhidePreset {
+        rel_path: String,
+        display_name: String,
+    },
 }
 
 /// Hot-Preset Bank assignment/clear actions emitted by Deck A/B pads and saved to `hot_banks.json`.
@@ -245,8 +253,12 @@ pub struct UiInteractionState {
     pub weight_filter: WeightFilter,
     /// Optional folder filter (`None` = All folders).
     pub folder_filter: Option<String>,
-    /// Active collection view (`All`, `Favorites`, or a specific curated playlist).
+    /// Active collection view (`All`, `Favorites`, `Scenes`, or a specific curated playlist).
     pub collection_filter: CollectionFilter,
+    /// When `true`, presets manually hidden by the user are revealed in the browser with `Unhide`.
+    pub show_hidden: bool,
+    /// Last manually hidden preset `(rel_path, display_name, at)` powering the Status Strip `Undo` button.
+    undo_hide: Option<(String, String, Instant)>,
     /// Set when the user clicks `Rescan` in the Preset Browser toolbar.
     pub request_rescan: bool,
     /// True while the Search `TextEdit` has keyboard focus (pauses performance shortcuts).
@@ -334,6 +346,23 @@ impl UiInteractionState {
         let (msg, at) = self.toast.as_ref()?;
         if at.elapsed() < TOAST_DURATION {
             Some(msg.as_str())
+        } else {
+            None
+        }
+    }
+
+    pub fn set_undo_hide(&mut self, rel_path: String, display_name: String) {
+        self.undo_hide = Some((rel_path, display_name, Instant::now()));
+    }
+
+    pub fn clear_undo_hide(&mut self) {
+        self.undo_hide = None;
+    }
+
+    pub fn active_undo_hide(&self) -> Option<(&str, &str)> {
+        let (rel, name, at) = self.undo_hide.as_ref()?;
+        if at.elapsed() < Duration::from_secs(8) {
+            Some((rel.as_str(), name.as_str()))
         } else {
             None
         }
@@ -3145,7 +3174,7 @@ fn draw_browser_panel(
         });
     });
 
-    // Filter toolbar: live Search box + Weight pills + Folder dropdown + Reset Filters.
+    // Filter toolbar: live Search box + Weight pills + Folder dropdown + Show Hidden + Reset Filters.
     ui.horizontal(|ui| {
         ui.label("Search [/]:");
 
@@ -3163,7 +3192,7 @@ fn draw_browser_panel(
                 let resp = ui.add(
                     egui::TextEdit::singleline(&mut interact.search_query)
                         .id(search_id)
-                        .desired_width(220.0)
+                        .desired_width(200.0)
                         .hint_text("Type name or folder (e.g. fractal)..."),
                 );
                 if interact.request_focus_search {
@@ -3222,8 +3251,8 @@ fn draw_browser_panel(
             .as_deref()
             .unwrap_or("All Folders");
         egui::ComboBox::from_id_salt("browser_folder_filter")
-            .selected_text(RichText::new(truncate_chars(selected_folder_text, 22)).strong())
-            .width(185.0)
+            .selected_text(RichText::new(truncate_chars(selected_folder_text, 20)).strong())
+            .width(165.0)
             .show_ui(ui, |ui| {
                 if ui
                     .selectable_label(interact.folder_filter.is_none(), "All Folders")
@@ -3239,15 +3268,35 @@ fn draw_browser_panel(
                 }
             });
 
+        let hidden_cnt = state.playlists.hidden_count();
+        let hidden_lbl = format!("Show Hidden ({hidden_cnt})");
+        let hidden_btn = if interact.show_hidden {
+            egui::Button::new(RichText::new(hidden_lbl).strong().color(Color32::BLACK))
+                .fill(COLOR_WARN)
+        } else {
+            egui::Button::new(RichText::new(hidden_lbl).color(TEXT_MUTED))
+        };
+        if ui
+            .add(hidden_btn)
+            .on_hover_text(
+                "Reveal manually hidden presets so you can inspect or Unhide them (saved in playlists.json)",
+            )
+            .clicked()
+        {
+            interact.show_hidden = !interact.show_hidden;
+        }
+
         let has_any_filter = !interact.search_query.is_empty()
             || interact.weight_filter != WeightFilter::All
             || interact.folder_filter.is_some()
-            || interact.collection_filter != CollectionFilter::All;
+            || interact.collection_filter != CollectionFilter::All
+            || interact.show_hidden;
         if has_any_filter && ui.button("Reset Filters").clicked() {
             interact.search_query.clear();
             interact.weight_filter = WeightFilter::All;
             interact.folder_filter = None;
             interact.collection_filter = CollectionFilter::All;
+            interact.show_hidden = false;
         }
     });
 
@@ -3541,13 +3590,30 @@ fn draw_browser_panel(
                                             });
                                     }
 
-                                    let name_max = if active_playlist_name.is_some() { 40 } else { 48 };
+                                    let is_hidden = state.playlists.is_hidden(&row.rel_path);
+                                    if is_hidden {
+                                        Frame::new()
+                                            .fill(Color32::from_rgb(64, 48, 22))
+                                            .stroke(Stroke::new(1.0, COLOR_WARN))
+                                            .corner_radius(CornerRadius::same(3))
+                                            .inner_margin(Margin::symmetric(4, 1))
+                                            .show(ui, |ui| {
+                                                ui.label(
+                                                    RichText::new("HIDDEN")
+                                                        .font(FontId::monospace(10.5))
+                                                        .strong()
+                                                        .color(COLOR_WARN),
+                                                );
+                                            });
+                                    }
+
+                                    let name_max = if active_playlist_name.is_some() { 36 } else { 44 };
                                     let name_short = truncate_chars(&row.display_name, name_max);
                                     ui.label(
                                         RichText::new(name_short)
                                             .font(FontId::proportional(14.5))
                                             .strong()
-                                            .color(TEXT_PRIMARY),
+                                            .color(if is_hidden { TEXT_MUTED } else { TEXT_PRIMARY }),
                                     )
                                     .on_hover_text(&row.display_name);
 
@@ -3626,6 +3692,45 @@ fn draw_browser_panel(
                                                     },
                                                 );
                                             }
+                                        }
+
+                                        if is_hidden {
+                                            let unhide_btn = egui::Button::new(
+                                                RichText::new("Unhide")
+                                                    .font(FontId::monospace(12.0))
+                                                    .strong()
+                                                    .color(Color32::BLACK),
+                                            )
+                                            .fill(COLOR_OK);
+                                            if ui
+                                                .add(unhide_btn)
+                                                .on_hover_text("Restore this preset to normal browser views")
+                                                .clicked()
+                                            {
+                                                interact.playlist_actions.push(
+                                                    PlaylistAction::UnhidePreset {
+                                                        rel_path: row.rel_path.clone(),
+                                                        display_name: row.display_name.clone(),
+                                                    },
+                                                );
+                                            }
+                                        } else if ui
+                                            .add(egui::Button::new(
+                                                RichText::new("Hide")
+                                                    .font(FontId::monospace(11.5))
+                                                    .color(TEXT_MUTED),
+                                            ))
+                                            .on_hover_text(
+                                                "Hide this preset from the browser (manual only; reversible via Show Hidden or Undo)",
+                                            )
+                                            .clicked()
+                                        {
+                                            interact.playlist_actions.push(
+                                                PlaylistAction::HidePreset {
+                                                    rel_path: row.rel_path.clone(),
+                                                    display_name: row.display_name.clone(),
+                                                },
+                                            );
                                         }
 
                                         ui.push_id(entry_idx, |ui| {
@@ -4263,6 +4368,31 @@ fn draw_add_to_playlist_menu(
             interact.pending_add_on_create = Some((rel_path.to_string(), display_name.to_string()));
             ui.close();
         }
+        ui.separator();
+        if playlists.is_hidden(rel_path) {
+            if ui
+                .button(RichText::new("Unhide this preset").strong().color(COLOR_OK))
+                .clicked()
+            {
+                interact.playlist_actions.push(PlaylistAction::UnhidePreset {
+                    rel_path: rel_path.to_string(),
+                    display_name: display_name.to_string(),
+                });
+                ui.close();
+            }
+        } else if ui
+            .button(RichText::new("Hide this preset").color(COLOR_WARN))
+            .on_hover_text(
+                "Hide from browser views (manual only; never deletes the file; reversible via Show Hidden or Undo)",
+            )
+            .clicked()
+        {
+            interact.playlist_actions.push(PlaylistAction::HidePreset {
+                rel_path: rel_path.to_string(),
+                display_name: display_name.to_string(),
+            });
+            ui.close();
+        }
     });
 }
 
@@ -4819,7 +4949,7 @@ fn draw_keys_modal(
 fn draw_status_strip(
     ui: &mut egui::Ui,
     state: &ConsoleUiState<'_>,
-    interact: &UiInteractionState,
+    interact: &mut UiInteractionState,
 ) {
     ui.horizontal_centered(|ui| {
         ui.label(
@@ -4829,7 +4959,10 @@ fn draw_status_strip(
         );
         ui.separator();
 
-        // Active Load Safety / remap toast takes priority, followed by live Soft Takeover pickup cue.
+        // Active Load Safety / remap / hide toast takes priority, followed by live Soft Takeover pickup cue.
+        let undo_hide_opt = interact
+            .active_undo_hide()
+            .map(|(r, n)| (r.to_string(), n.to_string()));
         if let Some(toast_msg) = interact.active_toast() {
             ui.label(
                 RichText::new(format!("! {toast_msg}"))
@@ -4837,6 +4970,46 @@ fn draw_status_strip(
                     .strong()
                     .color(COLOR_WARN),
             );
+            if let Some((rel, name)) = undo_hide_opt {
+                let undo_btn = egui::Button::new(
+                    RichText::new("Undo")
+                        .font(FontId::monospace(12.0))
+                        .strong()
+                        .color(Color32::BLACK),
+                )
+                .fill(COLOR_WARN);
+                if ui
+                    .add(undo_btn)
+                    .on_hover_text(format!("Restore `{name}` to browser views"))
+                    .clicked()
+                {
+                    interact.playlist_actions.push(PlaylistAction::UnhidePreset {
+                        rel_path: rel,
+                        display_name: name,
+                    });
+                    interact.clear_undo_hide();
+                }
+            }
+        } else if let Some((rel, name)) = undo_hide_opt {
+            ui.label(
+                RichText::new(format!("Hidden: {}", truncate_chars(&name, 30)))
+                    .font(FontId::proportional(13.0))
+                    .color(TEXT_MUTED),
+            );
+            let undo_btn = egui::Button::new(
+                RichText::new("Undo Hide")
+                    .font(FontId::monospace(12.0))
+                    .strong()
+                    .color(Color32::BLACK),
+            )
+            .fill(COLOR_WARN);
+            if ui.add(undo_btn).clicked() {
+                interact.playlist_actions.push(PlaylistAction::UnhidePreset {
+                    rel_path: rel,
+                    display_name: name,
+                });
+                interact.clear_undo_hide();
+            }
         } else if let Some(pickup) = state.midi_pickup_hint {
             let target_lbl = target_display_name(&pickup.target);
             ui.label(

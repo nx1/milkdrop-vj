@@ -85,6 +85,7 @@ use milkdrop_vj::preset_browser::{
     ScanStatus, ScanUpdate, WeightFilter,
 };
 use milkdrop_vj::preset_meta::PresetComplexity;
+use milkdrop_vj::session::{apply_session_to_bus_safely, SessionState, SESSION_SCHEMA_VERSION};
 use milkdrop_vj::test_audio::TestAudioGenerator;
 
 use crate::egui_renderer::EguiGlRenderer;
@@ -120,9 +121,12 @@ enum ProjectorCommand {
 #[derive(Clone, Debug)]
 struct CliConfig {
     audio_mode: AudioMode,
+    cli_audio_source_set: bool,
     audio_device_filter: Option<String>,
     deck_width: u32,
     deck_height: u32,
+    cli_deck_size_set: bool,
+    no_session_restore: bool,
     window_width: f64,
     window_height: f64,
     measure_gpu: bool,
@@ -268,10 +272,12 @@ struct ConsoleState {
     loading_from_scene: bool,
     hot_banks_path: PathBuf,
     hot_banks: HotBankStore,
+    session_path: PathBuf,
+    last_saved_session: Option<SessionState>,
     presets: Vec<PresetEntry>,
     folders: Vec<String>,
     filtered_indices: Vec<usize>,
-    last_filter_sig: (String, WeightFilter, Option<String>, CollectionFilter, usize, usize),
+    last_filter_sig: (String, WeightFilter, Option<String>, CollectionFilter, bool, usize, usize),
     library_revision: usize,
     scanner: Option<PresetScannerHandle>,
     scan_status: ScanStatus,
@@ -304,11 +310,46 @@ struct ConsoleState {
 }
 
 impl ConsoleState {
-    fn initialize(event_loop: &ActiveEventLoop, config: CliConfig) -> Result<Self, String> {
+    fn initialize(event_loop: &ActiveEventLoop, mut config: CliConfig) -> Result<Self, String> {
         let mut logger = GlErrorLogger::open(&config.log_path)?;
         logger.log_info(
-            "Stage 4C: Scenes (Matched Deck A + Deck B Pairs, Safe Recall, Pending Commit, Smooth Level Glide)",
+            "Stage 4D: Manual Hide Preset (with Undo & Show Hidden) + Session Restore (FX & Blackout ALWAYS OFF on startup)",
         );
+
+        // 0. Optional Session Restore (`session.json`, gitignored):
+        //    Restores presets, blend mode, deck resolution, and audio source/device unless
+        //    overridden by CLI flags. FX & Blackout are ALWAYS forced OFF below.
+        let session_path = PathBuf::from("session.json");
+        let restored_session = if !config.no_session_restore && !config.verify_blend_gpu {
+            SessionState::load_optional(&session_path)
+        } else {
+            None
+        };
+        if let Some(ref sess) = restored_session {
+            if !config.cli_deck_size_set {
+                let (w, h) = sess.validated_deck_size();
+                config.deck_width = w;
+                config.deck_height = h;
+            }
+            if !config.cli_audio_source_set && config.audio_device_filter.is_none() {
+                config.audio_mode = if sess.audio_is_live {
+                    AudioMode::LiveWasapi
+                } else {
+                    AudioMode::SyntheticTest
+                };
+            }
+            logger.log_info(&format!(
+                "[SESSION] Loaded session.json: res={}x{}, blend_mode={}, audio_live={}, device={:?}",
+                config.deck_width,
+                config.deck_height,
+                sess.clamped_blend_mode(),
+                sess.audio_is_live,
+                sess.audio_device_name
+            ));
+        } else {
+            logger.log_info("[SESSION] Starting fresh (no session.json restored)");
+        }
+
         logger.log_info(&format!(
             "Deck render resolution: {}x{} (default 1280x720 per Light-Load Rules) | measure_gpu={}",
             config.deck_width, config.deck_height, config.measure_gpu
@@ -348,15 +389,16 @@ impl ConsoleState {
             )
         };
         logger.log_info(&mappings_status);
-        let bus = ControlBus::new(mappings_cfg);
+        let mut bus = ControlBus::new(mappings_cfg);
+        apply_session_to_bus_safely(&mut bus, restored_session.as_ref());
         let midi_engine = MidiInputEngine::start();
         logger.log_info("[MIDI] Started non-blocking USB MIDI input worker (Auto -> Launch Control XL)");
 
-        // 1b. Load Favorites & Curated Playlists (`playlists.json`, gitignored).
+        // 1b. Load Favorites, Curated Playlists, Scenes, & Hidden Presets (`playlists.json`, gitignored).
         let playlists_path = PathBuf::from("playlists.json");
         let (playlists, playlists_existed) = PlaylistStore::load_or_empty(&playlists_path)?;
         logger.log_info(&format!(
-            "Playlists ({}): {} favorites, {} curated lists, {} scenes",
+            "Playlists ({}): {} favorites, {} curated lists, {} scenes, {} hidden",
             if playlists_existed {
                 "loaded playlists.json"
             } else {
@@ -364,7 +406,8 @@ impl ConsoleState {
             },
             playlists.favorite_count(),
             playlists.playlists().len(),
-            playlists.scene_count()
+            playlists.scene_count(),
+            playlists.hidden_count()
         ));
 
         // 1c. Load Hot-Preset Banks (`hot_banks.json`, gitignored).
@@ -386,7 +429,15 @@ impl ConsoleState {
         let preset_cache_path = PathBuf::from("preset_cache.json");
         let presets = discover_immediate_starter_presets(&presets_root)?;
         let folders = vec!["Starter".to_string()];
-        let filtered_indices: Vec<usize> = (0..presets.len()).collect();
+        let filtered_indices = filter_preset_indices(
+            &presets,
+            "",
+            WeightFilter::All,
+            None,
+            &CollectionFilter::All,
+            false,
+            &playlists,
+        );
         let bad_shader_path = presets_root.join("_bad_shader_test.milk");
         logger.log_info(&format!(
             "Bootstrapped {} starter presets immediately; spawning background preset-scanner thread...",
@@ -427,7 +478,7 @@ impl ConsoleState {
 
         let window_attrs = Window::default_attributes()
             .with_title(format!(
-                "MilkDrop VJ — Stage 4C Console & Scenes ({}x{} decks)",
+                "MilkDrop VJ — Stage 4D Console ({}x{} decks)",
                 config.deck_width, config.deck_height
             ))
             .with_inner_size(LogicalSize::new(config.window_width, config.window_height))
@@ -547,10 +598,31 @@ impl ConsoleState {
             &mut logger,
         )?;
 
-        let deck_a_current = presets[0].clone();
-        let deck_b_current = presets[1usize.min(presets.len().saturating_sub(1))].clone();
+        let deck_a_current = resolve_restored_preset_or_fallback(
+            restored_session
+                .as_ref()
+                .and_then(|s| s.deck_a_rel_path.as_deref()),
+            &presets_root,
+            &presets,
+            &presets[0],
+        );
+        let deck_b_fallback = &presets[1usize.min(presets.len().saturating_sub(1))];
+        let deck_b_current = resolve_restored_preset_or_fallback(
+            restored_session
+                .as_ref()
+                .and_then(|s| s.deck_b_rel_path.as_deref()),
+            &presets_root,
+            &presets,
+            deck_b_fallback,
+        );
         deck_a.load_preset(&deck_a_current.path, false)?;
         deck_b.load_preset(&deck_b_current.path, false)?;
+        if restored_session.is_some() {
+            logger.log_info(&format!(
+                "[SESSION] Initial decks: Deck A=`{}` | Deck B=`{}` | FX=OFF | Blackout=OFF",
+                deck_a_current.rel_path, deck_b_current.rel_path
+            ));
+        }
 
         // 7. Re-bind main window context and initialize `egui 0.37` + zero-reallocation GL renderer.
         main_context
@@ -577,28 +649,54 @@ impl ConsoleState {
         logger.check_frame(&main_gl, 0, "egui-and-mixer-init");
 
         // 8. Start Live WASAPI Loopback capture (or Synthetic Test audio if requested),
-        //    and spawn a background Windows output device list refresh for the Top Bar dropdown.
+        //    honoring restored session audio device ID with automatic safe fallback to System Default.
         let mut selected_audio_device_id: Option<String> = None;
         let (audio_mode, live_capture, audio_device_name, audio_sample_rate) =
             match config.audio_mode {
                 AudioMode::LiveWasapi => {
-                    let chosen_id = resolve_device_filter(config.audio_device_filter.as_deref())?;
+                    let chosen_id = if config.audio_device_filter.is_some() {
+                        resolve_device_filter(config.audio_device_filter.as_deref())?
+                    } else if !config.cli_audio_source_set {
+                        restored_session
+                            .as_ref()
+                            .and_then(|s| s.audio_device_id.clone())
+                    } else {
+                        None
+                    };
                     selected_audio_device_id = chosen_id.clone();
-                    match LiveAudioCapture::start(chosen_id) {
+                    let first_try = LiveAudioCapture::start(chosen_id.clone());
+                    let capture_result = match first_try {
+                        Ok(cap) => Ok(cap),
+                        Err(err) if chosen_id.is_some() && config.audio_device_filter.is_none() => {
+                            logger.log_info(&format!(
+                                "[SESSION] Saved audio device unavailable ({err}); falling back to Windows System Default"
+                            ));
+                            selected_audio_device_id = None;
+                            LiveAudioCapture::start(None)
+                        }
+                        Err(err) => Err(err),
+                    };
+                    match capture_result {
                         Ok(cap) => {
                             let fmt = cap.format().clone();
                             logger.log_info(&format!(
-                                "WASAPI Loopback active: `{}` ({} Hz, {} ch native -> {} Hz stereo f32)",
+                                "WASAPI active: {} `{}` ({} Hz, {} ch native -> {} Hz stereo f32)",
+                                fmt.device_kind.short_tag(),
                                 fmt.device_name,
                                 fmt.native_sample_rate,
                                 fmt.native_channels,
                                 fmt.output_sample_rate
                             ));
-                            (AudioMode::LiveWasapi, Some(cap), fmt.device_name, fmt.output_sample_rate)
+                            let display_name = if fmt.device_kind == AudioDeviceKind::Input {
+                                format!("[Input] {}", fmt.device_name)
+                            } else {
+                                fmt.device_name
+                            };
+                            (AudioMode::LiveWasapi, Some(cap), display_name, fmt.output_sample_rate)
                         }
                         Err(err) => {
                             logger.log_info(&format!(
-                                "WASAPI Loopback unavailable ({err}); falling back to Synthetic Test Audio"
+                                "WASAPI unavailable ({err}); falling back to Synthetic Test Audio"
                             ));
                             (
                                 AudioMode::SyntheticTest,
@@ -610,7 +708,7 @@ impl ConsoleState {
                     }
                 }
                 AudioMode::SyntheticTest => {
-                    logger.log_info("Audio mode: Synthetic Test Audio (--audio-source test)");
+                    logger.log_info("Audio mode: Synthetic Test Audio");
                     (
                         AudioMode::SyntheticTest,
                         None,
@@ -723,6 +821,8 @@ impl ConsoleState {
             loading_from_scene: false,
             hot_banks_path,
             hot_banks,
+            session_path,
+            last_saved_session: restored_session,
             presets,
             folders,
             filtered_indices,
@@ -731,6 +831,7 @@ impl ConsoleState {
                 WeightFilter::All,
                 None,
                 CollectionFilter::All,
+                false,
                 0,
                 0,
             ),
@@ -838,6 +939,7 @@ impl ConsoleState {
                             fmt.output_sample_rate
                         ));
                         self.interact.show_toast(msg);
+                        self.save_session_if_changed(false);
                     }
                     AudioSwitchOutcome::LiveFailed {
                         request_id,
@@ -935,6 +1037,7 @@ impl ConsoleState {
                         .log_info("[AUDIO] Switched source -> Synthetic Test Audio (48000 Hz)");
                     self.interact
                         .show_toast("Audio source: Synthetic Test Signal (48 kHz)");
+                    self.save_session_if_changed(false);
                 }
                 TopBarAction::SelectAudioDevice { device_id, label } => {
                     self.selected_audio_device_id = device_id.clone();
@@ -1163,8 +1266,9 @@ impl ConsoleState {
         self.config.deck_width = new_w;
         self.config.deck_height = new_h;
         self.window.set_title(&format!(
-            "MilkDrop VJ — Stage 4B-3 Console & Launch Control XL LEDs ({new_w}x{new_h} decks)"
+            "MilkDrop VJ — Stage 4D Console ({new_w}x{new_h} decks)"
         ));
+        self.save_session_if_changed(false);
 
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
         let mem_after = current_process_memory_mb();
@@ -1226,6 +1330,21 @@ impl ConsoleState {
                     if !report.entries.is_empty() {
                         self.presets = report.entries;
                         self.folders = report.folders;
+                        // Refresh restored deck entries with full cached complexity metadata.
+                        if let Some(found_a) = self
+                            .presets
+                            .iter()
+                            .find(|p| p.rel_path == self.deck_a_current.rel_path)
+                        {
+                            self.deck_a_current = found_a.clone();
+                        }
+                        if let Some(found_b) = self
+                            .presets
+                            .iter()
+                            .find(|p| p.rel_path == self.deck_b_current.rel_path)
+                        {
+                            self.deck_b_current = found_b.clone();
+                        }
                         // Clear folder filter if the selected folder disappeared after a rescan.
                         if let Some(ref f) = self.interact.folder_filter {
                             if !self.folders.iter().any(|x| x == f) {
@@ -1384,6 +1503,31 @@ impl ConsoleState {
                         self.interact.show_toast(msg);
                         self.logger
                             .log_info(&format!("[PLAYLISTS] Deleted `{removed}`"));
+                    }
+                }
+                PlaylistAction::HidePreset {
+                    rel_path,
+                    display_name,
+                } => {
+                    if self.playlists.hide_preset(&rel_path) {
+                        dirty = true;
+                        self.interact
+                            .set_undo_hide(rel_path, display_name.clone());
+                        let msg = format!("Hid `{display_name}` (reversible via Show Hidden)");
+                        self.logger.log_info(&format!("[HIDE] {msg}"));
+                        self.interact.show_toast(msg);
+                    }
+                }
+                PlaylistAction::UnhidePreset {
+                    rel_path,
+                    display_name,
+                } => {
+                    if self.playlists.unhide_preset(&rel_path) {
+                        dirty = true;
+                        self.interact.clear_undo_hide();
+                        let msg = format!("Restored hidden preset `{display_name}`");
+                        self.logger.log_info(&format!("[HIDE] {msg}"));
+                        self.interact.show_toast(msg);
                     }
                 }
             }
@@ -1818,13 +1962,15 @@ impl ConsoleState {
         }
     }
 
-    /// Recomputes `filtered_indices` ONLY when search, Weight, Folder, Collection, playlists, or library change.
+    /// Recomputes `filtered_indices` ONLY when search, Weight, Folder, Collection, Show Hidden,
+    /// playlists, or library change.
     fn refresh_filtered_presets_if_needed(&mut self) {
         let sig = (
             self.interact.search_query.clone(),
             self.interact.weight_filter,
             self.interact.folder_filter.clone(),
             self.interact.collection_filter.clone(),
+            self.interact.show_hidden,
             self.library_revision,
             self.playlists_revision,
         );
@@ -1838,12 +1984,61 @@ impl ConsoleState {
             self.interact.weight_filter,
             self.interact.folder_filter.as_deref(),
             &self.interact.collection_filter,
+            self.interact.show_hidden,
             &self.playlists,
         );
         if self.filtered_indices.is_empty() {
             self.interact.selected_preset_idx = 0;
         } else if self.interact.selected_preset_idx >= self.filtered_indices.len() {
             self.interact.selected_preset_idx = self.filtered_indices.len() - 1;
+        }
+    }
+
+    /// Captures the persistable Session Restore snapshot (presets, blend mode, resolution, audio).
+    /// FX states and Blackout are intentionally NEVER persisted (always OFF on launch).
+    fn build_session_state(&self) -> SessionState {
+        let deck_a_rel = if self.deck_a_override_name.is_some() {
+            None
+        } else {
+            Some(self.deck_a_current.rel_path.clone())
+        };
+        let blend_mode = self
+            .bus
+            .get_discrete_index(param::MIXER_BLEND_MODE, BLEND_MODE_COUNT) as u8;
+        SessionState {
+            schema_version: SESSION_SCHEMA_VERSION,
+            deck_a_rel_path: deck_a_rel,
+            deck_b_rel_path: Some(self.deck_b_current.rel_path.clone()),
+            blend_mode,
+            deck_width: self.config.deck_width,
+            deck_height: self.config.deck_height,
+            audio_is_live: self.audio_mode == AudioMode::LiveWasapi,
+            audio_device_id: self.selected_audio_device_id.clone(),
+            audio_device_name: Some(self.audio_device_name.clone()),
+        }
+    }
+
+    /// Saves `session.json` atomically when changed, skipping automated diagnostic runs so
+    /// `--auto-exit-secs` or `--no-session-restore` tests never overwrite a live user session.
+    fn save_session_if_changed(&mut self, force: bool) {
+        if self.config.no_session_restore
+            || self.config.auto_exit_secs.is_some()
+            || self.config.verify_blend_gpu
+        {
+            return;
+        }
+        let current = self.build_session_state();
+        if !force && self.last_saved_session.as_ref() == Some(&current) {
+            return;
+        }
+        match current.save_atomic(&self.session_path) {
+            Ok(()) => {
+                self.last_saved_session = Some(current);
+            }
+            Err(err) => {
+                self.logger
+                    .log_info(&format!("[SESSION-ERROR] Failed to save session.json: {err}"));
+            }
         }
     }
 
@@ -2848,6 +3043,7 @@ impl ConsoleState {
                     smooth,
                     step: 0,
                 });
+                self.save_session_if_changed(false);
             }
             Err(err) => {
                 self.logger
@@ -3565,9 +3761,10 @@ impl ConsoleState {
         };
         let end_mem = current_process_memory_mb();
 
+        self.save_session_if_changed(true);
         self.release_held_midi_controls();
         self.midi_engine.set_leds_enabled(false);
-        self.logger.log_info("=== Stage 4C (Scenes) Shutdown Summary (provisional, laptop-limited) ===");
+        self.logger.log_info("=== Stage 4D (Hide Preset & Session Restore) Shutdown Summary (provisional, laptop-limited) ===");
         self.logger.log_info(&format!(
             "Elapsed: {:.2}s | Frames: {} | Avg FPS: {:.2} | Total GL errors: {}",
             elapsed,
@@ -3634,7 +3831,7 @@ impl ConsoleState {
         self.live_capture.take();
 
         println!(
-            "Stage 4B-3 closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
+            "Stage 4D closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
             self.frame_count,
             avg_fps,
             self.presets.len(),
@@ -3924,6 +4121,47 @@ fn keycode_to_mapping_name(code: KeyCode, logical_key: &Key) -> Option<String> {
     Some(s.to_string())
 }
 
+fn resolve_restored_preset_or_fallback(
+    saved_rel: Option<&str>,
+    presets_root: &Path,
+    starter_presets: &[PresetEntry],
+    fallback: &PresetEntry,
+) -> PresetEntry {
+    let Some(rel) = saved_rel else {
+        return fallback.clone();
+    };
+    if let Some(found) = starter_presets.iter().find(|p| p.rel_path == rel) {
+        return found.clone();
+    }
+    let full = presets_root.join(rel);
+    if !full.is_file() {
+        return fallback.clone();
+    }
+    let display_name = full
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("<unnamed>")
+        .to_string();
+    let folder = Path::new(rel)
+        .parent()
+        .and_then(|p| p.to_str())
+        .map(|s| s.strip_prefix("library/").unwrap_or(s))
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Starter")
+        .to_string();
+    PresetEntry {
+        path: full,
+        rel_path: rel.to_string(),
+        search_haystack: format!("{display_name} {folder}").to_lowercase(),
+        display_name,
+        folder,
+        complexity: PresetComplexity {
+            enabled_shape_instances: 0,
+            tier: milkdrop_vj::preset_meta::ComplexityTier::Light,
+        },
+    }
+}
+
 fn shorten_gpu_name(renderer: &str) -> String {
     let trimmed = renderer.split('/').next().unwrap_or(renderer).trim();
     trimmed
@@ -3934,10 +4172,13 @@ fn shorten_gpu_name(renderer: &str) -> String {
 fn parse_cli_args() -> Result<CliConfig, String> {
     let mut cfg = CliConfig {
         audio_mode: AudioMode::LiveWasapi,
+        cli_audio_source_set: false,
         audio_device_filter: None,
         // Light-Load Rules: default to 1280x720 per deck during development.
         deck_width: 1280,
         deck_height: 720,
+        cli_deck_size_set: false,
+        no_session_restore: false,
         window_width: 1440.0,
         window_height: 860.0,
         measure_gpu: false,
@@ -3945,7 +4186,7 @@ fn parse_cli_args() -> Result<CliConfig, String> {
         auto_exit_secs: None,
         test_res_toggles: 0,
         test_projector_windowed: false,
-        log_path: PathBuf::from("logs").join("stage_4c_scenes.log"),
+        log_path: PathBuf::from("logs").join("stage_4d_session.log"),
     };
 
     let mut args = std::env::args().skip(1);
@@ -3964,6 +4205,7 @@ fn parse_cli_args() -> Result<CliConfig, String> {
                         ));
                     }
                 };
+                cfg.cli_audio_source_set = true;
             }
             "--audio-device" => {
                 let val = args
@@ -3985,7 +4227,9 @@ fn parse_cli_args() -> Result<CliConfig, String> {
                 cfg.deck_height = h_str
                     .parse::<u32>()
                     .map_err(|_| format!("Invalid height `{h_str}`"))?;
+                cfg.cli_deck_size_set = true;
             }
+            "--no-session-restore" => cfg.no_session_restore = true,
             "--measure-gpu" => cfg.measure_gpu = true,
             "--verify-blend-gpu" => cfg.verify_blend_gpu = true,
             "--window-size" => {

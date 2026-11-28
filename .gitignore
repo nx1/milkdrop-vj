@@ -7,4 +7,5 @@
 /preset_cache.json
 /playlists.json
 /hot_banks.json
+/session.json
 *.pdb

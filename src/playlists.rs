@@ -253,6 +253,9 @@ pub struct PlaylistsFile {
     pub playlists: Vec<Playlist>,
     #[serde(default)]
     pub scenes: Vec<SceneEntry>,
+    /// Presets manually hidden by the user (`Show Hidden` reveals them; never auto-populated).
+    #[serde(default)]
+    pub hidden: Vec<String>,
 }
 
 impl Default for PlaylistsFile {
@@ -262,15 +265,17 @@ impl Default for PlaylistsFile {
             favorites: Vec::new(),
             playlists: Vec::new(),
             scenes: Vec::new(),
+            hidden: Vec::new(),
         }
     }
 }
 
-/// In-memory manager for Favorites and Playlists with O(1) favorite lookups.
+/// In-memory manager for Favorites, Playlists, Scenes, and manually Hidden presets with O(1) lookups.
 #[derive(Debug, Clone, Default)]
 pub struct PlaylistStore {
     data: PlaylistsFile,
     favorite_set: HashSet<String>,
+    hidden_set: HashSet<String>,
 }
 
 impl PlaylistStore {
@@ -292,7 +297,15 @@ impl PlaylistStore {
             ));
         }
         let favorite_set: HashSet<String> = data.favorites.iter().cloned().collect();
-        Ok((Self { data, favorite_set }, true))
+        let hidden_set: HashSet<String> = data.hidden.iter().cloned().collect();
+        Ok((
+            Self {
+                data,
+                favorite_set,
+                hidden_set,
+            },
+            true,
+        ))
     }
 
     /// Saves `playlists.json` cleanly as pretty-printed JSON using an atomic temp-file swap.
@@ -545,6 +558,37 @@ impl PlaylistStore {
         } else {
             scene.playlist_names.push(playlist_name.to_string());
             true
+        }
+    }
+
+    // --- Stage 4D: Manual "Hide This Preset" Flag ---
+
+    /// Returns `true` if `rel_path` was manually hidden by the user (O(1)).
+    pub fn is_hidden(&self, rel_path: &str) -> bool {
+        self.hidden_set.contains(rel_path)
+    }
+
+    pub fn hidden_count(&self) -> usize {
+        self.data.hidden.len()
+    }
+
+    /// Manually hides `rel_path`; returns `true` if newly hidden (`false` if already hidden).
+    pub fn hide_preset(&mut self, rel_path: &str) -> bool {
+        if self.hidden_set.insert(rel_path.to_string()) {
+            self.data.hidden.push(rel_path.to_string());
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Unhides `rel_path`; returns `true` if it was hidden and is now visible again.
+    pub fn unhide_preset(&mut self, rel_path: &str) -> bool {
+        if self.hidden_set.remove(rel_path) {
+            self.data.hidden.retain(|p| p != rel_path);
+            true
+        } else {
+            false
         }
     }
 }

@@ -433,14 +433,15 @@ where
 }
 
 /// Filters `entries` by collection (`All`, `Favorites`, or a named playlist in its curated order),
-/// case-insensitive multi-term search query, `WeightFilter`, and optional folder.
-/// Returns matching indices into `entries`.
+/// hidden-preset visibility (`show_hidden`), case-insensitive multi-term search query,
+/// `WeightFilter`, and optional folder. Returns matching indices into `entries`.
 pub fn filter_preset_indices(
     entries: &[PresetEntry],
     search_query: &str,
     weight_filter: WeightFilter,
     folder_filter: Option<&str>,
     collection_filter: &CollectionFilter,
+    show_hidden: bool,
     playlists: &PlaylistStore,
 ) -> Vec<usize> {
     let terms: Vec<String> = search_query
@@ -449,6 +450,9 @@ pub fn filter_preset_indices(
         .collect();
 
     let matches_common = |entry: &PresetEntry| -> bool {
+        if !show_hidden && playlists.is_hidden(&entry.rel_path) {
+            return false;
+        }
         if !weight_filter.matches(entry.complexity.tier) {
             return false;
         }
@@ -639,7 +643,7 @@ mod tests {
         assert_eq!(warm.parsed, 0);
         assert!(!warm.cache_saved);
 
-        // Filter tests: search + weight + folder + favorites + playlist curated order.
+        // Filter tests: search + weight + folder + favorites + playlist curated order + manual hide.
         let mut playlists = PlaylistStore::default();
         let heavy_only = filter_preset_indices(
             &warm.entries,
@@ -647,6 +651,7 @@ mod tests {
             WeightFilter::Heavy,
             None,
             &CollectionFilter::All,
+            false,
             &playlists,
         );
         assert_eq!(heavy_only.len(), 1);
@@ -658,6 +663,7 @@ mod tests {
             WeightFilter::All,
             None,
             &CollectionFilter::All,
+            false,
             &playlists,
         );
         assert_eq!(search_multi.len(), 1);
@@ -669,6 +675,7 @@ mod tests {
             WeightFilter::All,
             Some("Starter"),
             &CollectionFilter::All,
+            false,
             &playlists,
         );
         assert_eq!(folder_starter.len(), 1);
@@ -684,6 +691,7 @@ mod tests {
             WeightFilter::All,
             None,
             &CollectionFilter::Favorites,
+            false,
             &playlists,
         );
         assert_eq!(favs.len(), 1);
@@ -699,11 +707,38 @@ mod tests {
             WeightFilter::All,
             None,
             &CollectionFilter::Playlist("Set 1".to_string()),
+            false,
             &playlists,
         );
         assert_eq!(pl_view.len(), 2);
         assert_eq!(warm.entries[pl_view[0]].display_name, "Forest_Heavy");
         assert_eq!(warm.entries[pl_view[1]].display_name, "01_Starter_Glow");
+
+        // Manual hide excludes preset when show_hidden=false and reveals it when show_hidden=true.
+        assert!(playlists.hide_preset(&heavy_rel));
+        assert!(playlists.is_hidden(&heavy_rel));
+        let all_hidden_off = filter_preset_indices(
+            &warm.entries,
+            "",
+            WeightFilter::All,
+            None,
+            &CollectionFilter::All,
+            false,
+            &playlists,
+        );
+        assert_eq!(all_hidden_off.len(), 2);
+        let all_hidden_on = filter_preset_indices(
+            &warm.entries,
+            "",
+            WeightFilter::All,
+            None,
+            &CollectionFilter::All,
+            true,
+            &playlists,
+        );
+        assert_eq!(all_hidden_on.len(), 3);
+        assert!(playlists.unhide_preset(&heavy_rel));
+        assert!(!playlists.is_hidden(&heavy_rel));
 
         let _ = fs::remove_dir_all(&root);
     }
