@@ -1,11 +1,9 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-11-28 — Stage `4C` Scenes Verified; Stage `4D` Hide Preset & Session Restore Built)**
-> - **Milestones 1, 2, 3, Milestone 4 (`4A`–`4B-3`), & Stage `4C` (Scenes):** 100% complete and verified on real hardware (`0` GL errors across every stage). Stage `4C` verified over `999.42 s` (`16.7 min`, `59,371` frames, `59.41 FPS` avg, `0` GL errors, including Display 2 Borderless Fullscreen Projector + `1080p` toggle — `logs/stage_4c_scenes.log`, provisional, laptop-limited): saving two Scenes (`BounceGlow`, `ShifterDisks`) with checkboxes + `Esc` close, `Enter` queuing + `Ctrl+Enter` Commit, and `Backspace` Blackout immediate recall.
-> - **Stage `4D` — Manual Hide Preset & Session Restore (Built, Ready for Desktop Verification):**
->   - **Manual Hide Preset (`playlists.json`):** `Hide` / `Unhide` buttons on every browser row and inside Deck A/B's `+List` menu (strictly manual, never auto-hides), **`Show Hidden (N)`** toolbar toggle, muted **`HIDDEN`** badge, and an 8-second one-click **`Undo`** button in the bottom Status Strip.
->   - **Session Restore (`src/session.rs` → gitignored `session.json`):** Atomically saves and restores Deck A/B presets (verified on disk before load), Blend Mode, deck resolution (`1280×720` / `1920×1080`), and audio source/device (with automatic System Default fallback if unplugged), while **ALWAYS forcing all GPU FX OFF and Blackout OFF on startup**. Includes optional `--no-session-restore` flag (`50/50` unit tests, 0 warnings, `0` GL errors at `1280×720`).
-> - **Next Step (Waiting on User Verification):** Verify Stage `4D` on desktop, then build **`--preflight`** pre-gig diagnostics and (if needed) a portable Windows release folder. Backlog includes **Master level knob**.
+> **Where We Are Now (Updated 2026-12-01 — Stage `4D` Verified; Stage `4E` `--preflight` Built)**
+> - **Milestones 1, 2, 3, Milestone 4 (`4A`–`4B-3`), Stage `4C` (Scenes), & Stage `4D` (Hide Preset + Session Restore):** 100% complete and verified on real hardware (`0` GL errors across every stage). Stage `4D` verified (`logs/stage_4d_session.log`, `0` GL errors, provisional, laptop-limited): manual `Hide` + `Show Hidden` toggle with `HIDDEN` badge (`2` hidden presets persisted in `playlists.json`) and clean `session.json` restore (`1920×1080`, `blend_mode=1`, last Deck A/B presets, live WASAPI `Speakers (2- USB Audio CODEC )`, with FX & Blackout forced OFF).
+> - **Stage `4E` — `--preflight` Pre-Gig Diagnostics (Built, Verified Live on Laptop):** Silent terminal command (`milkdrop-vj.exe --preflight`, `src/preflight.rs`) running in ~2 seconds with a `[PASS]` / `[WARN]` / `[FAIL]` table across presets/cache, `mappings.json`, `playlists.json` (verifying every Scene's `.milk` files on disk), `hot_banks.json` (verifying every slot file), `session.json`, USB MIDI port availability/busy check, real NVIDIA OpenGL 3.3 Core + dual `libprojectM` decks + 300-channel 2×2 GPU blend check (`0` GL errors), connected Windows displays, and Windows WASAPI `[Loopback]`/`[Input]` endpoints (`51/51` unit tests, 0 warnings, exit code `0` on Pass/Warn, `1` on Fail).
+> - **Next Step (Waiting on User Verification):** Confirm `--preflight` output (including with Launch Control XL plugged in if desired), and let us know whether to build a **Portable Windows release folder** (only if needed for Windows testing) or move on to **Master level knob** / **Later Milestone (`VideoOutput` trait for Resolume: Spout2/Syphon/NDI)**.
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -966,4 +964,36 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
   - Loaded existing `playlists.json` cleanly (`26 favorites, 0 curated lists, 2 scenes, 0 hidden`).
   - `[LAYOUT] window=1280x720pt (ppp=1.00) | col_w=414.7pt | deck_a=416.2x297.0pt | master=414.7x271.0pt | deck_b=416.2x297.0pt | stage_cap=312.0pt | browser_h=272.0pt`.
   - `Frames=357`, `Avg FPS=59.48` (`60.0 FPS` steady at `t=5.0s`), `DeckA=0.51 ms`, `DeckB=1.06 ms`, **`Total GL errors: 0`**, clean exit.
-- **Next step (waiting on user):** Verify Stage `4D` on desktop (`<= 60s` checklist), then build **`--preflight`** pre-gig diagnostics.
+- **Stage `4D` Desktop Verification Results (`logs/stage_4d_session.log`, provisional, laptop-limited):**
+  - **User confirmed:** Manual preset hiding works, `Show Hidden` toggle works and flags hidden presets with the `HIDDEN` badge (`2` hidden persisted in `playlists.json`), and closing & relaunching restores the last Deck A & Deck B presets (`1920×1080`, `blend_mode=1`, live WASAPI `Speakers (2- USB Audio CODEC )`, FX=OFF, Blackout=OFF, **`0` GL errors**).
+
+---
+
+## Entry 29 — 2026-12-01: Stage `4E` Built (`--preflight` Pre-Gig Diagnostic Command)
+
+### What Was Built (Zero Warnings, `51/51` Unit Tests Passed)
+- **Pre-Gig Diagnostic Module (`src/preflight.rs`, exported from `src/lib.rs`):**
+  - Implements `CheckStatus::{Pass, Warn, Fail}`, `PreflightReport` (formatted plain-English terminal & log summary, exit code `0` on Pass/Warn, `1` on any Fail), `check_saved_files()`, and `check_midi_ports()`.
+  - Verifies:
+    - `presets/` folder and warm `preset_cache.json` count.
+    - `mappings.json` schema & binding counts (`FAIL` if corrupt).
+    - `playlists.json` (Favorites, Playlists, Hidden, and disk-existence check for **every saved Scene's** Deck A & B `.milk` files).
+    - `hot_banks.json` (disk-existence check for **every assigned Hot Bank slot**).
+    - `session.json` (resolution, blend mode, audio mode, disk-existence check for saved Deck A/B presets, FX/Blackout forced OFF).
+    - USB MIDI input/output ports (`midir` listen-only probe, catching exclusive port-busy locks like Novation Components without changing controller LEDs).
+  - 1 new unit test verifies missing Scene files, missing Hot Bank files, corrupt `mappings.json`, and exit code `0` vs `1`.
+- **Silent Hardware & Engine Check (`src/main.rs`, `src/midi/mod.rs`):**
+  - Added `--preflight` CLI flag (defaults log to `logs/preflight.log`; creates a hidden `winit` window via `.with_visible(false)` so nothing flashes on screen; skips writing `session.json` and skips the 9,805-file background scan).
+  - Runs WASAPI device enumeration on a short worker thread (`std::thread::spawn`) so `wasapi::initialize_mta()` never collides with `winit`'s STA `OleInitialize()` on the main thread (caught and fixed during live verification!).
+  - Verifies real GPU/OpenGL 3.3 Core context, `libprojectM 4.1.8`, dual shared Deck A & Deck B pbuffers, 2×2 GPU blend check (`300` readbacks across all 5 blend modes, `0` GL errors), connected Windows displays (external projector check), and active live WASAPI audio stream + all `[Loopback]`/`[Input]` endpoints.
+- **Live Release `--preflight` Verification (provisional, laptop-limited):**
+  - `8 PASS | 1 WARN (no USB MIDI plugged in) | 0 FAIL`, `exit_code = 0`:
+    - `Presets`: `9,805` cached presets
+    - `Mappings`: `v2` (`37` keyboard, `36` MIDI)
+    - `Playlists/Scenes`: `26` favorites, `0` playlists, `2` scenes, `2` hidden (all files verified on disk)
+    - `Hot Banks`: `6 / 8` assigned (all files verified on disk)
+    - `Session Restore`: `1920x1080`, `blend=1`, `audio=Live`, FX & Blackout forced OFF
+    - `GPU & OpenGL`: `RTX 3000 | libprojectM 4.1.8 | dual 1920x1080 decks + 5 blend modes verified (300 checks, max_err=0.00196, 0 GL errors)`
+    - `Displays`: `2` displays detected (`Display 1 Primary 1920x1080`, `Display 2 External 1920x1080`)
+    - `Windows Audio`: Live WASAPI active (`Speakers (2- USB Audio CODEC )`, `48000 Hz`, `2` loopback + `4` input endpoints)
+- **Next step (waiting on user):** Confirm `--preflight` output (optionally with Launch Control XL plugged in), then decide whether to package a Portable Windows release folder or move to **Master level knob** / **Later Milestone (`VideoOutput` trait for Resolume)**.

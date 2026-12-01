@@ -80,6 +80,9 @@ use milkdrop_vj::playlists::{
     plan_scene_recall, CollectionFilter, FxRouteSaved, GlideStepOutcome, PlaylistStore, SceneEntry,
     SceneLevelGlide,
 };
+use milkdrop_vj::preflight::{
+    check_midi_ports, check_saved_files, CheckStatus, PreflightReport,
+};
 use milkdrop_vj::preset_browser::{
     discover_immediate_starter_presets, filter_preset_indices, PresetEntry, PresetScannerHandle,
     ScanStatus, ScanUpdate, WeightFilter,
@@ -131,6 +134,7 @@ struct CliConfig {
     window_height: f64,
     measure_gpu: bool,
     verify_blend_gpu: bool,
+    preflight: bool,
     auto_exit_secs: Option<f64>,
     test_res_toggles: u32,
     test_projector_windowed: bool,
@@ -392,6 +396,11 @@ impl ConsoleState {
         let mut bus = ControlBus::new(mappings_cfg);
         apply_session_to_bus_safely(&mut bus, restored_session.as_ref());
         let midi_engine = MidiInputEngine::start();
+        if config.preflight {
+            // Preflight probes MIDI non-destructively before init; keep worker idle so LEDs/ports aren't touched.
+            midi_engine.set_leds_enabled(false);
+            midi_engine.disconnect();
+        }
         logger.log_info("[MIDI] Started non-blocking USB MIDI input worker (Auto -> Launch Control XL)");
 
         // 1b. Load Favorites, Curated Playlists, Scenes, & Hidden Presets (`playlists.json`, gitignored).
@@ -443,10 +452,14 @@ impl ConsoleState {
             "Bootstrapped {} starter presets immediately; spawning background preset-scanner thread...",
             presets.len()
         ));
-        let scanner = Some(PresetScannerHandle::spawn(
-            presets_root.clone(),
-            preset_cache_path.clone(),
-        ));
+        let scanner = if config.preflight {
+            None
+        } else {
+            Some(PresetScannerHandle::spawn(
+                presets_root.clone(),
+                preset_cache_path.clone(),
+            ))
+        };
         let scan_status = ScanStatus {
             scanning: true,
             scanned: 0,
@@ -478,9 +491,10 @@ impl ConsoleState {
 
         let window_attrs = Window::default_attributes()
             .with_title(format!(
-                "MilkDrop VJ — Stage 4D Console ({}x{} decks)",
+                "MilkDrop VJ — Stage 4E Console ({}x{} decks)",
                 config.deck_width, config.deck_height
             ))
+            .with_visible(!config.preflight)
             .with_inner_size(LogicalSize::new(config.window_width, config.window_height))
             .with_min_inner_size(LogicalSize::new(1280.0, 720.0));
 
@@ -1266,7 +1280,7 @@ impl ConsoleState {
         self.config.deck_width = new_w;
         self.config.deck_height = new_h;
         self.window.set_title(&format!(
-            "MilkDrop VJ — Stage 4D Console ({new_w}x{new_h} decks)"
+            "MilkDrop VJ — Stage 4E Console ({new_w}x{new_h} decks)"
         ));
         self.save_session_if_changed(false);
 
@@ -2024,6 +2038,7 @@ impl ConsoleState {
         if self.config.no_session_restore
             || self.config.auto_exit_secs.is_some()
             || self.config.verify_blend_gpu
+            || self.config.preflight
         {
             return;
         }
@@ -3830,15 +3845,17 @@ impl ConsoleState {
         self.deck_b.destroy();
         self.live_capture.take();
 
-        println!(
-            "Stage 4D closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
-            self.frame_count,
-            avg_fps,
-            self.presets.len(),
-            self.blank_check_stats.avg_ms() * 1000.0,
-            self.logger.total_errors(),
-            self.logger.path().display()
-        );
+        if !self.config.preflight {
+            println!(
+                "Stage 4E closed cleanly. Frames={}, Avg FPS={:.2}, Presets={}, BlankPBO avg={:.1} us, GL errors={}, log={}",
+                self.frame_count,
+                avg_fps,
+                self.presets.len(),
+                self.blank_check_stats.avg_ms() * 1000.0,
+                self.logger.total_errors(),
+                self.logger.path().display()
+            );
+        }
     }
 }
 
@@ -3852,6 +3869,190 @@ impl ApplicationHandler for App {
         if self.state.is_some() {
             return;
         }
+
+        // Stage 4E: Fast, silent pre-gig diagnostic mode (`--preflight`).
+        if self.config.preflight {
+            let mut report = PreflightReport::default();
+            check_saved_files(Path::new("."), Path::new("presets"), &mut report);
+            check_midi_ports(&mut report);
+
+            // Run WASAPI device enumeration on a short worker thread so `initialize_mta()`
+            // never collides with `winit`'s STA `OleInitialize()` on the main thread!
+            let audio_endpoints = std::thread::spawn(|| {
+                WasapiLoopbackSource::new()
+                    .and_then(|src| src.list_devices())
+                    .unwrap_or_default()
+            })
+            .join()
+            .unwrap_or_default();
+
+            match ConsoleState::initialize(event_loop, self.config.clone()) {
+                Ok(mut state) => {
+                    // 1. GPU, OpenGL 3.3 Core, dual libprojectM decks, & 2x2 blend shader check.
+                    let blend_check = state.mixer.verify_blend_modes_gpu();
+                    state
+                        .logger
+                        .check_frame(&state.main_gl, 1, "preflight-blend-gpu");
+                    let gl_errs = state.logger.total_errors();
+                    let pm_ver = projectm_version_string();
+                    match blend_check {
+                        Ok((checks, max_err)) if gl_errs == 0 => {
+                            let status = if state.gpu_is_intel {
+                                CheckStatus::Warn
+                            } else {
+                                CheckStatus::Pass
+                            };
+                            let summary = format!(
+                                "{} | libprojectM {} | dual {}x{} decks + 5 blend modes verified ({checks} checks, max_err={max_err:.5}, 0 GL errors)",
+                                state.gpu_label,
+                                pm_ver,
+                                state.config.deck_width,
+                                state.config.deck_height
+                            );
+                            let details = if state.gpu_is_intel {
+                                vec![
+                                    "Running on integrated Intel GPU — assign milkdrop-vj.exe to your dedicated NVIDIA/AMD GPU for 60 FPS."
+                                        .to_string(),
+                                ]
+                            } else {
+                                Vec::new()
+                            };
+                            report.push("GPU & OpenGL", status, summary, details);
+                        }
+                        Ok((checks, max_err)) => {
+                            report.push(
+                                "GPU & OpenGL",
+                                CheckStatus::Fail,
+                                format!(
+                                    "{} reported {gl_errs} OpenGL error(s) ({checks} blend checks, max_err={max_err:.5})",
+                                    state.gpu_label
+                                ),
+                                Vec::new(),
+                            );
+                        }
+                        Err(e) => {
+                            report.push(
+                                "GPU & OpenGL",
+                                CheckStatus::Fail,
+                                format!("GPU blend shader verification failed: {e}"),
+                                Vec::new(),
+                            );
+                        }
+                    }
+
+                    // 2. Connected Windows displays (Borderless Fullscreen Projector readiness).
+                    let has_external = state.monitors.iter().any(|m| !m.is_primary);
+                    let display_details: Vec<String> = state
+                        .monitors
+                        .iter()
+                        .map(|m| {
+                            format!(
+                                "{}: `{}` pos=({}, {}) scale={:.2}",
+                                m.short_label(),
+                                m.name,
+                                m.pos_x,
+                                m.pos_y,
+                                m.scale_factor
+                            )
+                        })
+                        .collect();
+                    if has_external {
+                        report.push(
+                            "Displays",
+                            CheckStatus::Pass,
+                            format!(
+                                "{} display(s) detected — external projector/monitor ready.",
+                                state.monitors.len()
+                            ),
+                            display_details,
+                        );
+                    } else {
+                        report.push(
+                            "Displays",
+                            CheckStatus::Warn,
+                            format!(
+                                "{} display detected — no external projector/monitor connected yet (Windowed Preview still works).",
+                                state.monitors.len()
+                            ),
+                            display_details,
+                        );
+                    }
+
+                    // 3. Windows Audio (WASAPI Loopback & Input endpoints + active stream check).
+                    let in_cnt = audio_endpoints
+                        .iter()
+                        .filter(|d| d.kind == AudioDeviceKind::Input)
+                        .count();
+                    let out_cnt = audio_endpoints
+                        .iter()
+                        .filter(|d| d.kind == AudioDeviceKind::OutputLoopback)
+                        .count();
+                    let mut audio_details: Vec<String> = audio_endpoints
+                        .iter()
+                        .map(|d| {
+                            format!(
+                                "{} {}{}",
+                                d.kind.short_tag(),
+                                d.name,
+                                if d.is_default { " (Default)" } else { "" }
+                            )
+                        })
+                        .collect();
+                    if state.audio_mode == AudioMode::LiveWasapi && state.live_capture.is_some() {
+                        report.push(
+                            "Windows Audio",
+                            CheckStatus::Pass,
+                            format!(
+                                "Live WASAPI active: `{}` ({} Hz) | {out_cnt} loopback, {in_cnt} input endpoint(s)",
+                                state.audio_device_name, state.audio_sample_rate
+                            ),
+                            audio_details,
+                        );
+                    } else {
+                        if state.audio_mic_access_denied {
+                            audio_details.push(
+                                "Windows Microphone Privacy blocked input capture — enable Settings -> Privacy & security -> Microphone -> Let desktop apps access your microphone."
+                                    .to_string(),
+                            );
+                        }
+                        report.push(
+                            "Windows Audio",
+                            CheckStatus::Warn,
+                            format!(
+                                "Running on `{}` ({out_cnt} loopback, {in_cnt} input endpoint(s) available)",
+                                state.audio_device_name
+                            ),
+                            audio_details,
+                        );
+                    }
+
+                    let text = report.format_text();
+                    print!("{text}");
+                    for line in text.lines() {
+                        state.logger.log_info(line);
+                    }
+                    let code = report.exit_code();
+                    state.shutdown();
+                    if code == 0 {
+                        event_loop.exit();
+                    } else {
+                        std::process::exit(code);
+                    }
+                    return;
+                }
+                Err(err) => {
+                    report.push(
+                        "Engine & OpenGL",
+                        CheckStatus::Fail,
+                        format!("Engine startup failed: {err}"),
+                        Vec::new(),
+                    );
+                    print!("{}", report.format_text());
+                    std::process::exit(1);
+                }
+            }
+        }
+
         match ConsoleState::initialize(event_loop, self.config.clone()) {
             Ok(mut state) => {
                 if state.config.verify_blend_gpu {
@@ -4183,11 +4384,13 @@ fn parse_cli_args() -> Result<CliConfig, String> {
         window_height: 860.0,
         measure_gpu: false,
         verify_blend_gpu: false,
+        preflight: false,
         auto_exit_secs: None,
         test_res_toggles: 0,
         test_projector_windowed: false,
-        log_path: PathBuf::from("logs").join("stage_4d_session.log"),
+        log_path: PathBuf::from("logs").join("stage_4e_preflight.log"),
     };
+    let mut custom_log_set = false;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -4232,6 +4435,12 @@ fn parse_cli_args() -> Result<CliConfig, String> {
             "--no-session-restore" => cfg.no_session_restore = true,
             "--measure-gpu" => cfg.measure_gpu = true,
             "--verify-blend-gpu" => cfg.verify_blend_gpu = true,
+            "--preflight" => {
+                cfg.preflight = true;
+                if !custom_log_set {
+                    cfg.log_path = PathBuf::from("logs").join("preflight.log");
+                }
+            }
             "--window-size" => {
                 let val = args
                     .next()
@@ -4270,6 +4479,7 @@ fn parse_cli_args() -> Result<CliConfig, String> {
                     .next()
                     .ok_or_else(|| "--log requires a file path".to_string())?;
                 cfg.log_path = PathBuf::from(val);
+                custom_log_set = true;
             }
             other => {
                 return Err(format!("Unknown CLI argument `{other}`"));

@@ -571,7 +571,7 @@ fn enumerate_midi_input_ports() -> Result<Vec<String>, String> {
 
 /// Picks the preferred port name when `DesiredPort::Auto` is active:
 /// prefers `"Launch Control XL"` (excluding the Windows `"MIDIIN2"` HUI secondary port).
-fn choose_auto_port(ports: &[String]) -> Option<String> {
+pub fn choose_auto_port(ports: &[String]) -> Option<String> {
     ports
         .iter()
         .find(|name| {
