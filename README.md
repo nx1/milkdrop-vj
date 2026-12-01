@@ -44,7 +44,7 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 | **Milestone 2 (`2A-1` – `2B`)** | Control Bus, dark-venue `egui` console, GPU mixer (5 blend modes + Blackout), remappable keys, 10k-preset browser + Favorites/Playlists, Top Bar audio switcher & `720p`/`1080p` toggle, Borderless Fullscreen Projector Output | **Complete** |
 | **Milestone 3 (`3A` – `3D`)** | Per-deck 3-band Visual EQ + Kills (`Q`/`W`/`E`, `I`/`O`/`P`), Beat Pulse (`Space`) + Tap Tempo (`T`) + Auto-Pulse, 2 GPU Effect Racks with Traktor `A`/`B`/`M` routing, Hot-Preset Banks (`1`–`8`, `hot_banks.json`) | **Complete** |
 | **Milestone 4** | **4A:** Audio inputs + Trim + `CLIP`/`OVER` · **4B-1/4B-2/4B-2b:** USB MIDI + MIDI Learn + Soft Takeover + Per-Deck Vertical Level Faders · **4B-3:** Launch Control XL MK2 SysEx LED feedback | **Complete** |
-| **Post-M4 Polish** | **4C Scenes** (Verified) · **4D Hide Preset & Session Restore** (Verified) · **4E `--preflight`** pre-gig check (Built) · **Master level knob** (backlog) · **Portable Release Folder** *(if needed)* | **In Progress (`4E`)** |
+| **Post-M4 Polish** | **4C Scenes** · **4D Hide Preset & Session Restore** · **4E `--preflight`** pre-gig check | **Complete** |
 | **Later Milestone** | **Video Output & macOS Port:** swappable `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, opt-in NDI for Resolume), per-deck RGB gain (`#1`), and macOS port (see [docs/issue_triage.md](docs/issue_triage.md)) | Planned |
 
 For full architecture notes, benchmarks, and UI specifications, read [docs/project_research_and_design.md](docs/project_research_and_design.md).
