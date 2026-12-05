@@ -717,7 +717,8 @@ Provide a fast, ultra-lightweight, single-deck **fullscreen preset audition mode
 - **Fullscreen Visual & Minimal Top-Right HUD (`draw_browse_mode_ui` in `src/ui.rs`):**
   - Active preset fills the screen in borderless fullscreen with the mouse cursor kept visible.
   - Compact semi-transparent pill in the **top-right corner** showing the active preset name, clear Favorite badge (gold **`* FAV`** vs muted **`NOT FAV`**), position counter (`42 / 9803`), and key reminder.
-- **Strictly 4 Keys (No Extra Single-Key Shortcuts, No Confirmations):**
-  - **`→` / `←`:** Next / Previous non-hidden preset immediately (hard cut, wraps cleanly).
+- **Browse Keys (No Confirmations):**
+  - **`→` / `←`:** Next / Previous non-hidden preset immediately (hard cut, wraps cleanly, auto-skips unloadable presets).
   - **`F`:** Toggle Favorite immediately and save atomically to shared `playlists.json`.
+  - **`G` (or click the `pos / total` counter) / `--start-at <N>`:** Jump directly to any 1-based preset number (type digits + `Enter`; `Esc` cancels only the jump box).
   - **`Esc`:** Exit Browse Mode cleanly (never overwrites `session.json`).

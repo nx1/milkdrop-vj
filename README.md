@@ -33,7 +33,7 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 - **Scenes — Matched Deck A + Deck B Pairs (`4C`):** Save matched Deck A + Deck B preset pairs inside `playlists.json` (with optional Blend Mode, smooth `1.5 s` Deck Levels glide, FX1/FX2 routing, and playlist tags — all optional toggles default OFF). Recalling a Scene loads any off-air (`CUE`) deck immediately and arms any on-air (`ON-AIR`/`MIXED`) deck(s) or mixer changes in a zero-layout-shift floating **Pending Scene** banner (`Commit [Ctrl+Enter]` or `Cancel [Esc]`; manually loading a queued deck cancels cleanly, and touching a level fader during a glide overrides immediately).
 - **Manual Hide Preset & Session Restore (`4D`):** Manually **`Hide`** unwanted presets from the Preset Browser or Deck `+List` menu (reversible via the one-click Status Strip **`Undo`** button or the **`Show Hidden (N)`** toggle; never auto-hides or deletes files). Automatically saves and restores your Deck A/B presets, Blend Mode, deck resolution (`720p`/`1080p`), and audio source/device in local `session.json` while **always starting with FX OFF and Blackout OFF** for live safety (use `--no-session-restore` for a clean start).
 - **Pre-Gig Preflight Check (`4E`, `--preflight`):** Run `.\target\release\milkdrop-vj.exe --preflight` before a show for a ~2-second silent `[PASS]`/`[WARN]`/`[FAIL]` check of your GPU & OpenGL 3.3 Core dual decks (including 5-blend GPU verification with `0` GL errors), external displays, Windows audio `[Loopback]`/`[Input]` devices, USB MIDI port availability, preset cache, and every saved Scene & Hot-Bank file on disk.
-- **Minimal Fullscreen Preset Browser (`4F`, `--browse` or Top Bar `Browse`):** Lightweight single-deck fullscreen audition mode for rapidly triaging thousands of presets (`←` / `→` instant hard cuts skipping hidden presets, `F` toggle Favorite into `playlists.json`, `Esc` exit without changing `session.json`), with a compact top-right HUD showing the active preset name and `* FAV` / `NOT FAV` status.
+- **Minimal Fullscreen Preset Browser (`4F`, `--browse` or Top Bar `Browse`):** Lightweight single-deck fullscreen audition mode for rapidly triaging thousands of presets (`←` / `→` instant hard cuts auto-skipping unloadable/hidden presets, `F` toggle Favorite into `playlists.json`, `G` or click counter or `--start-at <N>` to jump to any preset number, `Esc` exit without changing `session.json`), with a compact top-right HUD showing the active preset name and `* FAV` / `NOT FAV` status.
 
 ---
 
@@ -45,7 +45,7 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 | **Milestone 2 (`2A-1` – `2B`)** | Control Bus, dark-venue `egui` console, GPU mixer (5 blend modes + Blackout), remappable keys, 10k-preset browser + Favorites/Playlists, Top Bar audio switcher & `720p`/`1080p` toggle, Borderless Fullscreen Projector Output | **Complete** |
 | **Milestone 3 (`3A` – `3D`)** | Per-deck 3-band Visual EQ + Kills (`Q`/`W`/`E`, `I`/`O`/`P`), Beat Pulse (`Space`) + Tap Tempo (`T`) + Auto-Pulse, 2 GPU Effect Racks with Traktor `A`/`B`/`M` routing, Hot-Preset Banks (`1`–`8`, `hot_banks.json`) | **Complete** |
 | **Milestone 4** | **4A:** Audio inputs + Trim + `CLIP`/`OVER` · **4B-1/4B-2/4B-2b:** USB MIDI + MIDI Learn + Soft Takeover + Per-Deck Vertical Level Faders · **4B-3:** Launch Control XL MK2 SysEx LED feedback | **Complete** |
-| **Post-M4 Polish** | **4C Scenes** · **4D Hide Preset & Session Restore** · **4E `--preflight`** · **4F Minimal Fullscreen Preset Browser** *(Built)* | **In Progress (`4F`)** |
+| **Post-M4 Polish** | **4C Scenes** · **4D Hide Preset & Session Restore** · **4E `--preflight`** · **4F Minimal Fullscreen Preset Browser** | **Complete** |
 | **Later Milestone** | **Video Output & macOS Port:** swappable `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, opt-in NDI for Resolume), per-deck RGB gain (`#1`), and macOS port (see [docs/issue_triage.md](docs/issue_triage.md)) | Planned |
 
 For full architecture notes, benchmarks, and UI specifications, read [docs/project_research_and_design.md](docs/project_research_and_design.md).
@@ -117,7 +117,7 @@ cargo build --release --bin milkdrop-vj
 | `--audio-device` | `--audio-device "USB"` | Pick a Windows output device by 1-based index or name substring |
 | `--deck-size` | `--deck-size 1920x1080` | Internal render resolution per deck (default `1280x720`) |
 | `--auto-exit-secs` | `--auto-exit-secs 10` | Automatically exit cleanly after `N` seconds (useful for quick sanity checks) |
-| `--browse` | `--browse` | Launch directly into minimal single-deck fullscreen Preset Browser mode (`←`/`→` switch, `F` fav, `Esc` exit) |
+| `--browse` | `--browse --start-at 2001` | Launch directly into minimal single-deck fullscreen Preset Browser mode (`←`/`→` switch, `F` fav, `G` jump, `Esc` exit; optional `--start-at <N>`) |
 | `--preflight` | `--preflight` | Run fast pre-gig diagnostic check (GPU/OpenGL, displays, audio, MIDI, presets, saved JSONs) and exit |
 | `--no-session-restore` | `--no-session-restore` | Start fresh without loading or overwriting `session.json` |
 | `--log` | `--log logs\my_run.log` | Write session telemetry and OpenGL error checks to a custom log path |

@@ -5147,11 +5147,25 @@ pub struct BrowseModeUiState<'a> {
     pub scanning: bool,
     pub deck_aspect: f32,
     pub skip_notice: Option<&'a str>,
+    pub jump_active: bool,
+    pub jump_input: &'a str,
+}
+
+/// Optional mouse click emitted by the minimal Browse Mode HUD.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowseHudAction {
+    OpenJump,
+    SubmitJump,
+    CancelJump,
 }
 
 /// Draws the minimal fullscreen preset audition screen with only a compact top-right HUD pill
-/// showing the active preset name and favorite status (`Left/Right` switch, `F` favorite, `Esc` exit).
-pub fn draw_browse_mode_ui(ui: &mut egui::Ui, state: &BrowseModeUiState<'_>) {
+/// showing the active preset name and favorite status (`Left/Right` switch, `F` favorite, `G` jump, `Esc` exit).
+pub fn draw_browse_mode_ui(
+    ui: &mut egui::Ui,
+    state: &BrowseModeUiState<'_>,
+) -> Option<BrowseHudAction> {
+    let mut hud_action: Option<BrowseHudAction> = None;
     let screen_rect = ui.ctx().content_rect();
 
     // 1. Pure black full-window canvas with aspect-preserving fullscreen preset visual.
@@ -5249,13 +5263,85 @@ pub fn draw_browse_mode_ui(ui: &mut egui::Ui, state: &BrowseModeUiState<'_>) {
                         } else {
                             format!("{} presets", state.total_presets)
                         };
-                        ui.label(
-                            RichText::new(format!(
-                                "{pos_txt}   |   <- / -> Switch   F Fav   Esc Exit"
-                            ))
-                            .font(FontId::monospace(12.0))
-                            .color(TEXT_MUTED),
-                        );
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new(&pos_txt)
+                                            .font(FontId::monospace(12.0))
+                                            .strong()
+                                            .color(ACCENT_DECK_A),
+                                    )
+                                    .frame(false),
+                                )
+                                .on_hover_text("Click or press G to jump to a preset number")
+                                .clicked()
+                            {
+                                hud_action = Some(BrowseHudAction::OpenJump);
+                            }
+                            ui.label(
+                                RichText::new("|   <- / -> Switch   F Fav   G Jump   Esc Exit")
+                                    .font(FontId::monospace(12.0))
+                                    .color(TEXT_MUTED),
+                            );
+                        });
+                        if state.jump_active {
+                            ui.add_space(4.0);
+                            Frame::new()
+                                .fill(BG_CARD)
+                                .stroke(Stroke::new(1.5, ACCENT_DECK_A))
+                                .corner_radius(CornerRadius::same(4))
+                                .inner_margin(Margin::symmetric(8, 4))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new("Jump to #:")
+                                                .font(FontId::monospace(13.0))
+                                                .strong()
+                                                .color(ACCENT_DECK_A),
+                                        );
+                                        let display_digits = if state.jump_input.is_empty() {
+                                            "_".to_string()
+                                        } else {
+                                            format!("{}_", state.jump_input)
+                                        };
+                                        ui.label(
+                                            RichText::new(display_digits)
+                                                .font(FontId::monospace(14.0))
+                                                .strong()
+                                                .color(TEXT_PRIMARY),
+                                        );
+                                        if ui
+                                            .add(
+                                                egui::Button::new(
+                                                    RichText::new("Go")
+                                                        .font(FontId::monospace(12.0))
+                                                        .strong()
+                                                        .color(Color32::BLACK),
+                                                )
+                                                .fill(ACCENT_DECK_A),
+                                            )
+                                            .clicked()
+                                        {
+                                            hud_action = Some(BrowseHudAction::SubmitJump);
+                                        }
+                                        if ui
+                                            .add(egui::Button::new(
+                                                RichText::new("Cancel")
+                                                    .font(FontId::monospace(12.0)),
+                                            ))
+                                            .clicked()
+                                        {
+                                            hud_action = Some(BrowseHudAction::CancelJump);
+                                        }
+                                        ui.label(
+                                            RichText::new("(type number, Enter = go, Esc = cancel)")
+                                                .font(FontId::monospace(11.5))
+                                                .color(TEXT_MUTED),
+                                        );
+                                    });
+                                });
+                        }
                         if let Some(notice) = state.skip_notice {
                             ui.label(
                                 RichText::new(truncate_chars(notice, 68))
@@ -5266,6 +5352,7 @@ pub fn draw_browse_mode_ui(ui: &mut egui::Ui, state: &BrowseModeUiState<'_>) {
                     });
                 });
         });
+    hud_action
 }
 
 fn complexity_colors(tier: ComplexityTier) -> (Color32, Color32) {

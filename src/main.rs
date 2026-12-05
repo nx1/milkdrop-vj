@@ -85,9 +85,9 @@ use milkdrop_vj::preflight::{
     check_midi_ports, check_saved_files, CheckStatus, PreflightReport,
 };
 use milkdrop_vj::preset_browser::{
-    build_browse_indices, current_browse_position, discover_immediate_starter_presets,
-    filter_preset_indices, step_browse_preset, PresetEntry, PresetScannerHandle, ScanStatus,
-    ScanUpdate, WeightFilter,
+    browse_index_for_1based, build_browse_indices, current_browse_position,
+    discover_immediate_starter_presets, filter_preset_indices, step_browse_preset, PresetEntry,
+    PresetScannerHandle, ScanStatus, ScanUpdate, WeightFilter,
 };
 use milkdrop_vj::preset_meta::PresetComplexity;
 use milkdrop_vj::session::{apply_session_to_bus_safely, SessionState, SESSION_SCHEMA_VERSION};
@@ -105,7 +105,7 @@ use crate::projector::{
 };
 use crate::render_deck::RenderDeck;
 use crate::ui::{
-    apply_dark_venue_style, draw_browse_mode_ui, draw_console_ui, AudioBadgeState,
+    apply_dark_venue_style, draw_browse_mode_ui, draw_console_ui, AudioBadgeState, BrowseHudAction,
     BrowseModeUiState, ConsoleUiState, DeckUiSnapshot, HotBankAction, LastLoadSummary,
     LoadGuardState, MidiMappingAction, PendingSceneSummary, PlaylistAction, SceneAction,
     TopBarAction, UiInteractionState,
@@ -139,6 +139,7 @@ struct CliConfig {
     verify_blend_gpu: bool,
     preflight: bool,
     browse: bool,
+    start_at: Option<usize>,
     auto_exit_secs: Option<f64>,
     test_res_toggles: u32,
     test_projector_windowed: bool,
@@ -196,6 +197,8 @@ struct ConsoleState {
     browse_mode: bool,
     browse_indices: Vec<usize>,
     browse_skip_notice: Option<(String, Instant)>,
+    browse_jump_active: bool,
+    browse_jump_input: String,
     deck_a: RenderDeck,
     deck_b: RenderDeck,
     projector: Option<ProjectorWindow>,
@@ -773,6 +776,8 @@ impl ConsoleState {
             browse_mode: false,
             browse_indices,
             browse_skip_notice: None,
+            browse_jump_active: false,
+            browse_jump_input: String::new(),
             deck_a,
             deck_b,
             projector: None,
@@ -2466,9 +2471,41 @@ impl ConsoleState {
             return;
         }
         self.browse_mode = false;
+        self.browse_jump_active = false;
+        self.browse_jump_input.clear();
         self.window.set_fullscreen(None);
         self.logger
             .log_info("[BROWSE] Exited minimal fullscreen Browse Mode");
+    }
+
+    fn browse_jump_to_1based(&mut self, target_1based: usize) {
+        let Some(first_idx) = browse_index_for_1based(&self.browse_indices, target_1based) else {
+            return;
+        };
+        if self.load_deck_preset(true, first_idx, false) {
+            self.browse_skip_notice = None;
+            self.logger.log_info(&format!(
+                "[BROWSE-JUMP] Jumped to #{target_1based}: `{}`",
+                self.deck_a_current.display_name
+            ));
+        } else {
+            let entry = self.presets[first_idx].clone();
+            self.logger.log_info(&format!(
+                "[BROWSE-SKIP] Target #{target_1based} ({}) unloadable — stepping forward",
+                entry.rel_path
+            ));
+            self.deck_a_current = entry;
+            self.browse_step_preset(1);
+        }
+    }
+
+    fn browse_submit_jump(&mut self) {
+        let parsed = self.browse_jump_input.trim().parse::<usize>().ok();
+        self.browse_jump_active = false;
+        self.browse_jump_input.clear();
+        if let Some(n) = parsed {
+            self.browse_jump_to_1based(n);
+        }
     }
 
     fn browse_step_preset(&mut self, delta: isize) {
@@ -2541,15 +2578,39 @@ impl ConsoleState {
             return false;
         };
 
-        // 0. Stage 4F Minimal Fullscreen Browse Mode: strictly ONLY Left, Right, F, and Esc.
+        // 0. Stage 4F Minimal Fullscreen Browse Mode: Left, Right, F, G (Jump to #), and Esc.
         if self.browse_mode {
             if !pressed {
+                return true;
+            }
+            if self.browse_jump_active {
+                match code {
+                    KeyCode::Escape => {
+                        self.browse_jump_active = false;
+                        self.browse_jump_input.clear();
+                    }
+                    KeyCode::Enter | KeyCode::NumpadEnter => self.browse_submit_jump(),
+                    KeyCode::Backspace => {
+                        self.browse_jump_input.pop();
+                    }
+                    other => {
+                        if let Some(ch) = browse::keycode_to_digit(other) {
+                            if self.browse_jump_input.len() < 6 {
+                                self.browse_jump_input.push(ch);
+                            }
+                        }
+                    }
+                }
                 return true;
             }
             match code {
                 KeyCode::ArrowRight => self.browse_step_preset(1),
                 KeyCode::ArrowLeft => self.browse_step_preset(-1),
                 KeyCode::KeyF if !event.repeat => self.browse_toggle_favorite(),
+                KeyCode::KeyG if !event.repeat => {
+                    self.browse_jump_active = true;
+                    self.browse_jump_input.clear();
+                }
                 KeyCode::Escape if !event.repeat => self.exit_browse_mode(),
                 _ => {}
             }
@@ -3311,11 +3372,27 @@ impl ConsoleState {
                 scanning: self.scan_status.scanning,
                 deck_aspect: self.config.deck_width as f32 / self.config.deck_height.max(1) as f32,
                 skip_notice: active_skip,
+                jump_active: self.browse_jump_active,
+                jump_input: &self.browse_jump_input,
             };
+            let mut hud_action = None;
             let raw_input = self.egui_winit.take_egui_input(&self.window);
             let full_output = self.egui_ctx.run_ui(raw_input, |ui| {
-                draw_browse_mode_ui(ui, &browse_state);
+                hud_action = draw_browse_mode_ui(ui, &browse_state);
             });
+            if let Some(act) = hud_action {
+                match act {
+                    BrowseHudAction::OpenJump => {
+                        self.browse_jump_active = true;
+                        self.browse_jump_input.clear();
+                    }
+                    BrowseHudAction::SubmitJump => self.browse_submit_jump(),
+                    BrowseHudAction::CancelJump => {
+                        self.browse_jump_active = false;
+                        self.browse_jump_input.clear();
+                    }
+                }
+            }
             self.egui_winit
                 .handle_platform_output(&self.window, full_output.platform_output);
             let clipped = self
@@ -4589,6 +4666,7 @@ fn parse_cli_args() -> Result<CliConfig, String> {
         verify_blend_gpu: false,
         preflight: false,
         browse: false,
+        start_at: None,
         auto_exit_secs: None,
         test_res_toggles: 0,
         test_projector_windowed: false,
@@ -4650,6 +4728,15 @@ fn parse_cli_args() -> Result<CliConfig, String> {
                 if !custom_log_set {
                     cfg.log_path = PathBuf::from("logs").join("browse_mode.log");
                 }
+            }
+            "--start-at" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "--start-at requires a 1-based preset number (e.g. 2001)".to_string())?;
+                cfg.start_at = Some(
+                    val.parse::<usize>()
+                        .map_err(|_| format!("Invalid --start-at `{val}` (expected positive integer)"))?,
+                );
             }
             "--window-size" => {
                 let val = args
@@ -4733,6 +4820,7 @@ fn main() {
             audio_device_id,
             deck_width: config.deck_width,
             deck_height: config.deck_height,
+            start_at: config.start_at,
             auto_exit_secs: config.auto_exit_secs,
             log_path: config.log_path,
         };

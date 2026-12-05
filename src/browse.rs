@@ -35,8 +35,9 @@ use milkdrop_vj::audio::capture_thread::LiveAudioCapture;
 use milkdrop_vj::deck::{init_gl_loader_for_projectm, projectm_version_string};
 use milkdrop_vj::playlists::PlaylistStore;
 use milkdrop_vj::preset_browser::{
-    build_browse_indices, current_browse_position, discover_immediate_starter_presets,
-    step_browse_preset, PresetEntry, PresetScannerHandle, ScanUpdate,
+    browse_index_for_1based, build_browse_indices, current_browse_position,
+    discover_immediate_starter_presets, step_browse_preset, PresetEntry, PresetScannerHandle,
+    ScanUpdate,
 };
 use milkdrop_vj::test_audio::TestAudioGenerator;
 
@@ -44,7 +45,7 @@ use crate::egui_renderer::EguiGlRenderer;
 use crate::gl_log::GlErrorLogger;
 use crate::metrics::current_process_memory_mb;
 use crate::render_deck::RenderDeck;
-use crate::ui::{apply_dark_venue_style, draw_browse_mode_ui, BrowseModeUiState};
+use crate::ui::{apply_dark_venue_style, draw_browse_mode_ui, BrowseHudAction, BrowseModeUiState};
 
 /// Lightweight configuration for standalone `--browse` mode.
 #[derive(Clone, Debug)]
@@ -53,6 +54,7 @@ pub struct BrowseCliConfig {
     pub audio_device_id: Option<String>,
     pub deck_width: u32,
     pub deck_height: u32,
+    pub start_at: Option<usize>,
     pub auto_exit_secs: Option<f64>,
     pub log_path: PathBuf,
 }
@@ -81,6 +83,9 @@ struct BrowseState {
     browse_indices: Vec<usize>,
     current: PresetEntry,
     skip_notice: Option<(String, Instant)>,
+    jump_active: bool,
+    jump_input: String,
+    pending_start_at: Option<usize>,
     scanner: Option<PresetScannerHandle>,
     scanning: bool,
 
@@ -251,6 +256,7 @@ impl BrowseState {
             None
         };
 
+        let pending_start_at = config.start_at;
         let now = Instant::now();
         Ok(Self {
             config,
@@ -274,6 +280,9 @@ impl BrowseState {
             browse_indices,
             current,
             skip_notice: None,
+            jump_active: false,
+            jump_input: String::new(),
+            pending_start_at,
             scanner,
             scanning: true,
             start_time: now,
@@ -301,11 +310,48 @@ impl BrowseState {
                         self.browse_indices.len(),
                         report.elapsed_ms
                     ));
+                    if let Some(target) = self.pending_start_at.take() {
+                        self.jump_to_1based(target);
+                    }
                 }
             }
         }
         if finished {
             self.scanner = None;
+        }
+    }
+
+    fn jump_to_1based(&mut self, target_1based: usize) {
+        let Some(first_idx) = browse_index_for_1based(&self.browse_indices, target_1based) else {
+            return;
+        };
+        let entry = self.presets[first_idx].clone();
+        match self.deck.load_preset(&entry.path, false) {
+            Ok(()) => {
+                self.current = entry;
+                self.skip_notice = None;
+                self.logger.log_info(&format!(
+                    "[BROWSE-JUMP] Jumped to #{target_1based}: `{}`",
+                    self.current.display_name
+                ));
+            }
+            Err(err) => {
+                self.logger.log_info(&format!(
+                    "[BROWSE-SKIP] Target #{target_1based} ({}) unloadable: {err} — stepping forward",
+                    entry.rel_path
+                ));
+                self.current = entry;
+                self.step_preset(1);
+            }
+        }
+    }
+
+    fn submit_jump(&mut self) {
+        let parsed = self.jump_input.trim().parse::<usize>().ok();
+        self.jump_active = false;
+        self.jump_input.clear();
+        if let Some(n) = parsed {
+            self.jump_to_1based(n);
         }
     }
 
@@ -434,12 +480,28 @@ impl BrowseState {
             scanning: self.scanning,
             deck_aspect: self.config.deck_width as f32 / self.config.deck_height.max(1) as f32,
             skip_notice: active_skip,
+            jump_active: self.jump_active,
+            jump_input: &self.jump_input,
         };
 
+        let mut hud_action = None;
         let raw_input = self.egui_winit.take_egui_input(&self.window);
         let full_output = self.egui_ctx.run_ui(raw_input, |ui| {
-            draw_browse_mode_ui(ui, &ui_state);
+            hud_action = draw_browse_mode_ui(ui, &ui_state);
         });
+        if let Some(act) = hud_action {
+            match act {
+                BrowseHudAction::OpenJump => {
+                    self.jump_active = true;
+                    self.jump_input.clear();
+                }
+                BrowseHudAction::SubmitJump => self.submit_jump(),
+                BrowseHudAction::CancelJump => {
+                    self.jump_active = false;
+                    self.jump_input.clear();
+                }
+            }
+        }
         self.egui_winit
             .handle_platform_output(&self.window, full_output.platform_output);
         let clipped = self
@@ -553,11 +615,35 @@ impl ApplicationHandler for BrowseApp {
                     },
                 ..
             } => {
-                // Strictly ONLY Left, Right, F, and Esc (per Stage 4F spec).
+                if state.jump_active {
+                    match code {
+                        KeyCode::Escape => {
+                            state.jump_active = false;
+                            state.jump_input.clear();
+                        }
+                        KeyCode::Enter | KeyCode::NumpadEnter => state.submit_jump(),
+                        KeyCode::Backspace => {
+                            state.jump_input.pop();
+                        }
+                        other => {
+                            if let Some(ch) = keycode_to_digit(other) {
+                                if state.jump_input.len() < 6 {
+                                    state.jump_input.push(ch);
+                                }
+                            }
+                        }
+                    }
+                    return;
+                }
+                // Browse Mode keys: Left, Right, F, G (Jump to #), and Esc.
                 match code {
                     KeyCode::ArrowRight => state.step_preset(1),
                     KeyCode::ArrowLeft => state.step_preset(-1),
                     KeyCode::KeyF if !repeat => state.toggle_favorite(),
+                    KeyCode::KeyG if !repeat => {
+                        state.jump_active = true;
+                        state.jump_input.clear();
+                    }
                     KeyCode::Escape if !repeat => {
                         state.shutdown();
                         event_loop.exit();
@@ -568,7 +654,9 @@ impl ApplicationHandler for BrowseApp {
             WindowEvent::RedrawRequested => {
                 state.render_frame();
             }
-            _ => {}
+            other => {
+                let _ = state.egui_winit.on_window_event(&state.window, &other);
+            }
         }
     }
 
@@ -583,6 +671,23 @@ impl ApplicationHandler for BrowseApp {
             }
             state.window.request_redraw();
         }
+    }
+}
+
+/// Maps top-row and numpad digit keys for the Browse Mode Jump-to-Number box.
+pub fn keycode_to_digit(code: KeyCode) -> Option<char> {
+    match code {
+        KeyCode::Digit0 | KeyCode::Numpad0 => Some('0'),
+        KeyCode::Digit1 | KeyCode::Numpad1 => Some('1'),
+        KeyCode::Digit2 | KeyCode::Numpad2 => Some('2'),
+        KeyCode::Digit3 | KeyCode::Numpad3 => Some('3'),
+        KeyCode::Digit4 | KeyCode::Numpad4 => Some('4'),
+        KeyCode::Digit5 | KeyCode::Numpad5 => Some('5'),
+        KeyCode::Digit6 | KeyCode::Numpad6 => Some('6'),
+        KeyCode::Digit7 | KeyCode::Numpad7 => Some('7'),
+        KeyCode::Digit8 | KeyCode::Numpad8 => Some('8'),
+        KeyCode::Digit9 | KeyCode::Numpad9 => Some('9'),
+        _ => None,
     }
 }
 

@@ -542,6 +542,16 @@ pub fn step_browse_preset(
     Some(browse_indices[next_pos])
 }
 
+/// Returns the preset entry index for a 1-based position inside `browse_indices`,
+/// clamping safely to `1..=browse_indices.len()`.
+pub fn browse_index_for_1based(browse_indices: &[usize], target_1based: usize) -> Option<usize> {
+    if browse_indices.is_empty() {
+        return None;
+    }
+    let clamped = target_1based.clamp(1, browse_indices.len());
+    Some(browse_indices[clamped - 1])
+}
+
 /// Returns the `(1_based_position, total)` of `current_rel_path` inside `browse_indices` for the HUD.
 pub fn current_browse_position(
     entries: &[PresetEntry],
@@ -814,6 +824,11 @@ mod tests {
             step_browse_preset(&warm.entries, &browse, &first_rel, -1),
             Some(browse[1])
         );
+        // 1-based direct jump clamps cleanly at 0 and beyond end.
+        assert_eq!(browse_index_for_1based(&browse, 0), Some(browse[0]));
+        assert_eq!(browse_index_for_1based(&browse, 1), Some(browse[0]));
+        assert_eq!(browse_index_for_1based(&browse, 2), Some(browse[1]));
+        assert_eq!(browse_index_for_1based(&browse, 99999), Some(browse[1]));
 
         let _ = fs::remove_dir_all(&root);
     }
