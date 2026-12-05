@@ -1,9 +1,9 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-12-01 — Post-M4 Stages `4C`, `4D`, & `4E` All Verified)**
+> **Where We Are Now (Updated 2026-12-05 — Stage `4F` Minimal Fullscreen Preset Browser Built)**
 > - **Milestones 1, 2, 3, Milestone 4 (`4A`–`4B-3`), & Post-M4 (`4C` Scenes, `4D` Hide Preset + Session Restore, `4E` `--preflight`):** 100% complete and verified on real hardware (`0` GL errors across every stage).
-> - **Stage `4E` (`--preflight`) Verified:** User ran `.\target\release\milkdrop-vj.exe --preflight` cleanly (`8 PASS | 1 WARN (no USB MIDI plugged in) | 0 FAIL`, `RTX 3000`, `libprojectM 4.1.8`, `1920×1080`, `300` blend checks, `0` GL errors, `2` displays, live WASAPI `Speakers (2- USB Audio CODEC )`, `9,805` cached presets, `2` scenes & `6/8` hot banks verified on disk — provisional, laptop-limited).
-> - **Next Step (Waiting on User Choice):** Choose the next milestone/feature: (1) Portable Windows release folder *(if needed)*, (2) **Master level knob** (`master.level`), (3) **Later Milestone — `VideoOutput` trait** (Spout2 on Windows for Resolume, keeping Syphon/NDI clean behind the trait), or (4) **Per-deck RGB gain** (`#1`, Launch Control XL Knob Row 2).
+> - **Stage `4F` — Minimal Fullscreen Preset Browser (Built, Ready for Desktop Verification):** Both standalone **`--browse`** (`src/browse.rs` — single `libprojectM` deck only, no Deck B/mixer/MIDI/EQ, `144.9 MiB` PrivateCommit vs `327.9 MiB` full console, `59.96 FPS`, `0` GL errors, provisional, laptop-limited) and in-app Top Bar **`Browse`** button (pauses Deck B & 6-FBO mixer, switches to borderless fullscreen, cursor kept visible). Strictly 4 keys (`←`/`→` instant hard cuts skipping hidden presets, `F` toggle Favorite in `playlists.json`, `Esc` exit without modifying `session.json`) and a minimal top-right HUD pill (`* FAV` / `NOT FAV` + preset name + position).
+> - **Next Step (Waiting on User Verification):** Verify `--browse` and the Top Bar **`Browse`** button on desktop, then choose the next backlog item (Portable Windows release folder, **Master level knob**, **`VideoOutput` trait** for Resolume, or **Per-deck RGB gain `#1`**).
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -997,4 +997,22 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
     - `Displays`: `2` displays detected (`Display 1 Primary 1920x1080`, `Display 2 External 1920x1080`)
     - `Windows Audio`: Live WASAPI active (`Speakers (2- USB Audio CODEC )`, `48000 Hz`, `2` loopback + `4` input endpoints)
 - **Stage `4E` Desktop Verification:** User confirmed `.\target\release\milkdrop-vj.exe --preflight` ran cleanly from PowerShell (`8 PASS | 1 WARN | 0 FAIL`, `0` GL errors — provisional, laptop-limited).
-- **Next step (waiting on user choice):** Pick next item (Portable Windows release folder, Master level knob, `VideoOutput` Spout2/Resolume trait, or Per-deck RGB gain `#1`).
+
+---
+
+## Entry 30 — 2026-12-05: Stage `4F` Built (Minimal Fullscreen Preset Browser — `--browse` & Top Bar Button)
+
+### What Was Built (Zero Warnings, `51/51` Unit Tests Passed)
+- **Browse Index & Wrap-Around Stepper (`src/preset_browser.rs`):**
+  - Added `build_browse_indices()`, `step_browse_preset()`, and `current_browse_position()` skipping manually hidden presets in `playlists.json`, wrapping cleanly forward/backward, and preserving position when the background library scan finishes (unit-tested).
+- **Minimal Top-Right HUD & Top Bar Entry (`src/ui.rs`):**
+  - Added `draw_browse_mode_ui()` rendering the active deck fullscreen on pure black (aspect-preserving, cursor kept visible) with a single compact semi-transparent top-right pill showing `* FAV` (gold) or `NOT FAV` (muted), active preset name, `pos / total` counter, and key reminder.
+  - Added a compact **`Browse`** button in the Top Bar (`TopBarAction::EnterBrowseMode`) that fits cleanly at `1280×720 pt`.
+- **Ultra-Lightweight Standalone `--browse` Mode (`src/browse.rs`) & In-App Browse Mode (`src/main.rs`):**
+  - **`milkdrop-vj.exe --browse`:** Dedicated single-deck path — never allocates Deck B, the 6-FBO GPU mixer, Visual EQ, MIDI worker, or Projector window; opens straight in borderless fullscreen with live WASAPI audio (or `--audio-source test`) and background preset scanning.
+  - **In-App `Browse` button:** Registers Deck A's direct output texture (`deck_a_raw_tex_id`), switches the Console window to borderless fullscreen, and pauses Deck B and the 6-FBO mixer completely until `Esc` returns to the Console.
+  - **Strictly 4 keys:** `←` / `→` instant hard cuts (`smooth = false`, no confirmation), `F` toggle Favorite (saved atomically to `playlists.json`), `Esc` exit cleanly without modifying `session.json`.
+- **5-Second Release Sanity Checks (provisional, laptop-limited):**
+  - **`--browse --audio-source test --auto-exit-secs 5`:** `300` frames, **`Avg FPS: 59.96`**, **`Total GL errors: 0`**, `9,805` presets (`9,803` visible), end memory **`WS 118.5 MiB / PC 144.9 MiB`** (less than half the full 2-deck console's `327.9 MiB` PrivateCommit). Caught and fixed an accidental `CStr::from_ptr` over a Rust `String` in `GL_RENDERER` logging during this check.
+  - **Console `1280×720` (`--audio-source test --window-size 1280x720 --auto-exit-secs 5`):** `[LAYOUT]` unchanged (`deck_a/b=416.2×297.0pt`, `browser_h=272.0pt`), **`Total GL errors: 0`**.
+- **Next step (waiting on user):** Verify `--browse` and the Top Bar **`Browse`** button on desktop.

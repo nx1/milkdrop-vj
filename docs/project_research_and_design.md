@@ -702,3 +702,22 @@ Deck states use the **exact same level rules** as `DeckAirState::from_levels` (`
 | **Memory Sampler (`src/metrics.rs`)** | `#[cfg(target_os = "windows")]` `K32GetProcessMemoryInfo` | Add `#[cfg(not(target_os = "windows"))]` stub returning `None` (or `mach_task_info` later). | **Verified** (in our `src/metrics.rs`) |
 | **Build Script (`build.rs`)** | Hardcoded `vcpkg_installed/x64-windows` + DLL copy | Gate Windows vcpkg/DLL copy behind `#[cfg(target_os = "windows")]`; use macOS Homebrew/vcpkg dylib paths. | **Verified** (in our `build.rs`) |
 | **UK ISO Keyboard (`src/main.rs`)** | `KeyCode::IntlBackslash` → `"Backslash"` | Verify macOS ISO `§`/`±` vs `\` keycode mapping on real Mac hardware. | **Unverified** (needs Mac keyboard test) |
+
+---
+
+## 17. Minimal Fullscreen Preset Browser / Triage Mode (Stage `4F` — Built)
+
+### 17.1 Goal
+Provide a fast, ultra-lightweight, single-deck **fullscreen preset audition mode** designed specifically for flipping through thousands of downloaded `.milk` presets (for example, `presets-cream-of-the-crop`) and starring favorites into `playlists.json` with zero visual clutter and zero Load Safety confirmation friction.
+
+### 17.2 Approved Specification
+- **Two Entry Points:**
+  1. **Standalone CLI (`milkdrop-vj.exe --browse`):** Dedicated single-deck path (`src/browse.rs`) that never allocates Deck B, the 6-FBO mixer, Visual EQ, MIDI worker, or Projector window.
+  2. **In-App Top Bar `Browse` button:** Switches the Console window to borderless fullscreen, pauses Deck B and the 6-FBO mixer (rendering Deck A's direct output texture only), and returns cleanly to the Console on `Esc`.
+- **Fullscreen Visual & Minimal Top-Right HUD (`draw_browse_mode_ui` in `src/ui.rs`):**
+  - Active preset fills the screen in borderless fullscreen with the mouse cursor kept visible.
+  - Compact semi-transparent pill in the **top-right corner** showing the active preset name, clear Favorite badge (gold **`* FAV`** vs muted **`NOT FAV`**), position counter (`42 / 9803`), and key reminder.
+- **Strictly 4 Keys (No Extra Single-Key Shortcuts, No Confirmations):**
+  - **`→` / `←`:** Next / Previous non-hidden preset immediately (hard cut, wraps cleanly).
+  - **`F`:** Toggle Favorite immediately and save atomically to shared `playlists.json`.
+  - **`Esc`:** Exit Browse Mode cleanly (never overwrites `session.json`).

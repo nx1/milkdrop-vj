@@ -22,6 +22,7 @@
 //! - `--measure-gpu`              Diagnostic `glFinish()` split timing (OFF in normal runs)
 //! - `--log <path>`               Custom log file path (default `logs/stage_2a1.log`)
 
+mod browse;
 mod egui_renderer;
 mod gl_log;
 mod gl_state;
@@ -53,7 +54,7 @@ use winit::dpi::LogicalSize;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, KeyCode, ModifiersState, PhysicalKey};
-use winit::window::{Window, WindowId};
+use winit::window::{Fullscreen, Window, WindowId};
 
 use milkdrop_vj::audio::beat_pulse::BeatPulseEngine;
 use milkdrop_vj::audio::capture_thread::{
@@ -84,8 +85,9 @@ use milkdrop_vj::preflight::{
     check_midi_ports, check_saved_files, CheckStatus, PreflightReport,
 };
 use milkdrop_vj::preset_browser::{
-    discover_immediate_starter_presets, filter_preset_indices, PresetEntry, PresetScannerHandle,
-    ScanStatus, ScanUpdate, WeightFilter,
+    build_browse_indices, current_browse_position, discover_immediate_starter_presets,
+    filter_preset_indices, step_browse_preset, PresetEntry, PresetScannerHandle, ScanStatus,
+    ScanUpdate, WeightFilter,
 };
 use milkdrop_vj::preset_meta::PresetComplexity;
 use milkdrop_vj::session::{apply_session_to_bus_safely, SessionState, SESSION_SCHEMA_VERSION};
@@ -103,9 +105,10 @@ use crate::projector::{
 };
 use crate::render_deck::RenderDeck;
 use crate::ui::{
-    apply_dark_venue_style, draw_console_ui, AudioBadgeState, ConsoleUiState, DeckUiSnapshot,
-    HotBankAction, LastLoadSummary, LoadGuardState, MidiMappingAction, PendingSceneSummary,
-    PlaylistAction, SceneAction, TopBarAction, UiInteractionState,
+    apply_dark_venue_style, draw_browse_mode_ui, draw_console_ui, AudioBadgeState,
+    BrowseModeUiState, ConsoleUiState, DeckUiSnapshot, HotBankAction, LastLoadSummary,
+    LoadGuardState, MidiMappingAction, PendingSceneSummary, PlaylistAction, SceneAction,
+    TopBarAction, UiInteractionState,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +138,7 @@ struct CliConfig {
     measure_gpu: bool,
     verify_blend_gpu: bool,
     preflight: bool,
+    browse: bool,
     auto_exit_secs: Option<f64>,
     test_res_toggles: u32,
     test_projector_windowed: bool,
@@ -187,7 +191,10 @@ struct ConsoleState {
     mixer: GpuMixer,
     master_tex_id: egui::TextureId,
     deck_a_tex_id: egui::TextureId,
+    deck_a_raw_tex_id: egui::TextureId,
     deck_b_tex_id: egui::TextureId,
+    browse_mode: bool,
+    browse_indices: Vec<usize>,
     deck_a: RenderDeck,
     deck_b: RenderDeck,
     projector: Option<ProjectorWindow>,
@@ -657,8 +664,10 @@ impl ConsoleState {
         );
 
         let master_tex_id = egui_renderer.register_native_texture(mixer.master_texture());
-        // Register post-FX deck textures so Deck A and Deck B previews show cue FX live!
+        // Register post-FX deck textures so Deck A and Deck B previews show cue FX live,
+        // plus Deck A's direct output texture so in-app Browse Mode can skip the 6-FBO mixer!
         let deck_a_tex_id = egui_renderer.register_native_texture(mixer.deck_a_texture());
+        let deck_a_raw_tex_id = egui_renderer.register_native_texture(deck_a.output_texture());
         let deck_b_tex_id = egui_renderer.register_native_texture(mixer.deck_b_texture());
         logger.check_frame(&main_gl, 0, "egui-and-mixer-init");
 
@@ -748,6 +757,7 @@ impl ConsoleState {
             ));
         }
 
+        let browse_indices = build_browse_indices(&presets, &playlists);
         let now = Instant::now();
         Ok(Self {
             config,
@@ -757,7 +767,10 @@ impl ConsoleState {
             mixer,
             master_tex_id,
             deck_a_tex_id,
+            deck_a_raw_tex_id,
             deck_b_tex_id,
+            browse_mode: false,
+            browse_indices,
             deck_a,
             deck_b,
             projector: None,
@@ -1081,6 +1094,9 @@ impl ConsoleState {
                     };
                     self.resize_decks_and_mixer(new_w, new_h);
                 }
+                TopBarAction::EnterBrowseMode => {
+                    self.enter_browse_mode();
+                }
                 TopBarAction::OpenProjector(target) => {
                     self.pending_projector_cmd = Some(ProjectorCommand::Open(target));
                 }
@@ -1366,6 +1382,7 @@ impl ConsoleState {
                             }
                         }
                         self.library_revision = self.library_revision.wrapping_add(1);
+                        self.browse_indices = build_browse_indices(&self.presets, &self.playlists);
                     }
                     self.scan_status = ScanStatus {
                         scanning: false,
@@ -2039,6 +2056,7 @@ impl ConsoleState {
             || self.config.auto_exit_secs.is_some()
             || self.config.verify_blend_gpu
             || self.config.preflight
+            || self.browse_mode
         {
             return;
         }
@@ -2423,6 +2441,63 @@ impl ConsoleState {
         }
     }
 
+    fn enter_browse_mode(&mut self) {
+        if self.browse_mode {
+            return;
+        }
+        self.interact.keys_modal_open = false;
+        self.interact.playlists_modal_open = false;
+        self.interact.save_scene_modal_open = false;
+        self.interact.request_blur_search = true;
+        self.release_held_momentary_keys();
+        self.release_held_midi_controls();
+        self.browse_indices = build_browse_indices(&self.presets, &self.playlists);
+        self.browse_mode = true;
+        self.window
+            .set_fullscreen(Some(Fullscreen::Borderless(None)));
+        self.logger
+            .log_info("[BROWSE] Entered minimal fullscreen Browse Mode (Deck B & mixer paused)");
+    }
+
+    fn exit_browse_mode(&mut self) {
+        if !self.browse_mode {
+            return;
+        }
+        self.browse_mode = false;
+        self.window.set_fullscreen(None);
+        self.logger
+            .log_info("[BROWSE] Exited minimal fullscreen Browse Mode");
+    }
+
+    fn browse_step_preset(&mut self, delta: isize) {
+        let Some(next_idx) = step_browse_preset(
+            &self.presets,
+            &self.browse_indices,
+            &self.deck_a_current.rel_path,
+            delta,
+        ) else {
+            return;
+        };
+        // Hard cut (`smooth = false`) with zero confirmation per Stage 4F spec.
+        self.load_deck_preset(true, next_idx, false);
+    }
+
+    fn browse_toggle_favorite(&mut self) {
+        let rel = self.deck_a_current.rel_path.clone();
+        let name = self.deck_a_current.display_name.clone();
+        let is_fav = self.playlists.toggle_favorite(&rel);
+        self.playlists_revision = self.playlists_revision.wrapping_add(1);
+        if let Err(err) = self.playlists.save_atomic(&self.playlists_path) {
+            self.logger
+                .log_info(&format!("[BROWSE-ERROR] Failed to save playlists.json: {err}"));
+        } else {
+            self.logger.log_info(&format!(
+                "[BROWSE-FAV] {} `{name}`",
+                if is_fav { "Starred" } else { "Unstarred" }
+            ));
+        }
+    }
+
     /// Handles `winit` keyboard events according to the Section 13 Focus Model & `mappings.json`.
     /// Returns `true` if this event was consumed by our keyboard router (should NOT be sent to egui).
     fn handle_keyboard_event(&mut self, event: &KeyEvent) -> bool {
@@ -2430,6 +2505,21 @@ impl ConsoleState {
         let PhysicalKey::Code(code) = event.physical_key else {
             return false;
         };
+
+        // 0. Stage 4F Minimal Fullscreen Browse Mode: strictly ONLY Left, Right, F, and Esc.
+        if self.browse_mode {
+            if !pressed {
+                return true;
+            }
+            match code {
+                KeyCode::ArrowRight => self.browse_step_preset(1),
+                KeyCode::ArrowLeft => self.browse_step_preset(-1),
+                KeyCode::KeyF if !event.repeat => self.browse_toggle_favorite(),
+                KeyCode::Escape if !event.repeat => self.exit_browse_mode(),
+                _ => {}
+            }
+            return true;
+        }
 
         let shift = self.modifiers.shift_key();
         let ctrl = self.modifiers.control_key();
@@ -3130,6 +3220,78 @@ impl ConsoleState {
         self.poll_preset_scanner();
         self.poll_audio_background_tasks();
         self.process_top_bar_actions();
+
+        // Stage 4F In-App Browse Mode fast path: render ONLY Deck A (skip Deck B, 6-FBO mixer,
+        // Visual EQ, and console widgets) with the minimal top-right HUD overlay.
+        if self.browse_mode {
+            let (audio_slice_len, is_live_buf, _badge) = self.collect_audio_for_frame();
+            let raw_pcm_slice: &[f32] = if is_live_buf {
+                &self.live_pcm_buf[..audio_slice_len]
+            } else if self.audio_mode == AudioMode::SyntheticTest {
+                &self.synth_pcm_buf
+            } else {
+                &self.silence_pcm_buf
+            };
+            if let Err(e) = self.deck_a.render_to_texture(
+                raw_pcm_slice,
+                self.frame_count,
+                false,
+                &mut self.logger,
+            ) {
+                self.logger
+                    .log_info(&format!("[BROWSE-ERROR] Deck A render failed: {e}"));
+                return;
+            }
+            if self.main_context.make_current(&self.main_surface).is_err() {
+                return;
+            }
+            if let Some(fence) = self.deck_a.pending_sync() {
+                unsafe {
+                    self.main_gl.wait_sync(fence, 0, glow::TIMEOUT_IGNORED);
+                }
+            }
+            let win_size = self.window.inner_size();
+            unsafe {
+                self.main_gl
+                    .viewport(0, 0, win_size.width as i32, win_size.height as i32);
+                self.main_gl.clear_color(0.0, 0.0, 0.0, 1.0);
+                self.main_gl.clear(glow::COLOR_BUFFER_BIT);
+            }
+            let (pos_1based, total) = current_browse_position(
+                &self.presets,
+                &self.browse_indices,
+                &self.deck_a_current.rel_path,
+            );
+            let browse_state = BrowseModeUiState {
+                texture_id: self.deck_a_raw_tex_id,
+                preset_name: &self.deck_a_current.display_name,
+                is_favorite: self.playlists.is_favorite(&self.deck_a_current.rel_path),
+                position_1based: pos_1based,
+                total_presets: total,
+                scanning: self.scan_status.scanning,
+                deck_aspect: self.config.deck_width as f32 / self.config.deck_height.max(1) as f32,
+            };
+            let raw_input = self.egui_winit.take_egui_input(&self.window);
+            let full_output = self.egui_ctx.run_ui(raw_input, |ui| {
+                draw_browse_mode_ui(ui, &browse_state);
+            });
+            self.egui_winit
+                .handle_platform_output(&self.window, full_output.platform_output);
+            let clipped = self
+                .egui_ctx
+                .tessellate(full_output.shapes, full_output.pixels_per_point);
+            self.egui_renderer.paint(
+                [win_size.width, win_size.height],
+                full_output.pixels_per_point,
+                &clipped,
+                &full_output.textures_delta,
+            );
+            self.logger
+                .check_frame(&self.main_gl, self.frame_count, "browse-inapp-egui");
+            let _ = self.main_surface.swap_buffers(&self.main_context);
+            return;
+        }
+
         self.process_playlist_actions();
         self.process_scene_actions();
         self.process_hot_bank_actions();
@@ -4385,10 +4547,11 @@ fn parse_cli_args() -> Result<CliConfig, String> {
         measure_gpu: false,
         verify_blend_gpu: false,
         preflight: false,
+        browse: false,
         auto_exit_secs: None,
         test_res_toggles: 0,
         test_projector_windowed: false,
-        log_path: PathBuf::from("logs").join("stage_4e_preflight.log"),
+        log_path: PathBuf::from("logs").join("stage_4f_browse.log"),
     };
     let mut custom_log_set = false;
 
@@ -4439,6 +4602,12 @@ fn parse_cli_args() -> Result<CliConfig, String> {
                 cfg.preflight = true;
                 if !custom_log_set {
                     cfg.log_path = PathBuf::from("logs").join("preflight.log");
+                }
+            }
+            "--browse" => {
+                cfg.browse = true;
+                if !custom_log_set {
+                    cfg.log_path = PathBuf::from("logs").join("browse_mode.log");
                 }
             }
             "--window-size" => {
@@ -4497,6 +4666,41 @@ fn main() {
             std::process::exit(1);
         }
     };
+
+    // Stage 4F: Ultra-lightweight standalone single-deck fullscreen Preset Browser (`--browse`).
+    if config.browse {
+        let audio_device_id = if config.audio_mode == AudioMode::LiveWasapi
+            && config.audio_device_filter.is_some()
+        {
+            let filter_owned = config.audio_device_filter.clone();
+            // Run WASAPI device lookup off the main thread so MTA COM never clashes with winit STA.
+            match std::thread::spawn(move || resolve_device_filter(filter_owned.as_deref()))
+                .join()
+                .unwrap_or_else(|_| Err("Audio device lookup thread panicked".to_string()))
+            {
+                Ok(id) => id,
+                Err(e) => {
+                    eprintln!("[ERROR] {e}");
+                    std::process::exit(1);
+                }
+            }
+        } else {
+            None
+        };
+        let browse_cfg = browse::BrowseCliConfig {
+            live_audio: config.audio_mode == AudioMode::LiveWasapi,
+            audio_device_id,
+            deck_width: config.deck_width,
+            deck_height: config.deck_height,
+            auto_exit_secs: config.auto_exit_secs,
+            log_path: config.log_path,
+        };
+        if let Err(e) = browse::run_standalone_browse_mode(browse_cfg) {
+            eprintln!("[ERROR] {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
 
     let event_loop = EventLoop::new().expect("Failed to create winit event loop");
     event_loop.set_control_flow(ControlFlow::Poll);

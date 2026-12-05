@@ -117,6 +117,7 @@ pub enum TopBarAction {
     RefreshAudioDevices,
     ReconnectAudio,
     ToggleDeckResolution,
+    EnterBrowseMode,
     OpenProjector(ProjectorTarget),
     CloseProjector,
     RefreshMonitors,
@@ -1732,6 +1733,25 @@ fn draw_top_bar(
                 interact
                     .top_bar_actions
                     .push(TopBarAction::ToggleDeckResolution);
+            }
+
+            // Stage 4F Minimal Fullscreen Preset Browse Mode (single-deck triage).
+            let browse_btn = egui::Button::new(
+                RichText::new("Browse")
+                    .strong()
+                    .color(ACCENT_DECK_A),
+            )
+            .stroke(Stroke::new(1.0, ACCENT_DECK_A));
+            if ui
+                .add(browse_btn)
+                .on_hover_text(
+                    "Enter minimal fullscreen Browse Mode (Left/Right = instant switch, F = favorite, Esc = exit)",
+                )
+                .clicked()
+            {
+                interact
+                    .top_bar_actions
+                    .push(TopBarAction::EnterBrowseMode);
             }
         });
     });
@@ -5115,6 +5135,129 @@ fn draw_status_strip(
             );
         });
     });
+}
+
+/// Read-only snapshot for Minimal Fullscreen Preset Browse Mode (Stage `4F`).
+pub struct BrowseModeUiState<'a> {
+    pub texture_id: TextureId,
+    pub preset_name: &'a str,
+    pub is_favorite: bool,
+    pub position_1based: usize,
+    pub total_presets: usize,
+    pub scanning: bool,
+    pub deck_aspect: f32,
+}
+
+/// Draws the minimal fullscreen preset audition screen with only a compact top-right HUD pill
+/// showing the active preset name and favorite status (`Left/Right` switch, `F` favorite, `Esc` exit).
+pub fn draw_browse_mode_ui(ui: &mut egui::Ui, state: &BrowseModeUiState<'_>) {
+    let screen_rect = ui.ctx().content_rect();
+
+    // 1. Pure black full-window canvas with aspect-preserving fullscreen preset visual.
+    egui::CentralPanel::default()
+        .frame(Frame::new().fill(Color32::BLACK).inner_margin(Margin::ZERO))
+        .show(ui, |ui| {
+            let avail = screen_rect.size();
+            let aspect = if state.deck_aspect > 0.1 {
+                state.deck_aspect
+            } else {
+                16.0 / 9.0
+            };
+            let (dst_w, dst_h) = if avail.x / avail.y.max(1.0) > aspect {
+                let h = avail.y;
+                (h * aspect, h)
+            } else {
+                let w = avail.x;
+                (w, w / aspect)
+            };
+            let dst_rect = Rect::from_center_size(screen_rect.center(), Vec2::new(dst_w, dst_h));
+            ui.painter().image(
+                state.texture_id,
+                dst_rect,
+                Rect::from_min_max(egui::pos2(0.0, 1.0), egui::pos2(1.0, 0.0)),
+                Color32::WHITE,
+            );
+        });
+
+    // 2. Minimal semi-transparent top-right HUD pill (preset name + clear favorite badge).
+    let border_color = if state.is_favorite {
+        COLOR_WARN
+    } else {
+        BORDER_SUBTLE
+    };
+    egui::Area::new(egui::Id::unique("browse_mode_hud"))
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::RIGHT_TOP, Vec2::new(-16.0, 16.0))
+        .show(ui.ctx(), |ui| {
+            Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(14, 16, 20, 212))
+                .stroke(Stroke::new(1.5, border_color))
+                .corner_radius(CornerRadius::same(6))
+                .inner_margin(Margin::symmetric(12, 8))
+                .show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            if state.is_favorite {
+                                Frame::new()
+                                    .fill(COLOR_WARN)
+                                    .corner_radius(CornerRadius::same(4))
+                                    .inner_margin(Margin::symmetric(7, 2))
+                                    .show(ui, |ui| {
+                                        ui.label(
+                                            RichText::new("* FAV")
+                                                .font(FontId::monospace(13.0))
+                                                .strong()
+                                                .color(Color32::BLACK),
+                                        );
+                                    });
+                            } else {
+                                Frame::new()
+                                    .fill(BG_CARD)
+                                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                                    .corner_radius(CornerRadius::same(4))
+                                    .inner_margin(Margin::symmetric(7, 2))
+                                    .show(ui, |ui| {
+                                        ui.label(
+                                            RichText::new("NOT FAV")
+                                                .font(FontId::monospace(12.5))
+                                                .color(TEXT_MUTED),
+                                        );
+                                    });
+                            }
+
+                            ui.label(
+                                RichText::new(truncate_chars(state.preset_name, 64))
+                                    .font(FontId::proportional(16.0))
+                                    .strong()
+                                    .color(TEXT_PRIMARY),
+                            );
+                        });
+
+                        ui.add_space(2.0);
+                        let pos_txt = if state.total_presets > 0 && state.position_1based > 0 {
+                            if state.scanning {
+                                format!(
+                                    "{} / {} (scanning...)",
+                                    state.position_1based, state.total_presets
+                                )
+                            } else {
+                                format!("{} / {}", state.position_1based, state.total_presets)
+                            }
+                        } else if state.scanning {
+                            "Scanning library...".to_string()
+                        } else {
+                            format!("{} presets", state.total_presets)
+                        };
+                        ui.label(
+                            RichText::new(format!(
+                                "{pos_txt}   |   <- / -> Switch   F Fav   Esc Exit"
+                            ))
+                            .font(FontId::monospace(12.0))
+                            .color(TEXT_MUTED),
+                        );
+                    });
+                });
+        });
 }
 
 fn complexity_colors(tier: ComplexityTier) -> (Color32, Color32) {

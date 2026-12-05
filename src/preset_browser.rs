@@ -504,6 +504,59 @@ pub fn filter_preset_indices(
     }
 }
 
+/// Returns all non-hidden preset indices in library order for Minimal Fullscreen Browse Mode (`4F`).
+pub fn build_browse_indices(entries: &[PresetEntry], playlists: &PlaylistStore) -> Vec<usize> {
+    entries
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, e)| (!playlists.is_hidden(&e.rel_path)).then_some(idx))
+        .collect()
+}
+
+/// Computes the next (`delta = 1`) or previous (`delta = -1`) preset index inside `browse_indices`
+/// with clean wrap-around, matching `current_rel_path` so background scan updates never lose place.
+pub fn step_browse_preset(
+    entries: &[PresetEntry],
+    browse_indices: &[usize],
+    current_rel_path: &str,
+    delta: isize,
+) -> Option<usize> {
+    if browse_indices.is_empty() {
+        return None;
+    }
+    let len = browse_indices.len();
+    let cur_pos = browse_indices
+        .iter()
+        .position(|&idx| entries.get(idx).map(|e| e.rel_path.as_str()) == Some(current_rel_path));
+
+    let next_pos = match cur_pos {
+        Some(pos) => ((pos as isize + delta).rem_euclid(len as isize)) as usize,
+        None => {
+            if delta >= 0 {
+                0
+            } else {
+                len - 1
+            }
+        }
+    };
+    Some(browse_indices[next_pos])
+}
+
+/// Returns the `(1_based_position, total)` of `current_rel_path` inside `browse_indices` for the HUD.
+pub fn current_browse_position(
+    entries: &[PresetEntry],
+    browse_indices: &[usize],
+    current_rel_path: &str,
+) -> (usize, usize) {
+    let total = browse_indices.len();
+    let pos_1based = browse_indices
+        .iter()
+        .position(|&idx| entries.get(idx).map(|e| e.rel_path.as_str()) == Some(current_rel_path))
+        .map(|p| p + 1)
+        .unwrap_or(0);
+    (pos_1based, total)
+}
+
 fn collect_milk_files_recursive(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let rd = fs::read_dir(dir)
         .map_err(|e| format!("Failed to read folder {}: {e}", dir.display()))?;
@@ -739,6 +792,28 @@ mod tests {
         assert_eq!(all_hidden_on.len(), 3);
         assert!(playlists.unhide_preset(&heavy_rel));
         assert!(!playlists.is_hidden(&heavy_rel));
+
+        // Browse Mode indices skip hidden presets and wrap cleanly forward & backward.
+        playlists.hide_preset(&heavy_rel);
+        let browse = build_browse_indices(&warm.entries, &playlists);
+        assert_eq!(browse.len(), 2);
+        let first_rel = warm.entries[browse[0]].rel_path.clone();
+        let second_rel = warm.entries[browse[1]].rel_path.clone();
+        assert_eq!(current_browse_position(&warm.entries, &browse, &first_rel), (1, 2));
+        // Step forward -> second; step forward again -> wraps to first!
+        assert_eq!(
+            step_browse_preset(&warm.entries, &browse, &first_rel, 1),
+            Some(browse[1])
+        );
+        assert_eq!(
+            step_browse_preset(&warm.entries, &browse, &second_rel, 1),
+            Some(browse[0])
+        );
+        // Step backward from first -> wraps to last!
+        assert_eq!(
+            step_browse_preset(&warm.entries, &browse, &first_rel, -1),
+            Some(browse[1])
+        );
 
         let _ = fs::remove_dir_all(&root);
     }
