@@ -5146,6 +5146,7 @@ pub struct BrowseModeUiState<'a> {
     pub total_presets: usize,
     pub scanning: bool,
     pub deck_aspect: f32,
+    pub skip_notice: Option<&'a str>,
 }
 
 /// Draws the minimal fullscreen preset audition screen with only a compact top-right HUD pill
@@ -5255,6 +5256,13 @@ pub fn draw_browse_mode_ui(ui: &mut egui::Ui, state: &BrowseModeUiState<'_>) {
                             .font(FontId::monospace(12.0))
                             .color(TEXT_MUTED),
                         );
+                        if let Some(notice) = state.skip_notice {
+                            ui.label(
+                                RichText::new(truncate_chars(notice, 68))
+                                    .font(FontId::monospace(11.5))
+                                    .color(COLOR_WARN),
+                            );
+                        }
                     });
                 });
         });

@@ -195,6 +195,7 @@ struct ConsoleState {
     deck_b_tex_id: egui::TextureId,
     browse_mode: bool,
     browse_indices: Vec<usize>,
+    browse_skip_notice: Option<(String, Instant)>,
     deck_a: RenderDeck,
     deck_b: RenderDeck,
     projector: Option<ProjectorWindow>,
@@ -771,6 +772,7 @@ impl ConsoleState {
             deck_b_tex_id,
             browse_mode: false,
             browse_indices,
+            browse_skip_notice: None,
             deck_a,
             deck_b,
             projector: None,
@@ -2470,16 +2472,49 @@ impl ConsoleState {
     }
 
     fn browse_step_preset(&mut self, delta: isize) {
-        let Some(next_idx) = step_browse_preset(
-            &self.presets,
-            &self.browse_indices,
-            &self.deck_a_current.rel_path,
-            delta,
-        ) else {
+        if self.browse_indices.is_empty() {
             return;
-        };
-        // Hard cut (`smooth = false`) with zero confirmation per Stage 4F spec.
-        self.load_deck_preset(true, next_idx, false);
+        }
+        let max_attempts = self.browse_indices.len().min(32);
+        let mut anchor_rel = self.deck_a_current.rel_path.clone();
+        let mut skipped_names: Vec<String> = Vec::new();
+
+        for _ in 0..max_attempts {
+            let Some(next_idx) =
+                step_browse_preset(&self.presets, &self.browse_indices, &anchor_rel, delta)
+            else {
+                return;
+            };
+            let candidate_rel = self.presets[next_idx].rel_path.clone();
+            let candidate_name = self.presets[next_idx].display_name.clone();
+            // Hard cut (`smooth = false`) with zero confirmation per Stage 4F spec.
+            if self.load_deck_preset(true, next_idx, false) {
+                if skipped_names.is_empty() {
+                    self.browse_skip_notice = None;
+                } else {
+                    let msg = if skipped_names.len() == 1 {
+                        format!("Skipped unloadable: {}", skipped_names[0])
+                    } else {
+                        format!(
+                            "Skipped {} unloadable presets (last: {})",
+                            skipped_names.len(),
+                            skipped_names.last().map(|s| s.as_str()).unwrap_or("")
+                        )
+                    };
+                    self.browse_skip_notice = Some((msg, Instant::now()));
+                }
+                return;
+            }
+            self.logger.log_info(&format!(
+                "[BROWSE-SKIP] Unloadable preset {candidate_rel} — stepping past it"
+            ));
+            skipped_names.push(candidate_name);
+            anchor_rel = candidate_rel;
+        }
+        self.browse_skip_notice = Some((
+            format!("Skipped {max_attempts} unloadable presets in a row"),
+            Instant::now(),
+        ));
     }
 
     fn browse_toggle_favorite(&mut self) {
@@ -3109,14 +3144,14 @@ impl ConsoleState {
         self.interact.scroll_to_selected = true;
     }
 
-    fn load_deck_preset(&mut self, is_deck_a: bool, idx: usize, smooth: bool) {
+    fn load_deck_preset(&mut self, is_deck_a: bool, idx: usize, smooth: bool) -> bool {
         let Some(entry) = self.presets.get(idx).cloned() else {
-            return;
+            return false;
         };
-        self.load_deck_preset_entry(is_deck_a, entry, smooth);
+        self.load_deck_preset_entry(is_deck_a, entry, smooth)
     }
 
-    fn load_deck_preset_entry(&mut self, is_deck_a: bool, entry: PresetEntry, smooth: bool) {
+    fn load_deck_preset_entry(&mut self, is_deck_a: bool, entry: PresetEntry, smooth: bool) -> bool {
         self.cancel_pending_scene_if_deck_queued(is_deck_a);
         let deck_label = if is_deck_a { "Deck A" } else { "Deck B" };
         let t0 = Instant::now();
@@ -3149,6 +3184,7 @@ impl ConsoleState {
                     step: 0,
                 });
                 self.save_session_if_changed(false);
+                true
             }
             Err(err) => {
                 self.logger
@@ -3159,6 +3195,7 @@ impl ConsoleState {
                     load_ms,
                     error: Some(err),
                 });
+                false
             }
         }
     }
@@ -3262,6 +3299,9 @@ impl ConsoleState {
                 &self.browse_indices,
                 &self.deck_a_current.rel_path,
             );
+            let active_skip = self.browse_skip_notice.as_ref().and_then(|(msg, at)| {
+                (at.elapsed() < Duration::from_millis(3000)).then_some(msg.as_str())
+            });
             let browse_state = BrowseModeUiState {
                 texture_id: self.deck_a_raw_tex_id,
                 preset_name: &self.deck_a_current.display_name,
@@ -3270,6 +3310,7 @@ impl ConsoleState {
                 total_presets: total,
                 scanning: self.scan_status.scanning,
                 deck_aspect: self.config.deck_width as f32 / self.config.deck_height.max(1) as f32,
+                skip_notice: active_skip,
             };
             let raw_input = self.egui_winit.take_egui_input(&self.window);
             let full_output = self.egui_ctx.run_ui(raw_input, |ui| {

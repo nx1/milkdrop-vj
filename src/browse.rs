@@ -80,6 +80,7 @@ struct BrowseState {
     presets: Vec<PresetEntry>,
     browse_indices: Vec<usize>,
     current: PresetEntry,
+    skip_notice: Option<(String, Instant)>,
     scanner: Option<PresetScannerHandle>,
     scanning: bool,
 
@@ -272,6 +273,7 @@ impl BrowseState {
             presets,
             browse_indices,
             current,
+            skip_notice: None,
             scanner,
             scanning: true,
             start_time: now,
@@ -308,25 +310,54 @@ impl BrowseState {
     }
 
     fn step_preset(&mut self, delta: isize) {
-        let Some(next_idx) = step_browse_preset(
-            &self.presets,
-            &self.browse_indices,
-            &self.current.rel_path,
-            delta,
-        ) else {
+        if self.browse_indices.is_empty() {
             return;
-        };
-        let entry = self.presets[next_idx].clone();
-        // Hard cut (`smooth = false`) with zero confirmation per Stage 4F spec.
-        match self.deck.load_preset(&entry.path, false) {
-            Ok(()) => {
-                self.current = entry;
-            }
-            Err(err) => {
-                self.logger
-                    .log_info(&format!("[BROWSE-LOAD-ERROR] {}: {err}", entry.rel_path));
+        }
+        let max_attempts = self.browse_indices.len().min(32);
+        let mut anchor_rel = self.current.rel_path.clone();
+        let mut skipped_names: Vec<String> = Vec::new();
+
+        for _ in 0..max_attempts {
+            let Some(next_idx) =
+                step_browse_preset(&self.presets, &self.browse_indices, &anchor_rel, delta)
+            else {
+                return;
+            };
+            let entry = self.presets[next_idx].clone();
+            // Hard cut (`smooth = false`) with zero confirmation per Stage 4F spec.
+            match self.deck.load_preset(&entry.path, false) {
+                Ok(()) => {
+                    self.current = entry;
+                    if skipped_names.is_empty() {
+                        self.skip_notice = None;
+                    } else {
+                        let msg = if skipped_names.len() == 1 {
+                            format!("Skipped unloadable: {}", skipped_names[0])
+                        } else {
+                            format!(
+                                "Skipped {} unloadable presets (last: {})",
+                                skipped_names.len(),
+                                skipped_names.last().map(|s| s.as_str()).unwrap_or("")
+                            )
+                        };
+                        self.skip_notice = Some((msg, Instant::now()));
+                    }
+                    return;
+                }
+                Err(err) => {
+                    self.logger.log_info(&format!(
+                        "[BROWSE-SKIP] Unloadable preset {}: {err}",
+                        entry.rel_path
+                    ));
+                    skipped_names.push(entry.display_name);
+                    anchor_rel = entry.rel_path;
+                }
             }
         }
+        self.skip_notice = Some((
+            format!("Skipped {max_attempts} unloadable presets in a row"),
+            Instant::now(),
+        ));
     }
 
     fn toggle_favorite(&mut self) {
@@ -391,6 +422,9 @@ impl BrowseState {
 
         let (pos_1based, total) =
             current_browse_position(&self.presets, &self.browse_indices, &self.current.rel_path);
+        let active_skip = self.skip_notice.as_ref().and_then(|(msg, at)| {
+            (at.elapsed() < Duration::from_millis(3000)).then_some(msg.as_str())
+        });
         let ui_state = BrowseModeUiState {
             texture_id: self.deck_tex_id,
             preset_name: &self.current.display_name,
@@ -399,6 +433,7 @@ impl BrowseState {
             total_presets: total,
             scanning: self.scanning,
             deck_aspect: self.config.deck_width as f32 / self.config.deck_height.max(1) as f32,
+            skip_notice: active_skip,
         };
 
         let raw_input = self.egui_winit.take_egui_input(&self.window);
