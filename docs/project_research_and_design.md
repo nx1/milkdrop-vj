@@ -722,3 +722,36 @@ Provide a fast, ultra-lightweight, single-deck **fullscreen preset audition mode
   - **`F`:** Toggle Favorite immediately and save atomically to shared `playlists.json`.
   - **`G` (or click the `pos / total` counter) / `--start-at <N>`:** Jump directly to any 1-based preset number (type digits + `Enter`; `Esc` cancels only the jump box).
   - **`Esc`:** Exit Browse Mode cleanly (never overwrites `session.json`).
+
+---
+
+## 18. Stage 5 — Console Mixer Polish, Drag-to-Deck, & Browser Thumbnails (Approved Plan)
+
+Three focused UI/workflow upgrades designed to make live performance faster and closer to a Traktor mixer, while preserving all `AGENTS.md` invariants (`0` GL errors, `1280×720 pt` minimum layout, `60 FPS` non-blocking loop, no automatic GPU stress across 9,805 presets).
+
+### 18.1 Stage 5A — Traktor-Style Vertical Channel Strip (Rotary EQ Knobs + Opacity Fader)
+- **Visual Reference:** Traktor mixer channel strip (`HI` → `MID` → `LO` circular rotary knobs stacked vertically directly above the vertical Deck Level/Opacity fader, inboard on each deck).
+- **Knob Geometry & Arc:**
+  - `12 o'clock` (`0°`) = `0 dB` / `1.0x` unity (`0.5` normalized on `ControlBus`).
+  - `~7 o'clock` (`-135°`) = minimum (`0.0` normalized / full cut).
+  - `~5 o'clock` (`+135°`) = maximum (`1.0` normalized / `2.0x` boost).
+  - Total sweep: `270°`. Draws a bipolar cyan (Deck A) or amber (Deck B) arc from `12 o'clock` to the current value (empty arc at `12 o'clock`), plus a crisp pointer line on the knob cap.
+  - Small circular **Kill LED button** beside each knob label (`HI ●`, `MID ●`, `LO ●`) — glows red when killed (synced with `Q`/`W`/`E`, `I`/`O`/`P`, and Launch Control XL kills). **No separate `0dB` reset button** — double-click any knob to reset to `12 o'clock`.
+  - **Soft Takeover (Pickup) support:** When MIDI pickup is armed on an EQ knob, draws an amber marker dot/ring showing the physical MIDI position.
+- **Mouse Interaction (Vertical Drag + Double-Click):**
+  - Click and **drag up** increases the value; click and **drag down** decreases it (`Shift+Drag` for fine tuning).
+  - **Double-click** resets the knob to `12 o'clock` (`0.5` / `1.0x` unity).
+- **Layout Fit (`1280×720 pt` to `1920×1080 pt`):**
+  - Removes the old horizontal `EQ:` slider bar below each deck preview.
+  - Places the full-height vertical channel strip (`64 pt` wide: `HI`, `MID`, `LO` knobs + Traktor-style vertical Level Fader with tick marks & horizontal white-stripe cap) along the inboard edge of Deck A (right side) and Deck B (left side).
+
+### 18.2 Stage 5B — Mouse Drag-and-Drop Presets onto Decks
+- **Gesture:** Click-and-drag any preset row in the Preset Browser (`>= 6 pt` drag threshold so normal clicks still select rows cleanly) and drop onto the **Deck A** or **Deck B** card.
+- **Visual Feedback:** Floating dark drag pill near the cursor (`Preset name`) + bright highlighted drop borders on Deck A (cyan) and Deck B (amber).
+- **Direct Deliberate Drop (Approved):** No Load Safety confirmation block on drag-and-drop — dragging a preset onto a specific deck card is treated as an intentional action and loads immediately (respecting that deck's Smooth/Cut mode; `Shift` = Hard Cut).
+
+### 18.3 Stage 5C — Browser Preset Preview Thumbnails (Non-Blocking Disk Cache)
+- **Safe Architecture (Cached `160×90` Thumbnails in gitignored `thumbnails/`):**
+  1. **Explicit Generator (`--generate-thumbs`, defaults to Favorites only):** Runs a dedicated tiny `160×90` single-deck pass feeding ~25 frames of `TestAudioGenerator` per preset, skipping unloadable presets cleanly, and saving tiny compressed thumbnails into gitignored `thumbnails/`. Defaults to **Favorites only** (fast ~15–25 s for 320 Favorites; optional `--all` flag if ever wanted).
+  2. **Zero-Cost Passive Capture:** While auditioning in `--browse` (or loading onto Deck A/B), once a preset has rendered for `~1.5 s` and has no cached thumbnail yet, grab one async `160×90` PBO snapshot and save it off-thread to `thumbnails/`.
+  3. **Compact Lazy Browser Display:** Keep browser rows as compact as possible (**`34 pt` rows with `48×27` 16:9 thumbnails**), loaded off-thread only for visible rows via a bounded LRU GPU texture cache (`<= 256` textures, `< 16 MiB` VRAM, `0` GL errors), with a larger `256×144` hover preview tooltip.

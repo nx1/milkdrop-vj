@@ -545,7 +545,8 @@ pub fn draw_console_ui(
                 .inner_margin(Margin::symmetric(10, 6)),
         )
         .show(ui, |ui| {
-            let preview_h_from_stage = (stage_h - 168.0).max(132.0);
+            let deck_card_inner_h = (stage_h - 28.0).max(260.0);
+            let preview_h_from_stage = (stage_h - 142.0).max(150.0);
             let selected_browser_preset: Option<(&str, &str)> = state
                 .filtered_indices
                 .get(interact.selected_preset_idx)
@@ -563,7 +564,7 @@ pub fn draw_console_ui(
                     state.playlists,
                     state.hot_banks,
                     selected_browser_preset,
-                    preview_h_from_stage,
+                    deck_card_inner_h,
                     bus,
                     load_guard,
                     interact,
@@ -604,7 +605,7 @@ pub fn draw_console_ui(
                     state.playlists,
                     state.hot_banks,
                     selected_browser_preset,
-                    preview_h_from_stage,
+                    deck_card_inner_h,
                     bus,
                     load_guard,
                     interact,
@@ -1905,7 +1906,7 @@ fn draw_deck_column(
     playlists: &PlaylistStore,
     hot_banks: &HotBankStore,
     selected_browser_preset: Option<(&str, &str)>,
-    preview_h_from_stage: f32,
+    deck_card_inner_h: f32,
     bus: &mut ControlBus,
     load_guard: &mut LoadGuardState,
     interact: &mut UiInteractionState,
@@ -1923,6 +1924,7 @@ fn draw_deck_column(
         DeckAirState::Mixed => COLOR_WARN.gamma_multiply(0.8),
         DeckAirState::Cue => BORDER_SUBTLE,
     };
+    let deck_letter = if is_deck_a { "A" } else { "B" };
 
     Frame::new()
         .fill(BG_CARD)
@@ -1930,263 +1932,299 @@ fn draw_deck_column(
         .inner_margin(Margin::same(8))
         .stroke(Stroke::new(1.5, border_color))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(title)
-                        .font(FontId::proportional(18.5))
-                        .strong()
-                        .color(accent),
-                );
-                draw_air_badge(ui, air_state, accent);
+            const CHANNEL_STRIP_W: f32 = 62.0;
+            const STRIP_GAP: f32 = 8.0;
+            let total_w = ui.available_width().max(260.0);
+            let deck_body_w = (total_w - CHANNEL_STRIP_W - STRIP_GAP).max(190.0);
 
-                // Quick live curation right on the deck header: Star Favorite + Add to Playlist.
-                if let Some(rel_path) = snap.preset_rel_path {
-                    let is_fav = playlists.is_favorite(rel_path);
-                    let fav_btn = if is_fav {
-                        egui::Button::new(
-                            RichText::new("FAV")
-                                .font(FontId::monospace(12.0))
-                                .strong()
-                                .color(Color32::BLACK),
-                        )
-                        .fill(COLOR_WARN)
-                    } else {
-                        egui::Button::new(
-                            RichText::new("+Fav")
-                                .font(FontId::monospace(12.0))
-                                .color(TEXT_MUTED),
-                        )
-                    };
-                    if ui
-                        .add(fav_btn)
-                        .on_hover_text("Toggle Favorite for this deck's current preset (playlists.json)")
-                        .clicked()
-                    {
-                        interact.playlist_actions.push(PlaylistAction::ToggleFavorite {
-                            rel_path: rel_path.to_string(),
-                            display_name: snap.preset_name.to_string(),
-                        });
-                    }
-
-                    draw_add_to_playlist_menu(
-                        ui,
-                        rel_path,
-                        snap.preset_name,
-                        playlists,
-                        interact,
-                    );
-                }
-
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let (ms_color, tag) = if snap.render_ms_avg >= DECK_MS_ALERT {
-                        (COLOR_ALERT, " OVER")
-                    } else if snap.render_ms_avg >= DECK_MS_WARN {
-                        (COLOR_WARN, " SLOW")
-                    } else {
-                        (TEXT_PRIMARY, "")
-                    };
-                    ui.label(
-                        RichText::new(format!("{:4.1} ms{tag}", snap.render_ms_avg))
-                            .font(FontId::monospace(15.0))
-                            .strong()
-                            .color(ms_color),
-                    )
-                    .on_hover_text(
-                        "Deck GPU render time (non-blocking GL_TIME_ELAPSED, rolling avg).\n\
-                         Green/White < 6.0 ms | Yellow 6.0-9.9 ms (SLOW) | Red >= 10.0 ms (OVER BUDGET).",
-                    );
-                    let slot = if title.ends_with('A') { 'A' } else { 'B' };
-                    draw_header_fx_assign_buttons(ui, bus, slot, accent, title);
-                });
-            });
-
-            const FADER_STRIP_W: f32 = 44.0;
-            const FADER_GAP: f32 = 8.0;
-            let col_inner_w = ui.available_width().max(160.0);
-            let preview_max_w = (col_inner_w - FADER_STRIP_W - FADER_GAP).max(120.0);
-            let preview_h = preview_h_from_stage.min(preview_max_w * 9.0 / 16.0);
-            let preview_w = preview_h * 16.0 / 9.0;
-            let preview_size = Vec2::new(preview_w, preview_h);
-            let total_row_w = preview_w + FADER_GAP + FADER_STRIP_W;
-            let side_pad = ((col_inner_w - total_row_w) * 0.5).max(0.0);
-
-            ui.horizontal(|ui| {
+            ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                if side_pad > 0.5 {
-                    ui.add_space(side_pad);
-                }
-                if is_deck_a {
-                    // Deck A: [16:9 Preview] on left, [Vertical Level Fader A] inboard on right.
-                    let img = egui::Image::new((snap.texture_id, preview_size))
-                        .uv(Rect::from_min_max(egui::pos2(0.0, 1.0), egui::pos2(1.0, 0.0)));
-                    ui.add(img);
-                    ui.add_space(FADER_GAP);
-                    draw_vertical_deck_fader(
+
+                if !is_deck_a {
+                    // Deck B: Traktor vertical channel strip inboard on the LEFT (next to Master).
+                    draw_deck_channel_strip(
                         ui,
-                        "A",
+                        deck_letter,
                         accent,
+                        eq_params,
                         level_param,
-                        FADER_STRIP_W,
-                        preview_h,
+                        CHANNEL_STRIP_W,
+                        deck_card_inner_h,
                         bus,
                         soft_takeover,
+                        shift_held,
                     );
-                } else {
-                    // Deck B: [Vertical Level Fader B] inboard on left, [16:9 Preview] on right.
-                    draw_vertical_deck_fader(
-                        ui,
-                        "B",
-                        accent,
-                        level_param,
-                        FADER_STRIP_W,
-                        preview_h,
-                        bus,
-                        soft_takeover,
-                    );
-                    ui.add_space(FADER_GAP);
-                    let img = egui::Image::new((snap.texture_id, preview_size))
-                        .uv(Rect::from_min_max(egui::pos2(0.0, 1.0), egui::pos2(1.0, 0.0)));
-                    ui.add(img);
-                }
-            });
-
-            ui.horizontal(|ui| {
-                let (badge_bg, badge_fg) = complexity_colors(snap.complexity.tier);
-                Frame::new()
-                    .fill(badge_bg)
-                    .corner_radius(CornerRadius::same(4))
-                    .inner_margin(Margin::symmetric(6, 2))
-                    .show(ui, |ui| {
-                        ui.label(
-                            RichText::new(format!(
-                                "{} ({})",
-                                snap.complexity.tier.label(),
-                                snap.complexity.enabled_shape_instances
-                            ))
-                            .font(FontId::monospace(12.0))
-                            .strong()
-                            .color(badge_fg),
-                        )
-                        .on_hover_text(
-                            "Estimated CPU/draw load (sum of enabled shapecode num_inst).\n\
-                             Light <= 100 | Medium 101-500 | Heavy > 500.\n\
-                             Estimate only, not a guarantee.",
-                        );
-                    });
-
-                let max_name = ((col_inner_w - 130.0) / 7.5).clamp(14.0, 36.0) as usize;
-                let short_name = truncate_chars(snap.preset_name, max_name);
-                ui.label(
-                    RichText::new(short_name)
-                        .font(FontId::proportional(14.0))
-                        .color(TEXT_PRIMARY),
-                )
-                .on_hover_text(snap.preset_name);
-            });
-
-            ui.horizontal(|ui| {
-                if guarded_load_button(
-                    ui,
-                    "< Prev",
-                    prev_target,
-                    air_state,
-                    load_guard,
-                    "Load previous preset (2-click confirm if ON-AIR/MIXED; Shift = hard cut)",
-                ) {
-                    bus.trigger(prev_target, shift_held, true);
-                }
-                if guarded_load_button(
-                    ui,
-                    "Next >",
-                    next_target,
-                    air_state,
-                    load_guard,
-                    "Load next preset (2-click confirm if ON-AIR/MIXED; Shift = hard cut)",
-                ) {
-                    bus.trigger(next_target, shift_held, true);
+                    ui.add_space(STRIP_GAP);
                 }
 
-                let is_smooth = bus.get_bool(smooth_param);
-                let mode_label = if is_smooth {
-                    "Smooth 1.5s"
-                } else {
-                    "Hard Cut"
-                };
-                if ui
-                    .button(mode_label)
-                    .on_hover_text("Default preset transition mode (stored in Control Bus)")
-                    .clicked()
-                {
-                    bus.toggle(smooth_param);
-                }
+                // Main Deck Body: Header + 16:9 Preview + Preset Name + Transport + Hot Banks.
+                ui.allocate_ui_with_layout(
+                    Vec2::new(deck_body_w, deck_card_inner_h),
+                    Layout::top_down(Align::LEFT),
+                    |ui| {
+                        let compact = deck_body_w < 380.0;
+                        ui.spacing_mut().item_spacing.y = 5.0;
 
-                if let Some(blank_target) = test_blank_target {
-                    if guarded_load_button(
-                        ui,
-                        "Test Blank",
-                        blank_target,
-                        air_state,
-                        load_guard,
-                        "Load broken-shader preset to test the 2-second blank-deck warning",
-                    ) {
-                        bus.trigger(blank_target, false, true);
-                    }
-                }
-
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if snap.blank.is_blank_warning {
-                        Frame::new()
-                            .fill(COLOR_ALERT)
-                            .corner_radius(CornerRadius::same(4))
-                            .inner_margin(Margin::symmetric(6, 2))
-                            .show(ui, |ui| {
-                                ui.label(
-                                    RichText::new(format!(
-                                        "! BLANK ({:.0}, {:.1}s)",
-                                        snap.blank.avg_luma, snap.blank.dark_seconds
-                                    ))
-                                    .font(FontId::monospace(11.5))
+                        ui.horizontal(|ui| {
+                            if compact {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                            }
+                            ui.label(
+                                RichText::new(title)
+                                    .font(FontId::proportional(if compact { 16.0 } else { 18.0 }))
                                     .strong()
-                                    .color(Color32::WHITE),
+                                    .color(accent),
+                            );
+                            draw_air_badge(ui, air_state, accent);
+
+                            // Quick live curation right on the deck header: Star Favorite + Add to Playlist.
+                            if let Some(rel_path) = snap.preset_rel_path {
+                                let is_fav = playlists.is_favorite(rel_path);
+                                let fav_btn = if is_fav {
+                                    egui::Button::new(
+                                        RichText::new("FAV")
+                                            .font(FontId::monospace(11.5))
+                                            .strong()
+                                            .color(Color32::BLACK),
+                                    )
+                                    .fill(COLOR_WARN)
+                                } else {
+                                    egui::Button::new(
+                                        RichText::new("+Fav")
+                                            .font(FontId::monospace(11.5))
+                                            .color(TEXT_MUTED),
+                                    )
+                                };
+                                if ui
+                                    .add(fav_btn)
+                                    .on_hover_text(
+                                        "Toggle Favorite for this deck's current preset (playlists.json)",
+                                    )
+                                    .clicked()
+                                {
+                                    interact.playlist_actions.push(
+                                        PlaylistAction::ToggleFavorite {
+                                            rel_path: rel_path.to_string(),
+                                            display_name: snap.preset_name.to_string(),
+                                        },
+                                    );
+                                }
+
+                                draw_add_to_playlist_menu(
+                                    ui,
+                                    rel_path,
+                                    snap.preset_name,
+                                    playlists,
+                                    interact,
                                 );
+                            }
+
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if compact {
+                                    ui.spacing_mut().item_spacing.x = 3.0;
+                                }
+                                let (ms_color, tag) = if snap.render_ms_avg >= DECK_MS_ALERT {
+                                    (COLOR_ALERT, " OVER")
+                                } else if snap.render_ms_avg >= DECK_MS_WARN {
+                                    (COLOR_WARN, " SLOW")
+                                } else {
+                                    (TEXT_PRIMARY, "")
+                                };
+                                ui.label(
+                                    RichText::new(format!("{:4.1}ms{tag}", snap.render_ms_avg))
+                                        .font(FontId::monospace(if compact { 12.5 } else { 14.5 }))
+                                        .strong()
+                                        .color(ms_color),
+                                )
+                                .on_hover_text(
+                                    "Deck GPU render time (non-blocking GL_TIME_ELAPSED, rolling avg).\n\
+                                     Green/White < 6.0 ms | Yellow 6.0-9.9 ms (SLOW) | Red >= 10.0 ms (OVER BUDGET).",
+                                );
+                                let slot = if title.ends_with('A') { 'A' } else { 'B' };
+                                draw_header_fx_assign_buttons(ui, bus, slot, accent, title);
                             });
-                    } else {
-                        let luma_text = if snap.blank.has_sample {
-                            format!("Luma {:.0}", snap.blank.avg_luma)
-                        } else {
-                            "Luma ...".to_string()
-                        };
-                        ui.label(
-                            RichText::new(luma_text)
-                                .font(FontId::monospace(11.5))
-                                .color(TEXT_MUTED),
-                        )
-                        .on_hover_text(
-                            "Async 32x18 PBO average luma (0-255). Alerts if dark for >2 seconds.",
+                        });
+
+                        // Centered 16:9 Deck Preview (bigger now that horizontal EQ bar moved to channel strip).
+                        let preview_max_h = (deck_card_inner_h - 110.0).max(124.0);
+                        let preview_h = preview_max_h.min(deck_body_w * 9.0 / 16.0);
+                        let preview_w = preview_h * 16.0 / 9.0;
+                        let preview_size = Vec2::new(preview_w, preview_h);
+                        let side_pad = ((deck_body_w - preview_w) * 0.5).max(0.0);
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            if side_pad > 0.5 {
+                                ui.add_space(side_pad);
+                            }
+                            let img = egui::Image::new((snap.texture_id, preview_size))
+                                .uv(Rect::from_min_max(egui::pos2(0.0, 1.0), egui::pos2(1.0, 0.0)));
+                            ui.add(img);
+                        });
+
+                        ui.horizontal(|ui| {
+                            let (badge_bg, badge_fg) = complexity_colors(snap.complexity.tier);
+                            Frame::new()
+                                .fill(badge_bg)
+                                .corner_radius(CornerRadius::same(4))
+                                .inner_margin(Margin::symmetric(6, 2))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{} ({})",
+                                            snap.complexity.tier.label(),
+                                            snap.complexity.enabled_shape_instances
+                                        ))
+                                        .font(FontId::monospace(12.0))
+                                        .strong()
+                                        .color(badge_fg),
+                                    )
+                                    .on_hover_text(
+                                        "Estimated CPU/draw load (sum of enabled shapecode num_inst).\n\
+                                         Light <= 100 | Medium 101-500 | Heavy > 500.\n\
+                                         Estimate only, not a guarantee.",
+                                    );
+                                });
+
+                            let max_name = ((deck_body_w - 112.0) / 7.5).clamp(12.0, 34.0) as usize;
+                            let short_name = truncate_chars(snap.preset_name, max_name);
+                            ui.label(
+                                RichText::new(short_name)
+                                    .font(FontId::proportional(14.0))
+                                    .color(TEXT_PRIMARY),
+                            )
+                            .on_hover_text(snap.preset_name);
+                        });
+
+                        ui.horizontal(|ui| {
+                            if compact {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                            }
+                            if guarded_load_button(
+                                ui,
+                                "< Prev",
+                                prev_target,
+                                air_state,
+                                load_guard,
+                                "Load previous preset (2-click confirm if ON-AIR/MIXED; Shift = hard cut)",
+                            ) {
+                                bus.trigger(prev_target, shift_held, true);
+                            }
+                            if guarded_load_button(
+                                ui,
+                                "Next >",
+                                next_target,
+                                air_state,
+                                load_guard,
+                                "Load next preset (2-click confirm if ON-AIR/MIXED; Shift = hard cut)",
+                            ) {
+                                bus.trigger(next_target, shift_held, true);
+                            }
+
+                            let is_smooth = bus.get_bool(smooth_param);
+                            let mode_label = match (is_smooth, compact) {
+                                (true, true) => "Smooth",
+                                (true, false) => "Smooth 1.5s",
+                                (false, true) => "Cut",
+                                (false, false) => "Hard Cut",
+                            };
+                            if ui
+                                .button(mode_label)
+                                .on_hover_text(
+                                    "Default preset transition mode (Smooth 1.5s vs Hard Cut; stored in Control Bus)",
+                                )
+                                .clicked()
+                            {
+                                bus.toggle(smooth_param);
+                            }
+
+                            if let Some(blank_target) = test_blank_target {
+                                let blank_lbl = if compact { "Blank" } else { "Test Blank" };
+                                if guarded_load_button(
+                                    ui,
+                                    blank_lbl,
+                                    blank_target,
+                                    air_state,
+                                    load_guard,
+                                    "Load broken-shader preset to test the 2-second blank-deck warning",
+                                ) {
+                                    bus.trigger(blank_target, false, true);
+                                }
+                            }
+
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if snap.blank.is_blank_warning {
+                                    Frame::new()
+                                        .fill(COLOR_ALERT)
+                                        .corner_radius(CornerRadius::same(4))
+                                        .inner_margin(Margin::symmetric(5, 2))
+                                        .show(ui, |ui| {
+                                            ui.label(
+                                                RichText::new(format!(
+                                                    "! BLANK ({:.0})",
+                                                    snap.blank.avg_luma
+                                                ))
+                                                .font(FontId::monospace(11.0))
+                                                .strong()
+                                                .color(Color32::WHITE),
+                                            )
+                                            .on_hover_text(format!(
+                                                "Deck output has stayed near-black for {:.1}s (avg luma {:.0}/255).",
+                                                snap.blank.dark_seconds, snap.blank.avg_luma
+                                            ));
+                                        });
+                                } else {
+                                    let luma_text = if snap.blank.has_sample {
+                                        format!("Luma {:.0}", snap.blank.avg_luma)
+                                    } else {
+                                        "Luma ...".to_string()
+                                    };
+                                    ui.label(
+                                        RichText::new(luma_text)
+                                            .font(FontId::monospace(11.0))
+                                            .color(TEXT_MUTED),
+                                    )
+                                    .on_hover_text(
+                                        "Async 32x18 PBO average luma (0-255). Alerts if dark for >2 seconds.",
+                                    );
+                                }
+                            });
+                        });
+
+                        // Milestone 3 (3D): 4 Hot-Preset Bank Pads (`1`-`4` Deck A, `5`-`8` Deck B).
+                        draw_deck_hot_banks_row(
+                            ui,
+                            is_deck_a,
+                            title,
+                            accent,
+                            air_state,
+                            snap,
+                            hot_banks,
+                            selected_browser_preset,
+                            bus,
+                            load_guard,
+                            interact,
+                            shift_held,
                         );
-                    }
-                });
+                    },
+                );
+
+                if is_deck_a {
+                    // Deck A: Traktor vertical channel strip inboard on the RIGHT (next to Master).
+                    ui.add_space(STRIP_GAP);
+                    draw_deck_channel_strip(
+                        ui,
+                        deck_letter,
+                        accent,
+                        eq_params,
+                        level_param,
+                        CHANNEL_STRIP_W,
+                        deck_card_inner_h,
+                        bus,
+                        soft_takeover,
+                        shift_held,
+                    );
+                }
             });
-
-            // Milestone 3 (3A): Per-Deck 3-Band Visual EQ & Kill Switches (read-only PCM copy;
-            // speakers are never modified). Double-click any slider to reset to 1.0x unity.
-            draw_deck_visual_eq_strip(ui, eq_params, bus, soft_takeover);
-
-            // Milestone 3 (3D): 4 Hot-Preset Bank Pads (`1`-`4` Deck A, `5`-`8` Deck B).
-            draw_deck_hot_banks_row(
-                ui,
-                is_deck_a,
-                title,
-                accent,
-                air_state,
-                snap,
-                hot_banks,
-                selected_browser_preset,
-                bus,
-                load_guard,
-                interact,
-                shift_held,
-            );
         })
         .response
         .rect
@@ -2343,117 +2381,266 @@ fn draw_deck_hot_banks_row(
     });
 }
 
-fn draw_deck_visual_eq_strip(
+/// Converts a normalized knob value (`0.0..=1.0`) to a screen-space angle in radians:
+/// `0.5` -> `-PI/2` (`12 o'clock`), `0.0` -> `-5*PI/4` (`~7:30`), `1.0` -> `+PI/4` (`~4:30`).
+pub(crate) fn knob_norm_to_angle_rad(norm: f32) -> f32 {
+    let clamped = norm.clamp(0.0, 1.0);
+    -std::f32::consts::FRAC_PI_2 + (clamped - 0.5) * (1.5 * std::f32::consts::PI)
+}
+
+/// Applies vertical mouse drag delta (`delta_y`: negative = drag up = increase, positive = drag down = decrease).
+pub(crate) fn apply_knob_vertical_drag(current: f32, delta_y: f32, fine: bool) -> f32 {
+    let px_full_scale = if fine { 420.0 } else { 140.0 };
+    (current - delta_y / px_full_scale).clamp(0.0, 1.0)
+}
+
+/// Stage `5A`: Traktor-style vertical mixer channel strip (`HI` -> `MID` -> `LO` circular rotary EQ
+/// knobs with round Kill LEDs stacked directly above the vertical Opacity/Level fader).
+#[allow(clippy::too_many_arguments)]
+fn draw_deck_channel_strip(
     ui: &mut egui::Ui,
+    deck_letter: &str,
+    accent: Color32,
     eq: DeckEqParamNames,
+    level_param: &str,
+    strip_w: f32,
+    total_h: f32,
     bus: &mut ControlBus,
     soft_takeover: &SoftTakeoverState,
+    shift_held: bool,
 ) {
-    let hint_b = bus
-        .mappings
-        .hint_for_target(eq.bass_kill, MappingMode::Toggle);
-    let hint_m = bus
-        .mappings
-        .hint_for_target(eq.mid_kill, MappingMode::Toggle);
-    let hint_t = bus
+    let hint_hi = bus
         .mappings
         .hint_for_target(eq.treble_kill, MappingMode::Toggle);
+    let hint_mid = bus
+        .mappings
+        .hint_for_target(eq.mid_kill, MappingMode::Toggle);
+    let hint_lo = bus
+        .mappings
+        .hint_for_target(eq.bass_kill, MappingMode::Toggle);
 
-    let slider_w = ((ui.available_width() - 216.0) / 3.0).clamp(40.0, 96.0);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        ui.label(
-            RichText::new("EQ:")
-                .font(FontId::monospace(12.0))
-                .strong()
-                .color(TEXT_MUTED),
-        )
-        .on_hover_text(
-            "Per-deck Visual Audio EQ (Bass <250 Hz, Mid 250-2500 Hz, Treble >2500 Hz).\n\
-             Shapes visuals only — your speakers are never changed.\n\
-             Double-click any slider to reset to 1.0x unity.",
+    Frame::new()
+        .fill(Color32::from_rgb(19, 22, 28))
+        .stroke(Stroke::new(1.0, Color32::from_rgb(42, 49, 60)))
+        .corner_radius(CornerRadius::same(4))
+        .inner_margin(Margin::symmetric(3, 4))
+        .show(ui, |ui| {
+            let inner_w = (strip_w - 8.0).max(46.0);
+            let inner_h = (total_h - 10.0).max(220.0);
+            let knob_d = (inner_h * 0.105).clamp(26.0, 38.0);
+            let label_row_h = 13.0;
+            let eq_block_h = knob_d + 2.0 + label_row_h + 3.0;
+            let eq_total_h = eq_block_h * 3.0;
+            let fader_total_h = (inner_h - eq_total_h - 4.0).max(76.0);
+
+            ui.allocate_ui_with_layout(
+                Vec2::new(inner_w, inner_h),
+                Layout::top_down(Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+
+                    for (short_lbl, hint, val_param, kill_param, band_desc) in [
+                        ("HI", &hint_hi, eq.treble, eq.treble_kill, "Treble (>2500 Hz)"),
+                        ("MID", &hint_mid, eq.mid, eq.mid_kill, "Mid (250-2500 Hz)"),
+                        ("LO", &hint_lo, eq.bass, eq.bass_kill, "Bass (<250 Hz)"),
+                    ] {
+                        draw_rotary_eq_knob_row(
+                            ui,
+                            short_lbl,
+                            hint,
+                            val_param,
+                            kill_param,
+                            band_desc,
+                            accent,
+                            inner_w,
+                            knob_d,
+                            label_row_h,
+                            bus,
+                            soft_takeover,
+                            shift_held,
+                        );
+                        ui.add_space(3.0);
+                    }
+
+                    ui.add_space(2.0);
+                    draw_traktor_vertical_fader(
+                        ui,
+                        deck_letter,
+                        accent,
+                        level_param,
+                        inner_w,
+                        fader_total_h,
+                        bus,
+                        soft_takeover,
+                    );
+                },
+            );
+        });
+}
+
+/// Draws one circular rotary EQ knob (`12 o'clock` unity, `~7` to `~5 o'clock` sweep, drag up/down,
+/// double-click resets to `12 o'clock`) with its label + round Kill LED button directly underneath.
+#[allow(clippy::too_many_arguments)]
+fn draw_rotary_eq_knob_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    kill_hint: &str,
+    val_param: &str,
+    kill_param: &str,
+    band_desc: &str,
+    accent: Color32,
+    row_w: f32,
+    knob_d: f32,
+    label_row_h: f32,
+    bus: &mut ControlBus,
+    soft_takeover: &SoftTakeoverState,
+    shift_held: bool,
+) {
+    let val = bus.get(val_param);
+    let killed = bus.get_bool(kill_param);
+
+    // 1. Circular rotary knob (`Sense::click_and_drag()`).
+    let (knob_rect, resp) =
+        ui.allocate_exact_size(Vec2::splat(knob_d), egui::Sense::click_and_drag());
+
+    if resp.double_clicked() {
+        bus.set(val_param, 0.5);
+    } else if resp.dragged() {
+        let dy = resp.drag_delta().y;
+        if dy.abs() > 0.0 {
+            let next = apply_knob_vertical_drag(val, dy, shift_held);
+            bus.set(val_param, next);
+        }
+    }
+
+    let cur_val = bus.get(val_param);
+    let center = knob_rect.center();
+    let outer_r = knob_d * 0.5 - 1.0;
+    let arc_r = outer_r - 1.5;
+    let cap_r = outer_r - 4.0;
+    let painter = ui.painter();
+
+    // Recessed black outer bezel ring.
+    painter.circle_filled(center, outer_r, Color32::from_rgb(10, 12, 16));
+    painter.circle_stroke(
+        center,
+        outer_r,
+        Stroke::new(1.0, Color32::from_rgb(46, 52, 64)),
+    );
+
+    // Bipolar value arc from 12 o'clock (`-PI/2`) to current knob angle.
+    let noon = -std::f32::consts::FRAC_PI_2;
+    let cur_angle = knob_norm_to_angle_rad(cur_val);
+    let is_moved = (cur_val - 0.5).abs() > 0.012;
+    let active_color = if killed {
+        COLOR_ALERT.gamma_multiply(0.55)
+    } else {
+        accent
+    };
+    if is_moved {
+        let steps = 20usize;
+        let mut pts = Vec::with_capacity(steps + 1);
+        for i in 0..=steps {
+            let t = i as f32 / steps as f32;
+            let a = noon + (cur_angle - noon) * t;
+            pts.push(egui::pos2(
+                center.x + arc_r * a.cos(),
+                center.y + arc_r * a.sin(),
+            ));
+        }
+        painter.add(egui::Shape::line(pts, Stroke::new(2.6, active_color)));
+    }
+
+    // Inner matte dark-grey knob cap (brightens subtly on hover/drag).
+    let cap_fill = if resp.dragged() {
+        Color32::from_rgb(66, 72, 84)
+    } else if resp.hovered() {
+        Color32::from_rgb(56, 62, 74)
+    } else {
+        Color32::from_rgb(42, 46, 54)
+    };
+    painter.circle_filled(center, cap_r, cap_fill);
+    painter.circle_stroke(
+        center,
+        cap_r,
+        Stroke::new(1.0, Color32::from_rgb(24, 27, 33)),
+    );
+
+    // Crisp radial pointer notch on knob cap (bright accent when turned, light grey at 12 o'clock).
+    let notch_col = if is_moved {
+        active_color
+    } else {
+        Color32::from_rgb(150, 158, 170)
+    };
+    let notch_inner = cap_r * 0.28;
+    let notch_outer = cap_r - 1.2;
+    painter.line_segment(
+        [
+            egui::pos2(
+                center.x + notch_inner * cur_angle.cos(),
+                center.y + notch_inner * cur_angle.sin(),
+            ),
+            egui::pos2(
+                center.x + notch_outer * cur_angle.cos(),
+                center.y + notch_outer * cur_angle.sin(),
+            ),
+        ],
+        Stroke::new(2.2, notch_col),
+    );
+
+    // Soft Takeover (MIDI Pickup) cue: amber outer ring + physical MIDI position dot.
+    if let Some(hint) =
+        soft_takeover.hint_for_target(val_param, cur_val, Duration::from_secs(3))
+    {
+        let phys_a = knob_norm_to_angle_rad(hint.physical_norm);
+        painter.circle_stroke(center, outer_r + 1.0, Stroke::new(1.4, COLOR_WARN));
+        let dot_pos = egui::pos2(
+            center.x + arc_r * phys_a.cos(),
+            center.y + arc_r * phys_a.sin(),
         );
+        painter.circle_filled(dot_pos, 2.8, COLOR_WARN);
+    }
 
-        for (short_lbl, hint, val_param, kill_param, band_desc) in [
-            ("B", &hint_b, eq.bass, eq.bass_kill, "Bass (<250 Hz)"),
-            ("M", &hint_m, eq.mid, eq.mid_kill, "Mid (250-2500 Hz)"),
-            ("T", &hint_t, eq.treble, eq.treble_kill, "Treble (>2500 Hz)"),
-        ] {
-            let killed = bus.get_bool(kill_param);
-            let kill_label = format!("{short_lbl}[{hint}]");
-            let kill_btn = if killed {
-                egui::Button::new(
-                    RichText::new(kill_label)
-                        .font(FontId::monospace(11.5))
-                        .strong()
-                        .color(Color32::WHITE),
-                )
-                .fill(COLOR_ALERT)
-            } else {
-                egui::Button::new(
-                    RichText::new(kill_label)
-                        .font(FontId::monospace(11.5))
-                        .color(TEXT_PRIMARY),
-                )
-            };
-            if ui
-                .add(kill_btn)
-                .on_hover_text(format!("Toggle {band_desc} Kill [{hint}]"))
-                .clicked()
-            {
-                bus.toggle(kill_param);
-            }
+    let pct_gain = cur_val * 2.0;
+    resp.on_hover_text(format!(
+        "{band_desc}: {pct_gain:.2}x{}\n\
+         Drag up/down to adjust (Shift = fine) | Double-click to reset to 12 o'clock (1.00x).",
+        if killed { " [KILLED]" } else { "" }
+    ));
 
-            let mut v = bus.get(val_param);
-            ui.spacing_mut().slider_width = slider_w;
-            let resp = ui
-                .add_enabled(!killed, egui::Slider::new(&mut v, 0.0..=1.0).show_value(false))
-                .on_hover_text(format!(
-                    "{band_desc}: {:.2}x (double-click to reset to 1.00x)",
-                    v * 2.0
-                ));
-            draw_slider_pickup_overlay(ui, &resp, soft_takeover, val_param, v, 0.0, 1.0);
-            if slider_double_clicked(ui, &resp) {
-                bus.set(val_param, 0.5);
-            } else if resp.changed() {
-                bus.set(val_param, v);
-            }
-        }
+    ui.add_space(2.0);
 
-        let is_modified = bus.get_bool(eq.bass_kill)
-            || bus.get_bool(eq.mid_kill)
-            || bus.get_bool(eq.treble_kill)
-            || (bus.get(eq.bass) - 0.5).abs() > 0.01
-            || (bus.get(eq.mid) - 0.5).abs() > 0.01
-            || (bus.get(eq.treble) - 0.5).abs() > 0.01;
-        let reset_btn = if is_modified {
-            egui::Button::new(
-                RichText::new("0dB")
-                    .font(FontId::monospace(11.5))
-                    .strong()
-                    .color(Color32::BLACK),
-            )
-            .fill(COLOR_WARN)
-        } else {
-            egui::Button::new(
-                RichText::new("0dB")
-                    .font(FontId::monospace(11.5))
-                    .color(TEXT_MUTED),
-            )
-        };
-        if ui
-            .add(reset_btn)
-            .on_hover_text("Reset all 3 Visual EQ bands to 1.0x unity and clear Kills")
-            .clicked()
-        {
-            bus.set(eq.bass, 0.5);
-            bus.set(eq.mid, 0.5);
-            bus.set(eq.treble, 0.5);
-            bus.set(eq.bass_kill, 0.0);
-            bus.set(eq.mid_kill, 0.0);
-            bus.set(eq.treble_kill, 0.0);
-        }
-    });
+    // 2. Centered label + small circular Kill LED button right beside it (matching faders.png).
+    let (row_rect, _) = ui.allocate_exact_size(Vec2::new(row_w, label_row_h), egui::Sense::hover());
+    let text_center_x = row_rect.center().x - 6.0;
+    let text_col = if killed { COLOR_ALERT } else { TEXT_MUTED };
+    ui.painter().text(
+        egui::pos2(text_center_x, row_rect.center().y),
+        egui::Align2::CENTER_CENTER,
+        label,
+        FontId::monospace(10.5),
+        text_col,
+    );
+
+    let kill_r = 4.5;
+    let kill_center = egui::pos2(row_rect.max.x - 7.5, row_rect.center().y);
+    let kill_hit = Rect::from_center_size(kill_center, Vec2::splat(13.0));
+    let kill_resp = ui
+        .interact(kill_hit, ui.scope_id().with(kill_param), egui::Sense::click())
+        .on_hover_text(format!("Toggle {band_desc} Kill [{kill_hint}]"));
+    if kill_resp.clicked() {
+        bus.toggle(kill_param);
+    }
+    let kill_fill = if killed {
+        COLOR_ALERT
+    } else if kill_resp.hovered() {
+        Color32::from_rgb(138, 146, 160)
+    } else {
+        Color32::from_rgb(96, 102, 114)
+    };
+    ui.painter()
+        .circle_filled(kill_center, kill_r + 1.5, Color32::from_rgb(10, 12, 16));
+    ui.painter().circle_filled(kill_center, kill_r, kill_fill);
 }
 
 fn guarded_load_button(
@@ -2534,11 +2721,11 @@ fn draw_slider_pickup_overlay(
     );
 }
 
-/// Draws a vertical per-deck visibility level fader strip (`%` readout + vertical slider + deck
-/// letter) with a horizontal amber Soft Takeover pickup tick. Double-clicking ALWAYS sets to 100%
-/// and NEVER blacks out a live deck.
+/// Draws a Traktor-style vertical per-deck visibility/opacity fader (horizontal tick scale,
+/// glowing accent groove, wide metallic cap with white center line, `%` readout underneath, and
+/// amber Soft Takeover pickup tick). Double-clicking ALWAYS sets 100% and NEVER blacks out.
 #[allow(clippy::too_many_arguments)]
-fn draw_vertical_deck_fader(
+fn draw_traktor_vertical_fader(
     ui: &mut egui::Ui,
     deck_letter: &str,
     accent: Color32,
@@ -2548,53 +2735,109 @@ fn draw_vertical_deck_fader(
     bus: &mut ControlBus,
     soft_takeover: &SoftTakeoverState,
 ) {
-    let mut level = bus.get(level_param);
-    let pct = (level * 100.0).round() as u32;
     let hint_up = bus.mappings.hint_for_nudge(level_param, true);
     let hint_down = bus.mappings.hint_for_nudge(level_param, false);
-    let pct_color = if level > CUE_LEVEL_THRESHOLD {
+
+    let pct_h = 14.0;
+    let track_h = (total_h - pct_h - 2.0).max(58.0);
+    let (track_rect, resp) =
+        ui.allocate_exact_size(Vec2::new(strip_w, track_h), egui::Sense::click_and_drag());
+
+    const CAP_H: f32 = 10.0;
+    const CAP_W: f32 = 30.0;
+    let top_y = track_rect.min.y + CAP_H * 0.5 + 2.0;
+    let bot_y = track_rect.max.y - CAP_H * 0.5 - 2.0;
+    let travel = (bot_y - top_y).max(1.0);
+
+    if resp.double_clicked() {
+        // Hard safety invariant: double-click ALWAYS sets 100% and NEVER blacks out a live deck.
+        bus.set(level_param, 1.0);
+    } else if resp.dragged() || resp.clicked() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            let next = ((bot_y - pos.y) / travel).clamp(0.0, 1.0);
+            bus.set(level_param, next);
+        }
+    }
+
+    let cur_level = bus.get(level_param);
+    let pct = (cur_level * 100.0).round() as u32;
+    let cx = track_rect.center().x;
+    let painter = ui.painter();
+
+    // 1. Calibration tick marks (11 steps from 0% to 100%, wider center tick at 50%).
+    let tick_col = Color32::from_rgb(76, 84, 98);
+    for i in 0..=10 {
+        let t = i as f32 / 10.0;
+        let y = bot_y - t * travel;
+        let half_w = if i == 0 || i == 5 || i == 10 {
+            15.0
+        } else {
+            11.0
+        };
+        painter.line_segment(
+            [egui::pos2(cx - half_w, y), egui::pos2(cx - 4.0, y)],
+            Stroke::new(1.0, tick_col),
+        );
+        painter.line_segment(
+            [egui::pos2(cx + 4.0, y), egui::pos2(cx + half_w, y)],
+            Stroke::new(1.0, tick_col),
+        );
+    }
+
+    // 2. Recessed dark center groove + glowing accent fill from bottom (0%) to cap.
+    let groove_rect = Rect::from_min_max(egui::pos2(cx - 2.0, top_y), egui::pos2(cx + 2.0, bot_y));
+    painter.rect_filled(groove_rect, 1.5, Color32::from_rgb(10, 12, 16));
+    let cap_y = bot_y - cur_level * travel;
+    if cur_level > 0.005 {
+        let fill_rect =
+            Rect::from_min_max(egui::pos2(cx - 1.5, cap_y), egui::pos2(cx + 1.5, bot_y));
+        painter.rect_filled(fill_rect, 1.0, accent);
+    }
+
+    // 3. Wide horizontal metallic DJ fader cap with bright white center stripe (matching faders.png).
+    let cap_rect = Rect::from_center_size(egui::pos2(cx, cap_y), Vec2::new(CAP_W, CAP_H));
+    let cap_fill = if resp.dragged() {
+        Color32::from_rgb(72, 78, 90)
+    } else if resp.hovered() {
+        Color32::from_rgb(58, 64, 76)
+    } else {
+        Color32::from_rgb(44, 48, 56)
+    };
+    painter.rect_filled(cap_rect, 2.0, cap_fill);
+    painter.rect_stroke(
+        cap_rect,
+        2.0,
+        Stroke::new(1.2, Color32::from_rgb(10, 12, 16)),
+        egui::StrokeKind::Inside,
+    );
+    painter.line_segment(
+        [
+            egui::pos2(cap_rect.min.x + 2.5, cap_y),
+            egui::pos2(cap_rect.max.x - 2.5, cap_y),
+        ],
+        Stroke::new(1.6, Color32::from_rgb(235, 238, 244)),
+    );
+
+    // 4. Soft Takeover (MIDI Pickup) horizontal amber tick & outline when waiting to catch.
+    draw_vertical_slider_pickup_overlay(ui, &resp, soft_takeover, level_param, cur_level);
+
+    resp.on_hover_text(format!(
+        "Deck {deck_letter} Visibility Level: {pct}% (0% = black, 100% = full).\n\
+         Double-click to set 100% (never blacks out).\n\
+         Keys: [{hint_up}] Up / [{hint_down}] Down (hold to fade smoothly)."
+    ));
+
+    let pct_color = if cur_level > CUE_LEVEL_THRESHOLD {
         accent
     } else {
         TEXT_MUTED
     };
-
-    ui.allocate_ui_with_layout(
-        Vec2::new(strip_w, total_h),
-        Layout::top_down(Align::Center),
-        |ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(
-                RichText::new(format!("{pct:>3}%"))
-                    .font(FontId::monospace(12.0))
-                    .strong()
-                    .color(pct_color),
-            );
-
-            let slider_len = (total_h - 38.0).max(70.0);
-            ui.spacing_mut().slider_width = slider_len;
-            let resp = ui
-                .add_sized(Vec2::new(strip_w - 4.0, slider_len), egui::Slider::new(&mut level, 0.0..=1.0)
-                    .vertical()
-                    .show_value(false))
-                .on_hover_text(format!(
-                    "Deck {deck_letter} Visibility Level: {pct}% (0% = black, 100% = full).\n\
-                     Double-click to set 100% (never blacks out).\n\
-                     Keys: [{hint_up}] Up / [{hint_down}] Down (hold to fade smoothly)."
-                ));
-            draw_vertical_slider_pickup_overlay(ui, &resp, soft_takeover, level_param, level);
-            if slider_double_clicked(ui, &resp) {
-                bus.set(level_param, 1.0);
-            } else if resp.changed() {
-                bus.set(level_param, level);
-            }
-
-            ui.label(
-                RichText::new(deck_letter)
-                    .font(FontId::monospace(12.5))
-                    .strong()
-                    .color(accent),
-            );
-        },
+    ui.add_space(2.0);
+    ui.label(
+        RichText::new(format!("{pct:>3}%"))
+            .font(FontId::monospace(11.0))
+            .strong()
+            .color(pct_color),
     );
 }
 
@@ -5353,6 +5596,33 @@ pub fn draw_browse_mode_ui(
                 });
         });
     hud_action
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+
+    #[test]
+    fn rotary_eq_knob_angles_and_vertical_drag_match_spec() {
+        // 0.5 -> 12 o'clock (-PI/2)
+        assert!((knob_norm_to_angle_rad(0.5) - (-FRAC_PI_2)).abs() < 1e-5);
+        // 0.0 -> ~7:30 (-5*PI/4)
+        assert!((knob_norm_to_angle_rad(0.0) - (-5.0 * FRAC_PI_4)).abs() < 1e-5);
+        // 1.0 -> ~4:30 (+PI/4)
+        assert!((knob_norm_to_angle_rad(1.0) - FRAC_PI_4).abs() < 1e-5);
+
+        // Dragging UP (negative delta_y) increases value; dragging DOWN (positive delta_y) decreases it.
+        let up = apply_knob_vertical_drag(0.5, -70.0, false);
+        assert!((up - 1.0).abs() < 1e-5);
+        let down = apply_knob_vertical_drag(0.5, 70.0, false);
+        assert!(down.abs() < 1e-5);
+        // Fine drag (Shift) moves 3x slower and clamps safely.
+        let fine_up = apply_knob_vertical_drag(0.5, -42.0, true);
+        assert!((fine_up - 0.6).abs() < 1e-5);
+        assert_eq!(apply_knob_vertical_drag(0.9, -200.0, false), 1.0);
+        assert_eq!(apply_knob_vertical_drag(0.1, 200.0, false), 0.0);
+    }
 }
 
 fn complexity_colors(tier: ComplexityTier) -> (Color32, Color32) {

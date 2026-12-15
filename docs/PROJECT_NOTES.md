@@ -1,9 +1,12 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-12-05 — Stage `4F` Minimal Fullscreen Preset Browser Verified + Jump-to-Number Added)**
+> **Where We Are Now (Updated 2026-12-15 — Stage `5A` Built: Traktor Vertical Channel Strips)**
 > - **Milestones 1, 2, 3, Milestone 4 (`4A`–`4B-3`), & Post-M4 (`4C`–`4F`):** 100% complete and verified on real hardware (`0` GL errors across every stage).
-> - **Stage `4F` — Minimal Fullscreen Preset Browser Verified (`logs/browse_mode.log`, `3,283.73 s` / `54.7 min`, `188,224` frames, `57.32 FPS` avg, `0` GL errors, provisional, laptop-limited):** User triaged the first **2,000 presets**, starring ~180 favorites and cleanly auto-skipping 14 unloadable `.milk` presets (`WS 229.4 MiB / PC 364.5 MiB`). Added **Jump to Preset Number**: press **`G`** (or click the `42 / 9803` counter in the top-right HUD) to type any number + `Enter`, or launch with **`--browse --start-at 2001`** to jump straight to `#2001` once the library finishes loading.
-> - **Next Step:** Continue preset triage whenever ready (`.\target\release\milkdrop-vj.exe --browse --start-at 2001`), or pick the next backlog feature (Portable Windows release folder, **Master level knob**, **`VideoOutput` trait** for Resolume, or **Per-deck RGB gain `#1`**).
+> - **Stage `5A` — Traktor Vertical Channel Strips Built (Awaiting Desktop Verification):** Replaced each deck's horizontal EQ sliders with a Traktor-style vertical channel strip inboard next to Master (`HI` -> `MID` -> `LO` circular rotary knobs at `12 o'clock` unity with bipolar cyan/amber arc, vertical drag up/down, double-click reset to `12 o'clock`, round Kill LED dot beside each label, no separate `0dB` button) stacked directly above the custom Traktor vertical Deck Opacity/Level fader (11 tick marks, glowing accent groove, wide metallic cap with white center line, double-click always sets `100%`). Passed `52/52` unit tests, `0` warnings, and verified `0.0 pt` overflow + `Total GL errors: 0` at `1280×720`, `1536×864`, and `1920×1080` *(provisional, laptop-limited)*.
+> - **Next Steps (Stage 5 — Approved Order, Section 18 of `docs/project_research_and_design.md`):**
+>   - **5B (Next after `5A` user confirmation):** Mouse drag-and-drop presets from the Preset Browser onto Deck A / Deck B (no Load Safety confirmation; deliberate gesture).
+>   - **5C (After `5B`):** Compact `34 pt` Browser rows with `48×27` preset preview thumbnails (`thumbnails/` disk cache, `--generate-thumbs` defaulting to Favorites only, zero-cost passive PBO capture in `--browse`/Decks, bounded LRU GPU cache, `256×144` hover preview).
+>   - Other backlog items: Portable Windows release folder *(if needed)*, **Master level knob**, **`VideoOutput` trait** (Spout2/Syphon/NDI), and **Per-deck RGB gain `#1`**.
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -1022,3 +1025,26 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
   - Added **`G`** shortcut (and clickable `pos / total` counter in the top-right HUD) to type any 1-based preset number + `Enter` (works in both standalone `--browse` and in-app **`Browse`** mode; `Esc` cancels only the jump box).
   - Added CLI **`--start-at <N>`** (e.g., `milkdrop-vj.exe --browse --start-at 2001`) to jump straight to preset `#N` automatically once the background library scan completes.
   - Added `browse_index_for_1based()` with unit tests in `src/preset_browser.rs`.
+
+---
+
+## Entry 31 — 2026-12-15: Stage `5A` Built (Traktor Vertical Channel Strips — Rotary EQ Knobs Above Opacity Faders)
+
+### What Was Built (Zero Warnings, `52/52` Unit Tests Passed)
+- **Stage 5 Plan Locked (`docs/project_research_and_design.md`, Section 18):** Recorded the user's three Stage 5 decisions (`5A` no separate `0dB` button, double-click resets knob to 12 o'clock; `5B` no Load Safety confirmation on drag-and-drop; `5C` maximum-compact `34 pt` rows with `48×27` cached thumbnails and Favorites-only default for `--generate-thumbs`).
+- **Traktor-Style Inboard Vertical Channel Strips (`src/ui.rs`):**
+  - Replaced each deck's horizontal Visual EQ strip and the two loose level faders beside Master with a dedicated `62 pt` Traktor-style vertical channel strip inside each deck card (Deck A strip inboard on the RIGHT next to Master; Deck B strip inboard on the LEFT next to Master), matching the user's `faders.png` reference.
+  - **Rotary EQ Knobs (`HI` -> `MID` -> `LO`, `draw_rotary_eq_knob_row`):**
+    - Sweeps `270°` from `~7:30` (`0.0` / silent) through **`12 o'clock` (`0.5` / `1.00x` unity)** to `~4:30` (`1.0` / `2.00x` boost), painting a bipolar arc from `12 o'clock` (dimmed grey when killed).
+    - **Vertical drag:** Dragging **up** increases the value, dragging **down** decreases it (`Shift` = 3× fine precision); **double-clicking** resets cleanly to `12 o'clock` (`0.5`). No separate `0dB` button.
+    - **Kill LED dot:** Small circular clickable Kill button directly beside each `HI`/`MID`/`LO` label, synced live with `Q`/`W`/`E`, `I`/`O`/`P`, and Launch Control XL LEDs.
+    - **Soft Takeover (MIDI Pickup):** Amber outer ring and physical-angle marker dot on the knob arc whenever MIDI pickup is waiting.
+  - **Custom Traktor Vertical Opacity Fader (`draw_traktor_vertical_fader`):**
+    - Stacked directly beneath `LO` with 11 horizontal calibration tick marks, dark recessed groove with glowing deck-accent fill, wide metallic cap with a white center line, `%` readout below, and amber Soft Takeover pickup tick.
+    - **Hard safety invariant preserved:** Double-clicking the fader **always** sets `100%` and never blacks out a live deck.
+  - **Unit test added (`src/ui.rs`):** `rotary_eq_knob_angles_and_vertical_drag_match_spec` verifies the `12 o'clock` / `~7:30` / `~4:30` angles, drag-up/drag-down direction, clamping, and `Shift` fine sensitivity.
+- **Short Release Layout & GL Verification (provisional, laptop-limited):**
+  - `1280×720 pt` (5s): `deck_a=414.7×300.0pt | master=414.7×297.0pt | deck_b=414.7×300.0pt | stage_cap=312.0pt | browser_h=272.0pt`, `Avg FPS: 56.48`, **`Total GL errors: 0`**.
+  - `1536×864 pt` (3s): `deck_a=500.0×333.7pt | master=500.0×330.6pt | deck_b=500.0×333.7pt | stage_cap=345.6pt | browser_h=382.4pt`, `Avg FPS: 55.18`, **`Total GL errors: 0`**.
+  - `1920×1080 pt` (3s): `deck_a=628.0×420.0pt | master=628.0×417.0pt | deck_b=628.0×420.0pt | stage_cap=432.0pt | browser_h=512.0pt`, `Avg FPS: 46.59`, **`Total GL errors: 0`**.
+- **Next Step:** Wait for user desktop verification of Stage `5A`, then build Stage `5B` (mouse drag-and-drop from Browser onto Deck A / Deck B).
