@@ -1,12 +1,10 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-12-15 — Stage `5A` Verified, Stage `5B` Built: Drag-and-Drop Presets onto Decks)**
+> **Where We Are Now (Updated 2026-12-15 — Stage `5B` Verified, Stage `5C` Built: Compact Browser Preview Thumbnails)**
 > - **Milestones 1, 2, 3, Milestone 4 (`4A`–`4B-3`), & Post-M4 (`4C`–`4F`):** 100% complete and verified on real hardware (`0` GL errors across every stage).
-> - **Stage `5A` — Traktor Vertical Channel Strips Verified:** User confirmed the inboard rotary `HI`/`MID`/`LO` EQ knobs stacked above the vertical opacity faders on desktop.
-> - **Stage `5B` — Mouse Drag-and-Drop Presets onto Decks Built (Awaiting Desktop Verification):** Click-and-drag any preset row (`>= 6 pt` threshold) from `All`, `Favorites`, or any custom `Playlist` onto the **Deck A** (cyan highlight) or **Deck B** (amber highlight) card with a floating preset pill near the cursor. Dropping loads immediately with **no Load Safety confirmation** (deliberate gesture; respects Smooth/Cut, `Shift` = Hard Cut, cancels queued Scene if targeting that deck, `Esc` or dropping outside cancels cleanly). Passed `53/53` unit tests, `0` warnings, `57.26 FPS` / `Total GL errors: 0` at `1280×720` *(provisional, laptop-limited)*.
-> - **Next Steps (Stage 5 — Approved Order, Section 18 of `docs/project_research_and_design.md`):**
->   - **5C (Next after `5B` user confirmation):** Compact `34 pt` Browser rows with `48×27` preset preview thumbnails (`thumbnails/` disk cache, `--generate-thumbs` defaulting to Favorites only, zero-cost passive PBO capture in `--browse`/Decks, bounded LRU GPU cache, `256×144` hover preview).
->   - Other backlog items: Portable Windows release folder *(if needed)*, **Master level knob**, **`VideoOutput` trait** (Spout2/Syphon/NDI), and **Per-deck RGB gain `#1`**.
+> - **Stage `5A` & `5B` — Verified on Desktop:** Traktor-style vertical channel strips (rotary `HI`/`MID`/`LO` EQ knobs stacked above vertical opacity faders), browser-to-deck mouse drag-and-drop (direct load, `Shift` = Hard Cut), plus Favorite Undo + `playlists.json.bak` safety.
+> - **Stage `5C` — Browser Preset Preview Thumbnails Built (Awaiting Desktop Verification):** Compact `48×27` (`16:9`) thumbnails inside the existing `34 pt` Preset Browser rows + `256×144` hover zoom preview, backed by gitignored `thumbnails/<hash>.png` (`160×90` RGB PNGs), explicit `--generate-thumbs` CLI defaulting to **Favorites only** (generated 10 Favorites in `1.90 s` with `Total GL errors: 0`, *provisional, laptop-limited*), zero-stall passive async `160×90` PBO capture in Console Deck A/B and `--browse`, and an off-thread loader + bounded LRU GPU cache (`<= 256` textures, `<= 14.4 MiB` VRAM, max 8 uploads/frame). Passed `58/58` unit tests, `0` warnings, `59.27 FPS` / `Total GL errors: 0` at `1280×720` *(provisional, laptop-limited)*.
+> - **Next Backlog (After `5C` Verification):** Portable Windows release folder *(if needed)*, **Master level knob** (`master.level`), **`VideoOutput` trait** (Spout2/Syphon/NDI for Resolume), and **Per-deck RGB gain `#1`**.
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -1071,4 +1069,25 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
   - **Root cause of unresponsive row drag:** `egui 0.37` enables `selectable_labels = true` by default, so `ui.label(...)` on preset names, badges, and folder labels registered `Sense::click_and_drag()` on top of the row drag area and intercepted the drag. Fixed by setting `ui.style_mut().interaction.selectable_labels = false` inside each preset row, setting `DragScroll::Never` on `preset_browser_scroll` (wheel & scrollbar still scroll normally), and ignoring presses on child buttons (`*`, `Load A`, `Load B`, `Hide`, `+List`). Verified end-to-end with a headless `egui` pointer-drag simulation test (`ui::tests::simulated_egui_mouse_drag_from_row_name_drops_onto_deck_a`).
   - **Favorite safety fixes:** `PlaylistStore::save_atomic()` now copies the previous `playlists.json` to `playlists.json.bak` before replacing it (unit-tested, gitignored); every star/unstar now logs `[PLAYLISTS]` to the `.log` file; unstarring a favorite displays a 15-second **`Undo` / `Undo Unfav`** button in the Status Strip (`PlaylistAction::RestoreFavorite`); `*` tooltip distinguishes `Add to Favorites` vs `Remove from Favorites`.
   - Release 5s re-check (`1280×720`, provisional, laptop-limited): `282` frames, `Avg FPS: 56.24`, **`Total GL errors: 0`**.
-- **Next Step:** Wait for user desktop verification of Stage `5B`, then build Stage `5C` (compact `34 pt` Browser preview thumbnails + gitignored `thumbnails/` disk cache + `--generate-thumbs` Favorites default).
+- **Stage `5B` Desktop Verification:** User confirmed drag-and-drop and favorite Undo on desktop and approved starting Stage `5C`.
+
+---
+
+## Entry 33 — 2026-12-15: Stage `5C` Built (Compact Browser Preview Thumbnails, `--generate-thumbs`, & Passive PBO Capture)
+
+### What Was Built (Zero Warnings, `58/58` Unit Tests Passed)
+- **Disk Cache & Off-Thread LRU Loader (`src/thumbnails.rs`, exported from `src/lib.rs`, `/thumbnails` in `.gitignore`):**
+  - Stores cached `160×90` (`16:9`) RGB PNGs in gitignored `thumbnails/<fnv1a-64-hex>.png` (`~6–19 KiB` per preset, using existing `png = "0.18"` — zero new dependencies).
+  - `ThumbnailUiCache`: loads & decodes PNGs strictly on a background `thumb-loader` thread for visible rows only, uploads at most `8` textures per frame to keep 60 FPS smooth, and strictly bounds GPU texture memory to `<= 256` textures (`<= 14.4 MiB` VRAM) with LRU eviction (`egui` automatically calls `glDeleteTexture` via `EguiGlRenderer`).
+  - `PassiveThumbSaver`: scans existing cached filenames once at startup and encodes newly captured frames atomically on a background `thumb-saver` thread.
+  - Added 3 unit tests covering slash-normalized FNV-1a hashing, bottom-up OpenGL -> top-down PNG round-trip, and strict LRU GPU cache eviction.
+- **Zero-Stall Async `160×90` PBO Passive Capture (`src/render_deck.rs`, `src/main.rs`, `src/browse.rs`):**
+  - Added `ThumbCapturer` to `RenderDeck`: after a preset plays for `>= 1.5 s` without a cached thumbnail (and is not blank), blits `output_texture -> 160×90` into a `57.6 KiB` PBO and reads it back 2 frames later (`~33 ms`, zero stall), skipping pure-black frames (`avg_luma < 4.0`). Works in Console Deck A/B, In-App Browse Mode, and standalone `--browse`.
+- **Dedicated Explicit Generator CLI (`src/thumb_gen.rs`, `--generate-thumbs`):**
+  - Defaults to **Favorites only** (`playlists.json`), skips existing cached thumbnails unless `--force`, skips unloadable `.milk` files cleanly, and supports optional `--all` and `--limit N`. Runs on a single hidden `160×90` deck feeding `28` synthetic beat frames per preset.
+- **Compact `34 pt` Browser Rows + `256×144` Hover Zoom (`src/ui.rs`):**
+  - Kept `row_height = 34.0 pt` (zero height increase), placing a crisp `48×27` (`16:9`) thumbnail right after `*` (accent-bordered when loaded on Deck A/B, quiet `---` placeholder when uncached) and a `256×144` hover zoom popup on both the thumbnail and preset name (hidden during active drag-and-drop).
+- **Release Sanity Checks (provisional, laptop-limited):**
+  - `--generate-thumbs --limit 10`: generated `10 / 10` Favorite thumbnails (`6–19 KiB` each, visually verified crisp and right-side-up) in **`1.90 s`**, **`Total GL errors: 0`**.
+  - `1280×720` Console (5s): `297` frames, **`Avg FPS: 59.27`**, `0.0 pt` overflow layout, passive PBO automatically captured an 11th thumbnail during the 5s run, **`Total GL errors: 0`**.
+- **Next Step:** Wait for user desktop verification of Stage `5C` (including running `--generate-thumbs` for all 319 Favorites if desired).

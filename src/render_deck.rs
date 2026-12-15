@@ -41,6 +41,7 @@ use glutin::surface::{PbufferSurface, Surface, SurfaceAttributesBuilder};
 use crate::gl_log::GlErrorLogger;
 use crate::gl_state::{reset_read_to_default_fbo, GlStateSnapshot};
 use milkdrop_vj::deck::Deck;
+use milkdrop_vj::thumbnails::{THUMB_HEIGHT, THUMB_WIDTH};
 
 /// Downscaled sample dimensions for asynchronous blank-deck detection (`32x18` = 576 pixels).
 const BLANK_SAMPLE_W: i32 = 32;
@@ -327,6 +328,210 @@ impl BlankDetector {
     }
 }
 
+const THUMB_PBO_BYTES: usize = (THUMB_WIDTH as usize) * (THUMB_HEIGHT as usize) * 4;
+
+/// Zero-stall asynchronous `160x90` PBO thumbnail capturer (Stage 5C passive capture).
+/// Kicks off a GPU linear blit + async `glReadPixels` into a 57.6 KiB PBO on frame N,
+/// then reads the completed DMA buffer 2 frames later (~33 ms) with zero pipeline stall.
+struct ThumbCapturer {
+    src_fbo: glow::NativeFramebuffer,
+    dst_fbo: glow::NativeFramebuffer,
+    dst_tex: glow::NativeTexture,
+    pbo: glow::NativeBuffer,
+    requested_rel_path: Option<String>,
+    in_flight_rel_path: Option<String>,
+    in_flight_frames_waited: u8,
+    completed: Option<(String, Vec<u8>)>,
+}
+
+impl ThumbCapturer {
+    fn new(
+        gl: &glow::Context,
+        output_texture: glow::NativeTexture,
+        name: &str,
+    ) -> Result<Self, String> {
+        unsafe {
+            let src_fbo = gl
+                .create_framebuffer()
+                .map_err(|e| format!("[{name}] Failed to create thumb src FBO: {e}"))?;
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(src_fbo));
+            gl.framebuffer_texture_2d(
+                glow::READ_FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(output_texture),
+                0,
+            );
+
+            let dst_tex = gl
+                .create_texture()
+                .map_err(|e| format!("[{name}] Failed to create thumb 160x90 texture: {e}"))?;
+            gl.bind_texture(glow::TEXTURE_2D, Some(dst_tex));
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                THUMB_WIDTH as i32,
+                THUMB_HEIGHT as i32,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(None),
+            );
+            gl.bind_texture(glow::TEXTURE_2D, None);
+
+            let dst_fbo = gl
+                .create_framebuffer()
+                .map_err(|e| format!("[{name}] Failed to create thumb dst FBO: {e}"))?;
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(dst_fbo));
+            gl.framebuffer_texture_2d(
+                glow::DRAW_FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(dst_tex),
+                0,
+            );
+
+            let pbo = gl
+                .create_buffer()
+                .map_err(|e| format!("[{name}] Failed to create thumb PBO: {e}"))?;
+            gl.bind_buffer(glow::PIXEL_PACK_BUFFER, Some(pbo));
+            gl.buffer_data_size(
+                glow::PIXEL_PACK_BUFFER,
+                THUMB_PBO_BYTES as i32,
+                glow::STREAM_READ,
+            );
+            gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None);
+
+            Ok(Self {
+                src_fbo,
+                dst_fbo,
+                dst_tex,
+                pbo,
+                requested_rel_path: None,
+                in_flight_rel_path: None,
+                in_flight_frames_waited: 0,
+                completed: None,
+            })
+        }
+    }
+
+    fn cancel_pending(&mut self) {
+        self.requested_rel_path = None;
+        self.in_flight_rel_path = None;
+        self.in_flight_frames_waited = 0;
+        self.completed = None;
+    }
+
+    fn on_source_resized(&mut self, gl: &glow::Context, output_texture: glow::NativeTexture) {
+        self.cancel_pending();
+        unsafe {
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.src_fbo));
+            gl.framebuffer_texture_2d(
+                glow::READ_FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(output_texture),
+                0,
+            );
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
+        }
+    }
+
+    fn request(&mut self, rel_path: String) {
+        if self.in_flight_rel_path.is_none() && self.requested_rel_path.is_none() {
+            self.requested_rel_path = Some(rel_path);
+        }
+    }
+
+    fn take_completed(&mut self) -> Option<(String, Vec<u8>)> {
+        self.completed.take()
+    }
+
+    /// Runs inside `render_to_texture()` while the deck's GL context and `GlStateSnapshot` are active.
+    fn step(&mut self, gl: &glow::Context, src_width: u32, src_height: u32) {
+        // 1. If a PBO readback is in flight, wait 2 frames (~33 ms) then collect without stalling.
+        if self.in_flight_rel_path.is_some() {
+            self.in_flight_frames_waited = self.in_flight_frames_waited.saturating_add(1);
+            if self.in_flight_frames_waited >= 2 {
+                let rel_path = self.in_flight_rel_path.take().unwrap();
+                self.in_flight_frames_waited = 0;
+                unsafe {
+                    gl.bind_buffer(glow::PIXEL_PACK_BUFFER, Some(self.pbo));
+                    let ptr = gl.map_buffer_range(
+                        glow::PIXEL_PACK_BUFFER,
+                        0,
+                        THUMB_PBO_BYTES as i32,
+                        glow::MAP_READ_BIT,
+                    );
+                    if !ptr.is_null() {
+                        let bytes = std::slice::from_raw_parts(ptr, THUMB_PBO_BYTES).to_vec();
+                        gl.unmap_buffer(glow::PIXEL_PACK_BUFFER);
+                        self.completed = Some((rel_path, bytes));
+                    }
+                    gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
+                }
+            }
+            return;
+        }
+
+        // 2. Otherwise, if a capture was requested, blit output_texture -> 160x90 and kick async PBO.
+        let Some(rel_path) = self.requested_rel_path.take() else {
+            return;
+        };
+        unsafe {
+            gl.disable(glow::SCISSOR_TEST);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.src_fbo));
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(self.dst_fbo));
+            gl.blit_framebuffer(
+                0,
+                0,
+                src_width as i32,
+                src_height as i32,
+                0,
+                0,
+                THUMB_WIDTH as i32,
+                THUMB_HEIGHT as i32,
+                glow::COLOR_BUFFER_BIT,
+                glow::LINEAR,
+            );
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.dst_fbo));
+            gl.read_buffer(glow::COLOR_ATTACHMENT0);
+            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+            gl.bind_buffer(glow::PIXEL_PACK_BUFFER, Some(self.pbo));
+            gl.read_pixels(
+                0,
+                0,
+                THUMB_WIDTH as i32,
+                THUMB_HEIGHT as i32,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelPackData::BufferOffset(0),
+            );
+            gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None);
+        }
+        self.in_flight_rel_path = Some(rel_path);
+        self.in_flight_frames_waited = 0;
+    }
+
+    fn destroy(&self, gl: &glow::Context) {
+        unsafe {
+            gl.delete_buffer(self.pbo);
+            gl.delete_framebuffer(self.dst_fbo);
+            gl.delete_framebuffer(self.src_fbo);
+            gl.delete_texture(self.dst_tex);
+        }
+    }
+}
+
 /// One isolated MilkDrop deck owning its own shared OpenGL context, off-screen
 /// pbuffer surface, shared output texture, fence sync, GPU timer ring, blank detector,
 /// and `libprojectM` instance.
@@ -352,6 +557,8 @@ pub struct RenderDeck {
     gpu_timer_cursor: usize,
     /// Asynchronous `32x18` PBO blank-deck detector (`2x/sec`, zero CPU/GPU stall).
     blank_detector: BlankDetector,
+    /// Zero-stall asynchronous `160x90` PBO thumbnail capturer (Stage 5C).
+    thumb_capturer: ThumbCapturer,
     pbuffer: Surface<PbufferSurface>,
     context: PossiblyCurrentContext,
     gl: glow::Context,
@@ -446,8 +653,9 @@ impl RenderDeck {
             tex
         };
 
-        // 5. Create reusable async 32x18 PBO blank-deck detector and 3-slot GL_TIME_ELAPSED ring.
+        // 5. Create reusable async 32x18 PBO blank-deck detector, 160x90 thumb PBO, and 3-slot GL_TIME_ELAPSED ring.
         let blank_detector = BlankDetector::new(&gl, output_texture, name)?;
+        let thumb_capturer = ThumbCapturer::new(&gl, output_texture, name)?;
         let gpu_timer_queries = unsafe {
             let q0 = gl
                 .create_query()
@@ -479,6 +687,7 @@ impl RenderDeck {
             gpu_timer_in_flight: [false; 3],
             gpu_timer_cursor: 0,
             blank_detector,
+            thumb_capturer,
             pbuffer,
             context,
             gl,
@@ -509,10 +718,50 @@ impl RenderDeck {
             .map_err(|e| format!("[{}] Failed to make context current: {e}", self.name))
     }
 
+    /// Requests one asynchronous `160x90` PBO thumbnail capture of this deck's output texture.
+    pub fn request_async_thumb_capture(&mut self, rel_path: String) {
+        self.thumb_capturer.request(rel_path);
+    }
+
+    /// Takes a completed bottom-up `160x90` RGBA8 thumbnail capture if ready (zero GL calls).
+    pub fn take_completed_thumb_capture(&mut self) -> Option<(String, Vec<u8>)> {
+        self.thumb_capturer.take_completed()
+    }
+
+    /// Synchronous bottom-up RGBA8 readback of this deck's `output_texture`.
+    /// Used ONLY by the dedicated offline `--generate-thumbs` CLI on a tiny `160x90` deck.
+    pub fn read_output_rgba_bottom_up(&self, logger: &mut GlErrorLogger) -> Result<Vec<u8>, String> {
+        self.make_current()?;
+        let w = self.width as usize;
+        let h = self.height as usize;
+        let mut rgba = vec![0u8; w * h * 4];
+        let saved = GlStateSnapshot::save(&self.gl);
+        unsafe {
+            self.gl
+                .bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.thumb_capturer.src_fbo));
+            self.gl.read_buffer(glow::COLOR_ATTACHMENT0);
+            self.gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+            self.gl.read_pixels(
+                0,
+                0,
+                self.width as i32,
+                self.height as i32,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelPackData::Slice(Some(&mut rgba)),
+            );
+            self.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
+        }
+        saved.restore(&self.gl);
+        logger.check_frame(&self.gl, 0, &format!("{}-thumb-readback", self.name));
+        Ok(rgba)
+    }
+
     /// Loads a `.milk` preset onto this deck (making its context current first).
     pub fn load_preset(&mut self, path: &Path, smooth_transition: bool) -> Result<(), String> {
         self.make_current()?;
         self.blank_detector.reset_dark_timer();
+        self.thumb_capturer.cancel_pending();
         let deck = self
             .deck
             .as_ref()
@@ -605,8 +854,10 @@ impl RenderDeck {
             self.gl.bind_texture(glow::TEXTURE_2D, None);
         }
 
-        // 4. Re-attach resized texture to BlankDetector and update libprojectM's render size.
+        // 4. Re-attach resized texture to BlankDetector & ThumbCapturer and update libprojectM's render size.
         self.blank_detector
+            .on_source_resized(&self.gl, self.output_texture);
+        self.thumb_capturer
             .on_source_resized(&self.gl, self.output_texture);
         if let Some(deck) = self.deck.as_ref() {
             deck.resize(new_width as usize, new_height as usize);
@@ -726,6 +977,9 @@ impl RenderDeck {
         let blank_check_ms = self
             .blank_detector
             .maybe_sample(&self.gl, self.width, self.height);
+
+        // Optional Stage 5C asynchronous 160x90 PBO passive thumbnail capture (zero pipeline stall).
+        self.thumb_capturer.step(&self.gl, self.width, self.height);
 
         // OpenGL 3.3 Core Spec (Section 5.3): insert a fence sync after writing the shared
         // texture and immediately flush so the fence is queued for the main context's glWaitSync.
@@ -855,6 +1109,7 @@ impl RenderDeck {
                 }
             }
             self.blank_detector.destroy(&self.gl);
+            self.thumb_capturer.destroy(&self.gl);
             unsafe {
                 self.gl.delete_texture(self.output_texture);
             }

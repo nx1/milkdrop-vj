@@ -31,6 +31,7 @@ use milkdrop_vj::midi::{MidiConnectionState, MidiLedState, PickupHint, SoftTakeo
 use milkdrop_vj::playlists::{CollectionFilter, PlaylistStore, SceneEntry};
 use milkdrop_vj::preset_browser::{PresetEntry, ScanStatus, WeightFilter};
 use milkdrop_vj::preset_meta::{ComplexityTier, PresetComplexity};
+use milkdrop_vj::thumbnails::ThumbnailUiCache;
 
 /// Thresholds for per-deck rolling GPU render time (`ms`) warnings (provisional, laptop-limited).
 pub const DECK_MS_WARN: f64 = 6.0;
@@ -545,6 +546,7 @@ pub fn draw_console_ui(
     bus: &mut ControlBus,
     load_guard: &mut LoadGuardState,
     interact: &mut UiInteractionState,
+    thumbs: &mut ThumbnailUiCache,
 ) {
     load_guard.expire_if_needed();
 
@@ -748,6 +750,7 @@ pub fn draw_console_ui(
                 bus,
                 load_guard,
                 interact,
+                thumbs,
             );
         });
 
@@ -3267,6 +3270,7 @@ fn draw_browser_panel(
     bus: &mut ControlBus,
     load_guard: &mut LoadGuardState,
     interact: &mut UiInteractionState,
+    thumbs: &mut ThumbnailUiCache,
 ) {
     let total_presets = state.all_presets.len();
     let filtered_len = state.filtered_indices.len();
@@ -3901,6 +3905,57 @@ fn draw_browser_panel(
                                         );
                                     }
 
+                                    // Stage 5C: Compact 48x27 (16:9) cached preview thumbnail inside
+                                    // the 34 pt row (lazy off-thread decode, bounded <=256 GPU LRU).
+                                    let thumb_tex = thumbs.get_or_request(&row.rel_path);
+                                    let drag_active = interact
+                                        .dragging_preset
+                                        .as_ref()
+                                        .is_some_and(|d| d.active);
+                                    let thumb_border = if on_deck_a {
+                                        ACCENT_DECK_A
+                                    } else if on_deck_b {
+                                        ACCENT_DECK_B
+                                    } else {
+                                        BORDER_SUBTLE
+                                    };
+                                    let (thumb_rect, thumb_resp) = ui.allocate_exact_size(
+                                        Vec2::new(48.0, 27.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    if let Some(tex_id) = thumb_tex {
+                                        egui::Image::new((tex_id, thumb_rect.size()))
+                                            .corner_radius(CornerRadius::same(2))
+                                            .paint_at(ui, thumb_rect);
+                                    } else {
+                                        ui.painter().rect_filled(
+                                            thumb_rect,
+                                            2.0,
+                                            Color32::from_rgb(13, 16, 22),
+                                        );
+                                        ui.painter().text(
+                                            thumb_rect.center(),
+                                            egui::Align2::CENTER_CENTER,
+                                            "---",
+                                            FontId::monospace(9.5),
+                                            Color32::from_rgb(56, 64, 78),
+                                        );
+                                    }
+                                    ui.painter().rect_stroke(
+                                        thumb_rect,
+                                        2.0,
+                                        Stroke::new(1.0, thumb_border),
+                                        egui::StrokeKind::Inside,
+                                    );
+                                    if !drag_active {
+                                        attach_preset_thumb_hover(
+                                            thumb_resp,
+                                            thumb_tex,
+                                            &row.display_name,
+                                            &row.folder,
+                                        );
+                                    }
+
                                     let (badge_bg, badge_fg) =
                                         complexity_colors(row.complexity.tier);
                                     Frame::new()
@@ -3971,18 +4026,22 @@ fn draw_browser_panel(
                                             });
                                     }
 
-                                    let name_max = if active_playlist_name.is_some() { 36 } else { 44 };
+                                    let name_max = if active_playlist_name.is_some() { 32 } else { 38 };
                                     let name_short = truncate_chars(&row.display_name, name_max);
-                                    ui.label(
+                                    let name_resp = ui.label(
                                         RichText::new(name_short)
                                             .font(FontId::proportional(14.5))
                                             .strong()
                                             .color(if is_hidden { TEXT_MUTED } else { TEXT_PRIMARY }),
-                                    )
-                                    .on_hover_text(format!(
-                                        "{}\nDrag onto Deck A or Deck B to load directly (hold Shift for Hard Cut).",
-                                        row.display_name
-                                    ));
+                                    );
+                                    if !drag_active {
+                                        attach_preset_thumb_hover(
+                                            name_resp,
+                                            thumb_tex,
+                                            &row.display_name,
+                                            &row.folder,
+                                        );
+                                    }
 
                                     let rtl_resp = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                         let btn_cluster_start_x = ui.cursor().max.x;
@@ -6206,6 +6265,50 @@ mod tests {
         assert_eq!(interact.drop_actions.len(), 1);
         assert!(interact.drop_actions[0].is_deck_a);
         assert_eq!(interact.drop_actions[0].rel_path, "library/test.milk");
+    }
+}
+
+/// Attaches a crisp 256x144 hover preview popup when a cached thumbnail exists, or a compact
+/// text tooltip when no thumbnail has been cached yet.
+fn attach_preset_thumb_hover(
+    resp: egui::Response,
+    thumb_tex: Option<TextureId>,
+    display_name: &str,
+    folder: &str,
+) {
+    if let Some(tex_id) = thumb_tex {
+        resp.on_hover_ui(|ui| {
+            ui.set_max_width(268.0);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                let (img_rect, _) =
+                    ui.allocate_exact_size(Vec2::new(256.0, 144.0), egui::Sense::hover());
+                egui::Image::new((tex_id, img_rect.size()))
+                    .corner_radius(CornerRadius::same(4))
+                    .paint_at(ui, img_rect);
+                ui.painter().rect_stroke(
+                    img_rect,
+                    4.0,
+                    Stroke::new(1.0, BORDER_SUBTLE),
+                    egui::StrokeKind::Inside,
+                );
+                ui.label(
+                    RichText::new(display_name)
+                        .font(FontId::proportional(13.0))
+                        .strong()
+                        .color(TEXT_PRIMARY),
+                );
+                ui.label(
+                    RichText::new(format!("{folder}  |  Drag onto Deck A or B (Shift = Cut)"))
+                        .font(FontId::monospace(10.5))
+                        .color(TEXT_MUTED),
+                );
+            });
+        });
+    } else {
+        resp.on_hover_text(format!(
+            "{display_name}\nFolder: {folder}\nDrag onto Deck A or B to load directly (Shift = Hard Cut).\nTip: Run `--generate-thumbs` to cache Favorite previews."
+        ));
     }
 }
 

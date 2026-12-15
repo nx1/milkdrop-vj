@@ -343,6 +343,11 @@ impl PlaylistStore {
         self.favorite_set.contains(rel_path)
     }
 
+    /// Returns all starred Favorite relative paths in saved order.
+    pub fn favorites(&self) -> &[String] {
+        &self.data.favorites
+    }
+
     /// Adds `rel_path` to Favorites idempotently (returns `true` if it was newly added).
     pub fn add_favorite(&mut self, rel_path: &str) -> bool {
         if self.favorite_set.insert(rel_path.to_string()) {

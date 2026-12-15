@@ -40,6 +40,10 @@ use milkdrop_vj::preset_browser::{
     ScanUpdate,
 };
 use milkdrop_vj::test_audio::TestAudioGenerator;
+use milkdrop_vj::thumbnails::{
+    rgba_average_luma, PassiveThumbSaver, PASSIVE_CAPTURE_DELAY_SECS, THUMB_DIR_NAME, THUMB_HEIGHT,
+    THUMB_WIDTH,
+};
 
 use crate::egui_renderer::EguiGlRenderer;
 use crate::gl_log::GlErrorLogger;
@@ -88,6 +92,9 @@ struct BrowseState {
     pending_start_at: Option<usize>,
     scanner: Option<PresetScannerHandle>,
     scanning: bool,
+    thumb_saver: PassiveThumbSaver,
+    current_loaded_at: Instant,
+    current_thumb_requested: bool,
 
     start_time: Instant,
     frame_count: u64,
@@ -285,6 +292,9 @@ impl BrowseState {
             pending_start_at,
             scanner,
             scanning: true,
+            thumb_saver: PassiveThumbSaver::start(PathBuf::from(THUMB_DIR_NAME)),
+            current_loaded_at: now,
+            current_thumb_requested: false,
             start_time: now,
             frame_count: 0,
             logger,
@@ -329,6 +339,8 @@ impl BrowseState {
         match self.deck.load_preset(&entry.path, false) {
             Ok(()) => {
                 self.current = entry;
+                self.current_loaded_at = Instant::now();
+                self.current_thumb_requested = false;
                 self.skip_notice = None;
                 self.logger.log_info(&format!(
                     "[BROWSE-JUMP] Jumped to #{target_1based}: `{}`",
@@ -374,6 +386,8 @@ impl BrowseState {
             match self.deck.load_preset(&entry.path, false) {
                 Ok(()) => {
                     self.current = entry;
+                    self.current_loaded_at = Instant::now();
+                    self.current_thumb_requested = false;
                     if skipped_names.is_empty() {
                         self.skip_notice = None;
                     } else {
@@ -447,6 +461,24 @@ impl BrowseState {
             self.logger
                 .log_info(&format!("[BROWSE-ERROR] Deck render failed: {e}"));
             return;
+        }
+
+        // Stage 5C zero-cost passive thumbnail capture: after 1.5s on a preset without a cached
+        // thumbnail, grab one async 160x90 PBO snapshot and encode off-thread.
+        if !self.current_thumb_requested
+            && self.current_loaded_at.elapsed().as_secs_f32() >= PASSIVE_CAPTURE_DELAY_SECS
+            && !self.thumb_saver.has_thumbnail(&self.current.rel_path)
+            && !self.deck.blank_status().is_blank_warning
+        {
+            self.deck
+                .request_async_thumb_capture(self.current.rel_path.clone());
+            self.current_thumb_requested = true;
+        }
+        if let Some((rel, rgba)) = self.deck.take_completed_thumb_capture() {
+            if rgba_average_luma(&rgba) >= 4.0 {
+                self.thumb_saver
+                    .enqueue_save(rel, THUMB_WIDTH, THUMB_HEIGHT, rgba);
+            }
         }
 
         if self.main_context.make_current(&self.main_surface).is_err() {

@@ -2,6 +2,7 @@
 /vcpkg_installed
 /logs
 /presets
+/thumbnails
 /mappings.json
 /mappings.json.bak-*
 /preset_cache.json

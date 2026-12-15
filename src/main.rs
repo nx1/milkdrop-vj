@@ -30,6 +30,7 @@ mod metrics;
 mod mixer;
 mod projector;
 mod render_deck;
+mod thumb_gen;
 mod ui;
 
 use std::collections::VecDeque;
@@ -92,6 +93,10 @@ use milkdrop_vj::preset_browser::{
 use milkdrop_vj::preset_meta::PresetComplexity;
 use milkdrop_vj::session::{apply_session_to_bus_safely, SessionState, SESSION_SCHEMA_VERSION};
 use milkdrop_vj::test_audio::TestAudioGenerator;
+use milkdrop_vj::thumbnails::{
+    rgba_average_luma, PassiveThumbSaver, ThumbnailUiCache, PASSIVE_CAPTURE_DELAY_SECS,
+    THUMB_DIR_NAME, THUMB_HEIGHT, THUMB_WIDTH,
+};
 
 use crate::egui_renderer::EguiGlRenderer;
 use crate::gl_log::GlErrorLogger;
@@ -140,6 +145,10 @@ struct CliConfig {
     preflight: bool,
     browse: bool,
     start_at: Option<usize>,
+    generate_thumbs: bool,
+    generate_thumbs_all: bool,
+    generate_thumbs_force: bool,
+    generate_thumbs_limit: Option<usize>,
     auto_exit_secs: Option<f64>,
     test_res_toggles: u32,
     test_projector_windowed: bool,
@@ -300,6 +309,12 @@ struct ConsoleState {
     deck_a_current: PresetEntry,
     deck_b_current: PresetEntry,
     deck_a_override_name: Option<String>,
+    thumb_cache: ThumbnailUiCache,
+    thumb_saver: PassiveThumbSaver,
+    deck_a_loaded_at: Instant,
+    deck_b_loaded_at: Instant,
+    deck_a_thumb_requested: bool,
+    deck_b_thumb_requested: bool,
     last_load: Option<LastLoadSummary>,
     pending_stall_traces: Vec<PendingStallTrace>,
 
@@ -876,6 +891,12 @@ impl ConsoleState {
             deck_a_current,
             deck_b_current,
             deck_a_override_name: None,
+            thumb_cache: ThumbnailUiCache::start(PathBuf::from(THUMB_DIR_NAME)),
+            thumb_saver: PassiveThumbSaver::start(PathBuf::from(THUMB_DIR_NAME)),
+            deck_a_loaded_at: now,
+            deck_b_loaded_at: now,
+            deck_a_thumb_requested: false,
+            deck_b_thumb_requested: false,
             last_load: None,
             pending_stall_traces: Vec::new(),
             start_time: now,
@@ -3272,6 +3293,43 @@ impl ConsoleState {
         self.interact.scroll_to_selected = true;
     }
 
+    /// Stage 5C passive async `160x90` PBO capture: after a preset has played for 1.5s without a
+    /// cached thumbnail (and is not blank), kick a zero-stall PBO snapshot and save off-thread.
+    fn step_passive_thumb_capture_for_deck(&mut self, is_deck_a: bool) {
+        if is_deck_a && self.deck_a_override_name.is_some() {
+            return;
+        }
+        let (deck, current_rel, loaded_at, requested) = if is_deck_a {
+            (
+                &mut self.deck_a,
+                &self.deck_a_current.rel_path,
+                self.deck_a_loaded_at,
+                &mut self.deck_a_thumb_requested,
+            )
+        } else {
+            (
+                &mut self.deck_b,
+                &self.deck_b_current.rel_path,
+                self.deck_b_loaded_at,
+                &mut self.deck_b_thumb_requested,
+            )
+        };
+        if !*requested
+            && loaded_at.elapsed().as_secs_f32() >= PASSIVE_CAPTURE_DELAY_SECS
+            && !self.thumb_saver.has_thumbnail(current_rel)
+            && !deck.blank_status().is_blank_warning
+        {
+            deck.request_async_thumb_capture(current_rel.clone());
+            *requested = true;
+        }
+        if let Some((rel, rgba)) = deck.take_completed_thumb_capture() {
+            if rgba_average_luma(&rgba) >= 4.0 {
+                self.thumb_saver
+                    .enqueue_save(rel, THUMB_WIDTH, THUMB_HEIGHT, rgba);
+            }
+        }
+    }
+
     fn load_deck_preset(&mut self, is_deck_a: bool, idx: usize, smooth: bool) -> bool {
         let Some(entry) = self.presets.get(idx).cloned() else {
             return false;
@@ -3295,8 +3353,12 @@ impl ConsoleState {
                 if is_deck_a {
                     self.deck_a_current = entry.clone();
                     self.deck_a_override_name = None;
+                    self.deck_a_loaded_at = Instant::now();
+                    self.deck_a_thumb_requested = false;
                 } else {
                     self.deck_b_current = entry.clone();
+                    self.deck_b_loaded_at = Instant::now();
+                    self.deck_b_thumb_requested = false;
                 }
                 self.last_load = Some(LastLoadSummary {
                     deck_label: deck_label.to_string(),
@@ -3407,6 +3469,7 @@ impl ConsoleState {
                     .log_info(&format!("[BROWSE-ERROR] Deck A render failed: {e}"));
                 return;
             }
+            self.step_passive_thumb_capture_for_deck(true);
             if self.main_context.make_current(&self.main_surface).is_err() {
                 return;
             }
@@ -3655,6 +3718,13 @@ impl ConsoleState {
 
         // 4. Switch back to main window context and issue OpenGL 3.3 Core Section 5.3
         // GPU-only `glWaitSync` on both decks' fences before sampling their shared textures.
+        self.step_passive_thumb_capture_for_deck(true);
+        self.step_passive_thumb_capture_for_deck(false);
+        for saved_rel in self.thumb_saver.poll_saved() {
+            self.thumb_cache.notify_saved(&saved_rel);
+        }
+        self.thumb_cache.poll_uploads(&self.egui_ctx);
+
         if let Err(e) = self.main_context.make_current(&self.main_surface) {
             self.logger
                 .log_info(&format!("[ERROR] Main context make_current failed: {e}"));
@@ -3941,9 +4011,10 @@ impl ConsoleState {
         let bus_ref = &mut self.bus;
         let guard_ref = &mut self.load_guard;
         let interact_ref = &mut self.interact;
+        let thumbs_ref = &mut self.thumb_cache;
         let raw_input = self.egui_winit.take_egui_input(&self.window);
         let full_output = self.egui_ctx.run_ui(raw_input, |ui| {
-            draw_console_ui(ui, &ui_state, bus_ref, guard_ref, interact_ref);
+            draw_console_ui(ui, &ui_state, bus_ref, guard_ref, interact_ref, thumbs_ref);
         });
         if self.frame_count == 5 {
             if let Some(ref rep) = self.interact.last_layout_report {
@@ -4736,6 +4807,10 @@ fn parse_cli_args() -> Result<CliConfig, String> {
         preflight: false,
         browse: false,
         start_at: None,
+        generate_thumbs: false,
+        generate_thumbs_all: false,
+        generate_thumbs_force: false,
+        generate_thumbs_limit: None,
         auto_exit_secs: None,
         test_res_toggles: 0,
         test_projector_windowed: false,
@@ -4807,6 +4882,23 @@ fn parse_cli_args() -> Result<CliConfig, String> {
                         .map_err(|_| format!("Invalid --start-at `{val}` (expected positive integer)"))?,
                 );
             }
+            "--generate-thumbs" => {
+                cfg.generate_thumbs = true;
+                if !custom_log_set {
+                    cfg.log_path = PathBuf::from("logs").join("generate_thumbs.log");
+                }
+            }
+            "--all" => cfg.generate_thumbs_all = true,
+            "--force" => cfg.generate_thumbs_force = true,
+            "--limit" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "--limit requires a positive integer (e.g. 25)".to_string())?;
+                cfg.generate_thumbs_limit = Some(
+                    val.parse::<usize>()
+                        .map_err(|_| format!("Invalid --limit `{val}` (expected positive integer)"))?,
+                );
+            }
             "--window-size" => {
                 let val = args
                     .next()
@@ -4863,6 +4955,17 @@ fn main() {
             std::process::exit(1);
         }
     };
+
+    // Stage 5C: Dedicated lightweight 160x90 thumbnail generator CLI (`--generate-thumbs`).
+    if config.generate_thumbs {
+        let code = thumb_gen::run_generate_thumbs(thumb_gen::ThumbGenConfig {
+            all_presets: config.generate_thumbs_all,
+            force: config.generate_thumbs_force,
+            limit: config.generate_thumbs_limit,
+            log_path: config.log_path,
+        });
+        std::process::exit(code);
+    }
 
     // Stage 4F: Ultra-lightweight standalone single-deck fullscreen Preset Browser (`--browse`).
     if config.browse {

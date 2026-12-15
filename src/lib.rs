@@ -15,3 +15,4 @@ pub mod preset_browser;
 pub mod preset_meta;
 pub mod session;
 pub mod test_audio;
+pub mod thumbnails;
