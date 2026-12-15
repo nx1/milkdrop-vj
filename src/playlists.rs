@@ -309,6 +309,7 @@ impl PlaylistStore {
     }
 
     /// Saves `playlists.json` cleanly as pretty-printed JSON using an atomic temp-file swap.
+    /// Copies any existing file to `<path>.bak` first so the previous state is always recoverable.
     pub fn save_atomic(&self, path: &Path) -> Result<(), String> {
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
@@ -321,6 +322,10 @@ impl PlaylistStore {
         let tmp_path = path.with_extension("json.tmp");
         fs::write(&tmp_path, &json)
             .map_err(|e| format!("Failed to write {}: {e}", tmp_path.display()))?;
+        if path.is_file() {
+            let bak_path = path.with_extension("json.bak");
+            let _ = fs::copy(path, &bak_path);
+        }
         if let Err(rename_err) = fs::rename(&tmp_path, path) {
             fs::write(path, &json).map_err(|e| {
                 format!(
@@ -336,6 +341,16 @@ impl PlaylistStore {
     /// Returns `true` if `rel_path` is starred as a Favorite (O(1)).
     pub fn is_favorite(&self, rel_path: &str) -> bool {
         self.favorite_set.contains(rel_path)
+    }
+
+    /// Adds `rel_path` to Favorites idempotently (returns `true` if it was newly added).
+    pub fn add_favorite(&mut self, rel_path: &str) -> bool {
+        if self.favorite_set.insert(rel_path.to_string()) {
+            self.data.favorites.push(rel_path.to_string());
+            true
+        } else {
+            false
+        }
     }
 
     /// Toggles `rel_path` in Favorites and returns the new state (`true` = now favorited).
@@ -771,5 +786,34 @@ mod tests {
         assert!(done);
         assert!((cur2[0] - 1.0).abs() < 1e-4);
         assert!(cur2[1].abs() < 1e-4);
+    }
+
+    #[test]
+    fn save_atomic_preserves_previous_snapshot_in_bak() {
+        let dir = std::env::temp_dir().join(format!(
+            "milkdrop_vj_playlists_bak_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join("playlists.json");
+        let bak_path = dir.join("playlists.json.bak");
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&bak_path);
+
+        let mut store = PlaylistStore::default();
+        assert!(store.add_favorite("library/a.milk"));
+        assert!(!store.add_favorite("library/a.milk")); // idempotent
+        store.save_atomic(&path).expect("first save");
+        assert!(!bak_path.exists());
+
+        assert!(!store.toggle_favorite("library/a.milk"));
+        store.save_atomic(&path).expect("second save");
+        assert!(bak_path.is_file());
+
+        let (bak_store, existed) = PlaylistStore::load_or_empty(&bak_path).expect("load bak");
+        assert!(existed);
+        assert!(bak_store.is_favorite("library/a.milk"));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

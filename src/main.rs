@@ -1442,10 +1442,32 @@ impl ConsoleState {
                     let now_fav = self.playlists.toggle_favorite(&rel_path);
                     dirty = true;
                     let msg = if now_fav {
+                        self.interact.clear_undo_unfav();
                         format!("Starred `{display_name}` in Favorites")
                     } else {
+                        self.interact
+                            .set_undo_unfav(rel_path.clone(), display_name.clone());
                         format!("Removed `{display_name}` from Favorites")
                     };
+                    self.logger.log_info(&format!(
+                        "[PLAYLISTS] {msg} ({rel_path}) | total_favorites={}",
+                        self.playlists.favorite_count()
+                    ));
+                    self.interact.show_toast(msg);
+                }
+                PlaylistAction::RestoreFavorite {
+                    rel_path,
+                    display_name,
+                } => {
+                    if self.playlists.add_favorite(&rel_path) {
+                        dirty = true;
+                    }
+                    self.interact.clear_undo_unfav();
+                    let msg = format!("Restored `{display_name}` to Favorites");
+                    self.logger.log_info(&format!(
+                        "[PLAYLISTS] {msg} ({rel_path}) | total_favorites={}",
+                        self.playlists.favorite_count()
+                    ));
                     self.interact.show_toast(msg);
                 }
                 PlaylistAction::ToggleInPlaylist {

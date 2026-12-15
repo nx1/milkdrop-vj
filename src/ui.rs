@@ -155,6 +155,10 @@ pub enum PlaylistAction {
         rel_path: String,
         display_name: String,
     },
+    RestoreFavorite {
+        rel_path: String,
+        display_name: String,
+    },
     ToggleInPlaylist {
         playlist_name: String,
         rel_path: String,
@@ -283,6 +287,8 @@ pub struct UiInteractionState {
     pub show_hidden: bool,
     /// Last manually hidden preset `(rel_path, display_name, at)` powering the Status Strip `Undo` button.
     undo_hide: Option<(String, String, Instant)>,
+    /// Last removed favorite `(rel_path, display_name, at)` powering the Status Strip `Undo Unfav` button.
+    undo_unfav: Option<(String, String, Instant)>,
     /// Set when the user clicks `Rescan` in the Preset Browser toolbar.
     pub request_rescan: bool,
     /// True while the Search `TextEdit` has keyboard focus (pauses performance shortcuts).
@@ -392,6 +398,23 @@ impl UiInteractionState {
     pub fn active_undo_hide(&self) -> Option<(&str, &str)> {
         let (rel, name, at) = self.undo_hide.as_ref()?;
         if at.elapsed() < Duration::from_secs(8) {
+            Some((rel.as_str(), name.as_str()))
+        } else {
+            None
+        }
+    }
+
+    pub fn set_undo_unfav(&mut self, rel_path: String, display_name: String) {
+        self.undo_unfav = Some((rel_path, display_name, Instant::now()));
+    }
+
+    pub fn clear_undo_unfav(&mut self) {
+        self.undo_unfav = None;
+    }
+
+    pub fn active_undo_unfav(&self) -> Option<(&str, &str)> {
+        let (rel, name, at) = self.undo_unfav.as_ref()?;
+        if at.elapsed() < Duration::from_secs(15) {
             Some((rel.as_str(), name.as_str()))
         } else {
             None
@@ -3751,9 +3774,16 @@ fn draw_browser_panel(
     }
 
     // Virtualized scroll list (`show_rows`): renders ONLY visible rows (O(1) for 300 or 10,000 presets).
+    // Disable drag-to-scroll on the list body so vertical mouse drags cleanly pick up preset rows
+    // (mouse wheel and scrollbar dragging continue to scroll normally).
     let row_height = 34.0;
     ScrollArea::vertical()
         .id_salt("preset_browser_scroll")
+        .scroll_source(egui::scroll_area::ScrollSource {
+            scroll_bar: true,
+            drag: egui::scroll_area::DragScroll::Never,
+            mouse_wheel: true,
+        })
         .auto_shrink([false, false])
         .show_rows(ui, row_height, filtered_len, |ui, row_range| {
             let row_stride = row_height + ui.spacing().item_spacing.y;
@@ -3799,10 +3829,15 @@ fn draw_browser_panel(
 
                 let row_w = ui.available_width().max(200.0);
                 let mut row_bg_resp: Option<egui::Response> = None;
+                let mut row_button_down = false;
                 let _frame_resp = ui.allocate_ui_with_layout(
                     Vec2::new(row_w, row_height),
                     Layout::left_to_right(Align::Center),
                     |ui| {
+                        // Disable text selection on labels inside the row so clicking & dragging
+                        // on the preset name, weight badge, or folder passes straight to row drag.
+                        ui.style_mut().interaction.selectable_labels = false;
+
                         // Register row click + drag BEFORE child buttons so child buttons (`*`,
                         // `Load A`, `Load B`, `Hide`, `+List`) keep top hit-test priority.
                         let row_rect = Rect::from_min_size(ui.cursor().min, Vec2::new(row_w, row_height));
@@ -3848,11 +3883,16 @@ fn draw_browser_panel(
                                         )
                                         .min_size(Vec2::new(24.0, 22.0))
                                     };
-                                    if ui
-                                        .add(star_btn)
-                                        .on_hover_text("Toggle Favorite (saved to playlists.json)")
-                                        .clicked()
-                                    {
+                                    let star_tip = if is_fav {
+                                        "Remove from Favorites (Undo button appears in Status Strip)"
+                                    } else {
+                                        "Add to Favorites (saved to playlists.json)"
+                                    };
+                                    let star_resp = ui.add(star_btn).on_hover_text(star_tip);
+                                    if star_resp.is_pointer_button_down_on() {
+                                        row_button_down = true;
+                                    }
+                                    if star_resp.clicked() {
                                         interact.playlist_actions.push(
                                             PlaylistAction::ToggleFavorite {
                                                 rel_path: row.rel_path.clone(),
@@ -3944,7 +3984,8 @@ fn draw_browser_panel(
                                         row.display_name
                                     ));
 
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    let rtl_resp = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        let btn_cluster_start_x = ui.cursor().max.x;
                                         let key_b = format!("row_load_b_{entry_idx}");
                                         if guarded_load_button(
                                             ui,
@@ -4070,23 +4111,36 @@ fn draw_browser_panel(
                                             );
                                         });
 
+                                        let btn_cluster_left_x = ui.cursor().max.x;
+                                        let btn_cluster_rect = Rect::from_min_max(
+                                            egui::pos2(btn_cluster_left_x, ui.min_rect().min.y),
+                                            egui::pos2(btn_cluster_start_x, ui.min_rect().max.y),
+                                        );
+
                                         ui.label(
                                             RichText::new(truncate_chars(&row.folder, 20))
                                                 .font(FontId::proportional(13.0))
                                                 .color(TEXT_MUTED),
                                         )
                                         .on_hover_text(&row.folder);
+                                        btn_cluster_rect
                                     });
+                                    if let Some(pos) = ui.input(|i| i.pointer.press_origin().or_else(|| i.pointer.interact_pos())) {
+                                        if rtl_resp.inner.contains(pos) {
+                                            row_button_down = true;
+                                        }
+                                    }
                                 });
                             });
                     },
                 );
 
                 if let Some(resp) = row_bg_resp {
-                    if resp.clicked() {
+                    if resp.clicked() && !row_button_down {
                         interact.selected_preset_idx = vis_idx;
                     }
-                    if interact.dragging_preset.is_none()
+                    if !row_button_down
+                        && interact.dragging_preset.is_none()
                         && !interact.any_modal_open()
                         && resp.is_pointer_button_down_on()
                         && ui.input(|i| i.pointer.primary_down())
@@ -5308,9 +5362,12 @@ fn draw_status_strip(
         );
         ui.separator();
 
-        // Active Load Safety / remap / hide toast takes priority, followed by live Soft Takeover pickup cue.
+        // Active Load Safety / remap / hide / unfav toast takes priority, followed by live Soft Takeover pickup cue.
         let undo_hide_opt = interact
             .active_undo_hide()
+            .map(|(r, n)| (r.to_string(), n.to_string()));
+        let undo_unfav_opt = interact
+            .active_undo_unfav()
             .map(|(r, n)| (r.to_string(), n.to_string()));
         if let Some(toast_msg) = interact.active_toast() {
             ui.label(
@@ -5319,7 +5376,28 @@ fn draw_status_strip(
                     .strong()
                     .color(COLOR_WARN),
             );
-            if let Some((rel, name)) = undo_hide_opt {
+            if let Some((rel, name)) = undo_unfav_opt {
+                let undo_btn = egui::Button::new(
+                    RichText::new("Undo")
+                        .font(FontId::monospace(12.0))
+                        .strong()
+                        .color(Color32::BLACK),
+                )
+                .fill(COLOR_WARN);
+                if ui
+                    .add(undo_btn)
+                    .on_hover_text(format!("Restore `{name}` back to Favorites"))
+                    .clicked()
+                {
+                    interact
+                        .playlist_actions
+                        .push(PlaylistAction::RestoreFavorite {
+                            rel_path: rel,
+                            display_name: name,
+                        });
+                    interact.clear_undo_unfav();
+                }
+            } else if let Some((rel, name)) = undo_hide_opt {
                 let undo_btn = egui::Button::new(
                     RichText::new("Undo")
                         .font(FontId::monospace(12.0))
@@ -5338,6 +5416,32 @@ fn draw_status_strip(
                     });
                     interact.clear_undo_hide();
                 }
+            }
+        } else if let Some((rel, name)) = undo_unfav_opt {
+            ui.label(
+                RichText::new(format!("Removed Fav: {}", truncate_chars(&name, 28)))
+                    .font(FontId::proportional(13.0))
+                    .color(TEXT_MUTED),
+            );
+            let undo_btn = egui::Button::new(
+                RichText::new("Undo Unfav")
+                    .font(FontId::monospace(12.0))
+                    .strong()
+                    .color(Color32::BLACK),
+            )
+            .fill(COLOR_WARN);
+            if ui
+                .add(undo_btn)
+                .on_hover_text(format!("Restore `{name}` back to Favorites"))
+                .clicked()
+            {
+                interact
+                    .playlist_actions
+                    .push(PlaylistAction::RestoreFavorite {
+                        rel_path: rel,
+                        display_name: name,
+                    });
+                interact.clear_undo_unfav();
             }
         } else if let Some((rel, name)) = undo_hide_opt {
             ui.label(
@@ -5920,6 +6024,188 @@ mod tests {
         assert_eq!(hit_test_deck_drop(egui::pos2(1000.0, 200.0), deck_a, deck_b), Some(false));
         assert_eq!(hit_test_deck_drop(egui::pos2(640.0, 200.0), deck_a, deck_b), None); // Master gap
         assert_eq!(hit_test_deck_drop(egui::pos2(200.0, 500.0), deck_a, deck_b), None); // Browser
+    }
+
+    #[test]
+    fn simulated_egui_mouse_drag_from_row_name_drops_onto_deck_a() {
+        let ctx = egui::Context::default();
+        let mut interact = UiInteractionState::default();
+        let deck_a_rect = Rect::from_min_max(egui::pos2(10.0, 60.0), egui::pos2(420.0, 360.0));
+        let deck_b_rect = Rect::from_min_max(egui::pos2(860.0, 60.0), egui::pos2(1270.0, 360.0));
+        let mut name_center = egui::Pos2::ZERO;
+        let mut star_center = egui::Pos2::ZERO;
+
+        let run_frame = |ctx: &egui::Context,
+                         events: Vec<egui::Event>,
+                         interact: &mut UiInteractionState,
+                         name_center: &mut egui::Pos2,
+                         star_center: &mut egui::Pos2| {
+            let mut input = egui::RawInput::default();
+            input.screen_rect = Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(1280.0, 720.0),
+            ));
+            input.events = events;
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    ui.add_space(400.0);
+                    ScrollArea::vertical()
+                        .id_salt("test_preset_browser_scroll")
+                        .scroll_source(egui::scroll_area::ScrollSource {
+                            scroll_bar: true,
+                            drag: egui::scroll_area::DragScroll::Never,
+                            mouse_wheel: true,
+                        })
+                        .show_rows(ui, 34.0, 1, |ui, _| {
+                            let row_w = ui.available_width().max(200.0);
+                            let mut row_bg_resp = None;
+                            let mut row_button_down = false;
+                            ui.allocate_ui_with_layout(
+                                Vec2::new(row_w, 34.0),
+                                Layout::left_to_right(Align::Center),
+                                |ui| {
+                                    ui.style_mut().interaction.selectable_labels = false;
+                                    let row_rect = Rect::from_min_size(
+                                        ui.cursor().min,
+                                        Vec2::new(row_w, 34.0),
+                                    );
+                                    row_bg_resp = Some(ui.interact(
+                                        row_rect,
+                                        ui.make_persistent_id(("preset_row_drag", 0_usize)),
+                                        egui::Sense::click_and_drag(),
+                                    ));
+                                    Frame::new().show(ui, |ui| {
+                                        ui.horizontal_centered(|ui| {
+                                            let star_r = ui.button("*");
+                                            *star_center = star_r.rect.center();
+                                            if star_r.is_pointer_button_down_on() {
+                                                row_button_down = true;
+                                            }
+                                            let name_r = ui
+                                                .label("Martin - Fractal Explorer")
+                                                .on_hover_text("Drag me");
+                                            *name_center = name_r.rect.center();
+                                        });
+                                    });
+                                },
+                            );
+                            if let Some(resp) = row_bg_resp {
+                                if !row_button_down
+                                    && interact.dragging_preset.is_none()
+                                    && resp.is_pointer_button_down_on()
+                                    && ui.input(|i| i.pointer.primary_down())
+                                {
+                                    if let Some(origin) = ui.input(|i| {
+                                        i.pointer
+                                            .press_origin()
+                                            .or_else(|| i.pointer.interact_pos())
+                                    }) {
+                                        interact.dragging_preset = Some(PresetDragState {
+                                            rel_path: "library/test.milk".to_string(),
+                                            display_name: "Martin - Fractal Explorer".to_string(),
+                                            origin,
+                                            last_pos: origin,
+                                            active: false,
+                                        });
+                                    }
+                                }
+                            }
+                        });
+                });
+                update_and_draw_preset_drag_overlay(
+                    ui.ctx(),
+                    deck_a_rect,
+                    deck_b_rect,
+                    false,
+                    interact,
+                );
+            });
+            out.textures_delta.clear();
+        };
+
+        // Frame 0: lay out widgets so we know exact button & label coordinates.
+        run_frame(&ctx, vec![], &mut interact, &mut name_center, &mut star_center);
+        assert!(name_center.y > 390.0);
+
+        // 1. Pressing on the `*` button must NOT start a row drag.
+        run_frame(
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(star_center),
+                egui::Event::PointerButton {
+                    pos: star_center,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            &mut interact,
+            &mut name_center,
+            &mut star_center,
+        );
+        assert!(interact.dragging_preset.is_none());
+        run_frame(
+            &ctx,
+            vec![egui::Event::PointerButton {
+                pos: star_center,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            &mut interact,
+            &mut name_center,
+            &mut star_center,
+        );
+
+        // 2. Pressing directly on the preset name label, dragging to Deck A, and releasing MUST drop!
+        run_frame(
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(name_center),
+                egui::Event::PointerButton {
+                    pos: name_center,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            &mut interact,
+            &mut name_center,
+            &mut star_center,
+        );
+        assert!(
+            interact.dragging_preset.is_some(),
+            "Pressing on preset name label must arm PresetDragState"
+        );
+
+        let drop_pos = deck_a_rect.center();
+        run_frame(
+            &ctx,
+            vec![egui::Event::PointerMoved(drop_pos)],
+            &mut interact,
+            &mut name_center,
+            &mut star_center,
+        );
+        assert!(
+            interact.dragging_preset.as_ref().is_some_and(|d| d.active),
+            "Moving >= 6 pt must activate drag"
+        );
+
+        run_frame(
+            &ctx,
+            vec![egui::Event::PointerButton {
+                pos: drop_pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            &mut interact,
+            &mut name_center,
+            &mut star_center,
+        );
+        assert_eq!(interact.drop_actions.len(), 1);
+        assert!(interact.drop_actions[0].is_deck_a);
+        assert_eq!(interact.drop_actions[0].rel_path, "library/test.milk");
     }
 }
 

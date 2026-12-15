@@ -6,6 +6,7 @@
 /mappings.json.bak-*
 /preset_cache.json
 /playlists.json
+/playlists.json.bak*
 /hot_banks.json
 /session.json
 *.pdb
