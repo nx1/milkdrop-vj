@@ -1,11 +1,11 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-12-15 — Stage `5A` Built: Traktor Vertical Channel Strips)**
+> **Where We Are Now (Updated 2026-12-15 — Stage `5A` Verified, Stage `5B` Built: Drag-and-Drop Presets onto Decks)**
 > - **Milestones 1, 2, 3, Milestone 4 (`4A`–`4B-3`), & Post-M4 (`4C`–`4F`):** 100% complete and verified on real hardware (`0` GL errors across every stage).
-> - **Stage `5A` — Traktor Vertical Channel Strips Built (Awaiting Desktop Verification):** Replaced each deck's horizontal EQ sliders with a Traktor-style vertical channel strip inboard next to Master (`HI` -> `MID` -> `LO` circular rotary knobs at `12 o'clock` unity with bipolar cyan/amber arc, vertical drag up/down, double-click reset to `12 o'clock`, round Kill LED dot beside each label, no separate `0dB` button) stacked directly above the custom Traktor vertical Deck Opacity/Level fader (11 tick marks, glowing accent groove, wide metallic cap with white center line, double-click always sets `100%`). Passed `52/52` unit tests, `0` warnings, and verified `0.0 pt` overflow + `Total GL errors: 0` at `1280×720`, `1536×864`, and `1920×1080` *(provisional, laptop-limited)*.
+> - **Stage `5A` — Traktor Vertical Channel Strips Verified:** User confirmed the inboard rotary `HI`/`MID`/`LO` EQ knobs stacked above the vertical opacity faders on desktop.
+> - **Stage `5B` — Mouse Drag-and-Drop Presets onto Decks Built (Awaiting Desktop Verification):** Click-and-drag any preset row (`>= 6 pt` threshold) from `All`, `Favorites`, or any custom `Playlist` onto the **Deck A** (cyan highlight) or **Deck B** (amber highlight) card with a floating preset pill near the cursor. Dropping loads immediately with **no Load Safety confirmation** (deliberate gesture; respects Smooth/Cut, `Shift` = Hard Cut, cancels queued Scene if targeting that deck, `Esc` or dropping outside cancels cleanly). Passed `53/53` unit tests, `0` warnings, `57.26 FPS` / `Total GL errors: 0` at `1280×720` *(provisional, laptop-limited)*.
 > - **Next Steps (Stage 5 — Approved Order, Section 18 of `docs/project_research_and_design.md`):**
->   - **5B (Next after `5A` user confirmation):** Mouse drag-and-drop presets from the Preset Browser onto Deck A / Deck B (no Load Safety confirmation; deliberate gesture).
->   - **5C (After `5B`):** Compact `34 pt` Browser rows with `48×27` preset preview thumbnails (`thumbnails/` disk cache, `--generate-thumbs` defaulting to Favorites only, zero-cost passive PBO capture in `--browse`/Decks, bounded LRU GPU cache, `256×144` hover preview).
+>   - **5C (Next after `5B` user confirmation):** Compact `34 pt` Browser rows with `48×27` preset preview thumbnails (`thumbnails/` disk cache, `--generate-thumbs` defaulting to Favorites only, zero-cost passive PBO capture in `--browse`/Decks, bounded LRU GPU cache, `256×144` hover preview).
 >   - Other backlog items: Portable Windows release folder *(if needed)*, **Master level knob**, **`VideoOutput` trait** (Spout2/Syphon/NDI), and **Per-deck RGB gain `#1`**.
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
@@ -1047,4 +1047,24 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
   - `1280×720 pt` (5s): `deck_a=414.7×300.0pt | master=414.7×297.0pt | deck_b=414.7×300.0pt | stage_cap=312.0pt | browser_h=272.0pt`, `Avg FPS: 56.48`, **`Total GL errors: 0`**.
   - `1536×864 pt` (3s): `deck_a=500.0×333.7pt | master=500.0×330.6pt | deck_b=500.0×333.7pt | stage_cap=345.6pt | browser_h=382.4pt`, `Avg FPS: 55.18`, **`Total GL errors: 0`**.
   - `1920×1080 pt` (3s): `deck_a=628.0×420.0pt | master=628.0×417.0pt | deck_b=628.0×420.0pt | stage_cap=432.0pt | browser_h=512.0pt`, `Avg FPS: 46.59`, **`Total GL errors: 0`**.
-- **Next Step:** Wait for user desktop verification of Stage `5A`, then build Stage `5B` (mouse drag-and-drop from Browser onto Deck A / Deck B).
+- **Stage `5A` Desktop Verification:** User confirmed Stage `5A` on desktop and approved starting Stage `5B`.
+
+---
+
+## Entry 32 — 2026-12-15: Stage `5B` Built (Mouse Drag-and-Drop Presets onto Deck A / Deck B)
+
+### What Was Built (Zero Warnings, `53/53` Unit Tests Passed)
+- **Browser Row Drag Interaction (`src/ui.rs`):**
+  - Registered each virtualized preset row's background `Sense::click_and_drag()` hit area **before** child buttons (`*`, `Load A`, `Load B`, `Hide`, `+List`, `^`/`v`/`x`) so row buttons keep top hit-test priority while clicking/dragging anywhere else on a row selects or drags it.
+  - Added `PresetDragState` (`>= 6.0 pt` activation threshold via `should_activate_preset_drag()` so ordinary clicks never flash a drag state) and `PresetDropAction` on `UiInteractionState`.
+  - Works across `All`, `Favorites`, and custom `Playlist` browser views without losing the drag even if the list scrolls or re-filters.
+- **Foreground Drop Highlights & Floating Cursor Pill (`update_and_draw_preset_drag_overlay` in `src/ui.rs`):**
+  - While dragging (`>= 6.0 pt`), switches the cursor to `Grabbing`, outlines both Deck A (cyan) and Deck B (amber), glows the hovered deck card with a bright `3.0 pt` border + centered `DROP ON DECK A` / `DROP ON DECK B` pill (showing `(HARD CUT)` when `Shift` is held), and draws a compact clamped floating preset pill near the cursor.
+  - Cancels cleanly on `Esc`, window focus loss, modal open, or releasing outside both decks.
+- **Direct Deliberate Load (`process_preset_drop_actions` in `src/main.rs`):**
+  - Dropping a preset onto Deck A or Deck B loads it immediately with **no Load Safety confirmation** (per user decision: dragging onto a specific deck card is a deliberate action).
+  - Respects that deck's `Smooth` / `Cut` setting (`Shift` + drop forces an instant Hard Cut), cancels any queued Pending Scene targeting that deck, logs `[DROP]`, updates `session.json`, and displays a confirmation toast.
+- **Unit Test & 5-Second Release Sanity Check (`1280×720`, provisional, laptop-limited):**
+  - Added `ui::tests::preset_drag_threshold_and_deck_drop_hit_test_match_spec` (`53/53` passed, `0` warnings).
+  - Release 5s check: `287` frames, `Avg FPS: 57.26`, `deck_a=414.7×300.0pt | master=414.7×297.0pt | deck_b=414.7×300.0pt | browser_h=272.0pt`, **`Total GL errors: 0`**.
+- **Next Step:** Wait for user desktop verification of Stage `5B`, then build Stage `5C` (compact `34 pt` Browser preview thumbnails + gitignored `thumbnails/` disk cache + `--generate-thumbs` Favorites default).

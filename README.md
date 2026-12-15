@@ -20,7 +20,7 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 - **10,000-Preset Browser, Favorites, & Curated Playlists:**
   - Non-blocking background scanner + local `preset_cache.json` disk cache (loads `9,805` cached presets in `~1.60 s` — `logs/stage_2a4b.log`, *provisional, laptop-limited*).
   - Live multi-word search (`/`), estimated load filter (**`Weight:`** `Light` / `Med` / `Heavy`), and **`Folder:`** filter.
-  - One-click **Favorites (`*` / `FAV`)** and ordered **Curated Playlists** saved to `playlists.json` (with `< Prev` / `Next >` stepping through your playlist order).
+  - One-click **Favorites (`*` / `FAV`)** and ordered **Curated Playlists** saved to `playlists.json` (with `< Prev` / `Next >` stepping through your playlist order), plus direct **mouse drag-and-drop** from any preset row onto Deck A or Deck B (hold `Shift` for Hard Cut).
 - **Live Safety Telemetry:** Non-blocking `GL_TIME_ELAPSED` GPU render timers per deck, asynchronous `32x18` PBO blank-deck detection (warns if a broken preset stays black for 2+ seconds), and preset-load stall logging.
 - **Per-Deck Traktor Vertical Channel Strips (Rotary 3-Band Visual EQ & Opacity Fader):** Each deck has an inboard vertical mixer strip beside Master with circular rotary **HI (`> 2,500 Hz`)**, **MID (`250–2,500 Hz`)**, and **LO (`< 250 Hz`)** Linkwitz-Riley (`LR2`) Visual EQ knobs (`12 o'clock` = unity, drag up/down, double-click resets to `12 o'clock`, round Kill LED buttons synced with **`Q`/`W`/`E`** and **`I`/`O`/`P`**; speakers are never altered) stacked directly above the vertical deck visibility fader (double-click always sets `100%`).
 - **Manual Beat Pulse (`Space`), Tap Tempo (`T`), & Auto-Pulse:** Injects a damped `70 Hz` visual bass kick into both decks on demand or on a phase-locked BPM beat grid so visuals still punch during quiet intros or Bass Kill.
@@ -46,7 +46,7 @@ Mix two independent MilkDrop visual decks live like DJing music in **Traktor**�
 | **Milestone 3 (`3A` – `3D`)** | Per-deck 3-band Visual EQ + Kills (`Q`/`W`/`E`, `I`/`O`/`P`), Beat Pulse (`Space`) + Tap Tempo (`T`) + Auto-Pulse, 2 GPU Effect Racks with Traktor `A`/`B`/`M` routing, Hot-Preset Banks (`1`–`8`, `hot_banks.json`) | **Complete** |
 | **Milestone 4** | **4A:** Audio inputs + Trim + `CLIP`/`OVER` · **4B-1/4B-2/4B-2b:** USB MIDI + MIDI Learn + Soft Takeover + Per-Deck Vertical Level Faders · **4B-3:** Launch Control XL MK2 SysEx LED feedback | **Complete** |
 | **Post-M4 Polish** | **4C Scenes** · **4D Hide Preset & Session Restore** · **4E `--preflight`** · **4F Minimal Fullscreen Preset Browser** | **Complete** |
-| **Stage 5 (UX Polish)** | **5A** Traktor-style rotary EQ knobs stacked above vertical deck faders *(Built)* · **5B** Drag-and-drop presets onto decks *(Planned)* · **5C** Cached preset preview thumbnails in Browser *(Planned)* | In Progress |
+| **Stage 5 (UX Polish)** | **5A** Traktor-style rotary EQ knobs stacked above vertical deck faders *(Verified)* · **5B** Drag-and-drop presets onto decks *(Built)* · **5C** Cached preset preview thumbnails in Browser *(Planned)* | In Progress |
 | **Later Milestone** | **Video Output & macOS Port:** swappable `VideoOutput` trait (Spout2 on Windows, Syphon on macOS, opt-in NDI for Resolume), per-deck RGB gain (`#1`), and macOS port (see [docs/issue_triage.md](docs/issue_triage.md)) | Planned |
 
 For full architecture notes, benchmarks, and UI specifications, read [docs/project_research_and_design.md](docs/project_research_and_design.md).

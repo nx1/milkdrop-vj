@@ -205,6 +205,29 @@ pub enum HotBankAction {
     },
 }
 
+/// Minimum pointer travel (logical points) before a row press becomes a drag-to-deck gesture.
+const PRESET_DRAG_THRESHOLD_PT: f32 = 6.0;
+
+/// Active mouse drag from a Preset Browser row toward Deck A or Deck B (Stage 5B).
+#[derive(Debug, Clone)]
+pub struct PresetDragState {
+    pub rel_path: String,
+    pub display_name: String,
+    pub origin: egui::Pos2,
+    pub last_pos: egui::Pos2,
+    /// Becomes `true` once pointer travel reaches `>= 6.0 pt` (keeps normal row clicks clean).
+    pub active: bool,
+}
+
+/// Direct deck-load action emitted when a user drops a dragged Browser preset onto Deck A or Deck B.
+#[derive(Debug, Clone)]
+pub struct PresetDropAction {
+    pub is_deck_a: bool,
+    pub rel_path: String,
+    pub display_name: String,
+    pub hard_cut: bool,
+}
+
 /// Matched Deck A + Deck B Scene actions emitted by the UI and handled safely by `main.rs` (Section 14).
 #[derive(Debug, Clone)]
 pub enum SceneAction {
@@ -319,6 +342,10 @@ pub struct UiInteractionState {
     pub armed_delete_scene: Option<(usize, Instant)>,
     /// Queued Scene save/recall/commit/cancel/delete actions handled by `main.rs`.
     pub scene_actions: Vec<SceneAction>,
+    /// Active browser-row drag toward Deck A or Deck B (Stage 5B).
+    pub dragging_preset: Option<PresetDragState>,
+    /// Direct preset drop actions (no Load Safety confirmation; deliberate drag-to-deck gesture).
+    pub drop_actions: Vec<PresetDropAction>,
     /// Queued Top Bar hardware/audio/resolution actions handled cleanly by `main.rs`.
     pub top_bar_actions: Vec<TopBarAction>,
     /// Set when the user clicks `x` next to the Tap Tempo BPM pill to clear BPM/Auto-Pulse.
@@ -330,13 +357,15 @@ pub struct UiInteractionState {
 }
 
 impl UiInteractionState {
+    /// Returns `true` whenever any blocking modal dialog is currently open.
+    pub fn any_modal_open(&self) -> bool {
+        self.keys_modal_open || self.playlists_modal_open || self.save_scene_modal_open
+    }
+
     /// Returns `true` whenever live performance keyboard shortcuts must be paused.
     #[allow(dead_code)]
     pub fn performance_keys_paused(&self) -> bool {
-        self.search_focused
-            || self.keys_modal_open
-            || self.playlists_modal_open
-            || self.save_scene_modal_open
+        self.search_focused || self.any_modal_open()
     }
 
     pub fn show_toast(&mut self, msg: impl Into<String>) {
@@ -503,6 +532,8 @@ pub fn draw_console_ui(
     let shift_held = ui.input(|i| i.modifiers.shift);
     let mut stage_report = String::new();
     let mut browser_h = 0.0_f32;
+    let mut deck_a_drop_rect = Rect::NOTHING;
+    let mut deck_b_drop_rect = Rect::NOTHING;
 
     // Derive ON-AIR / MIXED / CUE live states strictly from independent Control Bus deck levels.
     let level_a = bus.get(param::DECK_A_LEVEL);
@@ -625,6 +656,8 @@ pub fn draw_console_ui(
                     shift_held,
                     state.soft_takeover,
                 );
+                deck_a_drop_rect = deck_a_rect;
+                deck_b_drop_rect = deck_b_rect;
                 stage_report = format!(
                     "col_w={col_w:.1}pt | deck_a={:.1}x{:.1}pt | master={:.1}x{:.1}pt | deck_b={:.1}x{:.1}pt | stage_cap={stage_h:.1}pt",
                     deck_a_rect.width(),
@@ -719,6 +752,15 @@ pub fn draw_console_ui(
     if let Some(pending) = state.pending_scene {
         draw_pending_scene_overlay(ui.ctx(), pending, interact);
     }
+
+    // 10. STAGE 5B DRAG-TO-DECK FOREGROUND OVERLAY — highlights Deck A / Deck B & floating pill.
+    update_and_draw_preset_drag_overlay(
+        ui.ctx(),
+        deck_a_drop_rect,
+        deck_b_drop_rect,
+        shift_held,
+        interact,
+    );
 }
 
 /// Draws compact Traktor-style `[A] [B] [M]` routing pills for FX Unit 1 or FX Unit 2.
@@ -3734,24 +3776,43 @@ fn draw_browser_panel(
                 let on_deck_b = row.path == state.deck_b.preset_path;
                 let is_fav = state.playlists.is_favorite(&row.rel_path);
 
-                let row_bg = if is_selected {
+                let is_being_dragged = interact
+                    .dragging_preset
+                    .as_ref()
+                    .is_some_and(|d| d.active && d.rel_path == row.rel_path);
+                let row_bg = if is_being_dragged {
+                    Color32::from_rgb(30, 62, 78)
+                } else if is_selected {
                     Color32::from_rgb(24, 54, 68)
                 } else if vis_idx % 2 == 0 {
                     BG_CARD
                 } else {
                     Color32::from_rgb(20, 24, 31)
                 };
-                let row_stroke = if is_selected {
+                let row_stroke = if is_being_dragged {
+                    Stroke::new(1.5, COLOR_WARN)
+                } else if is_selected {
                     Stroke::new(1.5, ACCENT_DECK_A)
                 } else {
                     Stroke::NONE
                 };
 
                 let row_w = ui.available_width().max(200.0);
-                let frame_resp = ui.allocate_ui_with_layout(
+                let mut row_bg_resp: Option<egui::Response> = None;
+                let _frame_resp = ui.allocate_ui_with_layout(
                     Vec2::new(row_w, row_height),
                     Layout::left_to_right(Align::Center),
                     |ui| {
+                        // Register row click + drag BEFORE child buttons so child buttons (`*`,
+                        // `Load A`, `Load B`, `Hide`, `+List`) keep top hit-test priority.
+                        let row_rect = Rect::from_min_size(ui.cursor().min, Vec2::new(row_w, row_height));
+                        let drag_resp = ui.interact(
+                            row_rect,
+                            ui.make_persistent_id(("preset_row_drag", entry_idx)),
+                            egui::Sense::click_and_drag(),
+                        );
+                        row_bg_resp = Some(drag_resp);
+
                         Frame::new()
                             .fill(row_bg)
                             .stroke(row_stroke)
@@ -3878,7 +3939,10 @@ fn draw_browser_panel(
                                             .strong()
                                             .color(if is_hidden { TEXT_MUTED } else { TEXT_PRIMARY }),
                                     )
-                                    .on_hover_text(&row.display_name);
+                                    .on_hover_text(format!(
+                                        "{}\nDrag onto Deck A or Deck B to load directly (hold Shift for Hard Cut).",
+                                        row.display_name
+                                    ));
 
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                         let key_b = format!("row_load_b_{entry_idx}");
@@ -4018,8 +4082,30 @@ fn draw_browser_panel(
                     },
                 );
 
-                if frame_resp.response.interact(egui::Sense::click()).clicked() {
-                    interact.selected_preset_idx = vis_idx;
+                if let Some(resp) = row_bg_resp {
+                    if resp.clicked() {
+                        interact.selected_preset_idx = vis_idx;
+                    }
+                    if interact.dragging_preset.is_none()
+                        && !interact.any_modal_open()
+                        && resp.is_pointer_button_down_on()
+                        && ui.input(|i| i.pointer.primary_down())
+                    {
+                        if let Some(origin) = ui.input(|i| {
+                            i.pointer
+                                .press_origin()
+                                .or_else(|| i.pointer.interact_pos())
+                        }) {
+                            interact.selected_preset_idx = vis_idx;
+                            interact.dragging_preset = Some(PresetDragState {
+                                rel_path: row.rel_path.clone(),
+                                display_name: row.display_name.clone(),
+                                origin,
+                                last_pos: origin,
+                                active: false,
+                            });
+                        }
+                    }
                 }
             }
         });
@@ -5598,6 +5684,203 @@ pub fn draw_browse_mode_ui(
     hud_action
 }
 
+/// Pure Stage 5B helper: returns `true` once pointer travel reaches the drag activation threshold.
+pub(crate) fn should_activate_preset_drag(origin: egui::Pos2, current: egui::Pos2) -> bool {
+    origin.distance(current) >= PRESET_DRAG_THRESHOLD_PT
+}
+
+/// Pure Stage 5B helper: hit-tests a pointer position against Deck A (`Some(true)`),
+/// Deck B (`Some(false)`), or outside both decks (`None`).
+pub(crate) fn hit_test_deck_drop(
+    pos: egui::Pos2,
+    deck_a_rect: Rect,
+    deck_b_rect: Rect,
+) -> Option<bool> {
+    if deck_a_rect.is_positive() && deck_a_rect.contains(pos) {
+        Some(true)
+    } else if deck_b_rect.is_positive() && deck_b_rect.contains(pos) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// Tracks active browser-to-deck drag state, paints bright Deck A / Deck B drop highlights plus
+/// a floating preset pill near the cursor, and emits a direct `PresetDropAction` on mouse release.
+fn update_and_draw_preset_drag_overlay(
+    ctx: &egui::Context,
+    deck_a_rect: Rect,
+    deck_b_rect: Rect,
+    shift_held: bool,
+    interact: &mut UiInteractionState,
+) {
+    if interact.dragging_preset.is_none() {
+        return;
+    }
+
+    let (primary_down, pointer_pos, esc_pressed) = ctx.input(|i| {
+        (
+            i.pointer.primary_down(),
+            i.pointer
+                .interact_pos()
+                .or_else(|| i.pointer.latest_pos())
+                .or_else(|| i.pointer.hover_pos()),
+            i.key_pressed(egui::Key::Escape),
+        )
+    });
+
+    if interact.any_modal_open() || esc_pressed {
+        interact.dragging_preset = None;
+        return;
+    }
+
+    if let Some(drag) = interact.dragging_preset.as_mut() {
+        if let Some(pos) = pointer_pos {
+            drag.last_pos = pos;
+            if !drag.active && should_activate_preset_drag(drag.origin, pos) {
+                drag.active = true;
+            }
+        }
+    }
+
+    if !primary_down {
+        if let Some(drag) = interact.dragging_preset.take() {
+            if drag.active {
+                let release_pos = pointer_pos.unwrap_or(drag.last_pos);
+                if let Some(is_deck_a) = hit_test_deck_drop(release_pos, deck_a_rect, deck_b_rect) {
+                    interact.drop_actions.push(PresetDropAction {
+                        is_deck_a,
+                        rel_path: drag.rel_path,
+                        display_name: drag.display_name,
+                        hard_cut: shift_held,
+                    });
+                }
+            }
+        }
+        return;
+    }
+
+    let Some(drag) = interact.dragging_preset.as_ref() else {
+        return;
+    };
+    if !drag.active {
+        return;
+    }
+
+    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+    let cursor_pos = drag.last_pos;
+    let hovered_deck = hit_test_deck_drop(cursor_pos, deck_a_rect, deck_b_rect);
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Tooltip,
+        egui::Id::unique("preset_drag_drop_overlay"),
+    ));
+
+    // Paint clear drop-target frames on both decks (bright solid glow on the hovered deck).
+    for (is_deck_a, rect, accent, deck_label) in [
+        (true, deck_a_rect, ACCENT_DECK_A, "DECK A"),
+        (false, deck_b_rect, ACCENT_DECK_B, "DECK B"),
+    ] {
+        if !rect.is_positive() {
+            continue;
+        }
+        let is_hovered = hovered_deck == Some(is_deck_a);
+        if is_hovered {
+            painter.rect_filled(rect, 6.0, accent.gamma_multiply(0.16));
+            painter.rect_stroke(
+                rect,
+                6.0,
+                Stroke::new(3.0, accent),
+                egui::StrokeKind::Inside,
+            );
+            let pill_text = if shift_held {
+                format!("DROP ON {deck_label} (HARD CUT)")
+            } else {
+                format!("DROP ON {deck_label}")
+            };
+            let galley = painter.layout_no_wrap(
+                pill_text,
+                FontId::monospace(14.5),
+                Color32::BLACK,
+            );
+            let pill_size = galley.size() + Vec2::new(22.0, 12.0);
+            let pill_rect = Rect::from_center_size(rect.center(), pill_size);
+            painter.rect_filled(pill_rect, 6.0, accent);
+            painter.rect_stroke(
+                pill_rect,
+                6.0,
+                Stroke::new(1.5, Color32::WHITE),
+                egui::StrokeKind::Outside,
+            );
+            painter.galley(
+                egui::pos2(
+                    pill_rect.center().x - galley.size().x * 0.5,
+                    pill_rect.center().y - galley.size().y * 0.5,
+                ),
+                galley,
+                Color32::BLACK,
+            );
+        } else {
+            painter.rect_stroke(
+                rect,
+                6.0,
+                Stroke::new(1.8, accent.gamma_multiply(0.55)),
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+
+    // Floating dark preset pill near the cursor (clamped inside window bounds).
+    let pill_accent = match hovered_deck {
+        Some(true) => ACCENT_DECK_A,
+        Some(false) => ACCENT_DECK_B,
+        None => COLOR_WARN,
+    };
+    let short_name = truncate_chars(&drag.display_name, 34);
+    let sub_hint = match (hovered_deck, shift_held) {
+        (Some(true), true) => "Release -> Deck A (Hard Cut)",
+        (Some(true), false) => "Release -> Deck A (Direct Load)",
+        (Some(false), true) => "Release -> Deck B (Hard Cut)",
+        (Some(false), false) => "Release -> Deck B (Direct Load)",
+        (None, _) => "Drag onto Deck A or Deck B (Esc to cancel)",
+    };
+    let title_galley =
+        painter.layout_no_wrap(short_name, FontId::proportional(13.5), TEXT_PRIMARY);
+    let hint_galley = painter.layout_no_wrap(
+        sub_hint.to_string(),
+        FontId::monospace(11.0),
+        pill_accent,
+    );
+    let pill_w = title_galley.size().x.max(hint_galley.size().x) + 22.0;
+    let pill_h = title_galley.size().y + hint_galley.size().y + 12.0;
+    let bounds = ctx.content_rect();
+    let px = (cursor_pos.x + 14.0).clamp(bounds.min.x + 6.0, (bounds.max.x - pill_w - 6.0).max(bounds.min.x + 6.0));
+    let py = (cursor_pos.y + 14.0).clamp(bounds.min.y + 6.0, (bounds.max.y - pill_h - 6.0).max(bounds.min.y + 6.0));
+    let pill_rect = Rect::from_min_size(egui::pos2(px, py), Vec2::new(pill_w, pill_h));
+
+    painter.rect_filled(pill_rect, 5.0, Color32::from_rgba_unmultiplied(14, 18, 26, 242));
+    painter.rect_stroke(
+        pill_rect,
+        5.0,
+        Stroke::new(1.5, pill_accent),
+        egui::StrokeKind::Inside,
+    );
+    let stripe = Rect::from_min_max(
+        egui::pos2(pill_rect.min.x + 1.0, pill_rect.min.y + 1.0),
+        egui::pos2(pill_rect.min.x + 5.0, pill_rect.max.y - 1.0),
+    );
+    painter.rect_filled(stripe, 3.0, pill_accent);
+    painter.galley(
+        egui::pos2(pill_rect.min.x + 12.0, pill_rect.min.y + 5.0),
+        title_galley,
+        TEXT_PRIMARY,
+    );
+    painter.galley(
+        egui::pos2(pill_rect.min.x + 12.0, pill_rect.min.y + 22.0),
+        hint_galley,
+        pill_accent,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5622,6 +5905,21 @@ mod tests {
         assert!((fine_up - 0.6).abs() < 1e-5);
         assert_eq!(apply_knob_vertical_drag(0.9, -200.0, false), 1.0);
         assert_eq!(apply_knob_vertical_drag(0.1, 200.0, false), 0.0);
+    }
+
+    #[test]
+    fn preset_drag_threshold_and_deck_drop_hit_test_match_spec() {
+        let origin = egui::pos2(200.0, 500.0);
+        assert!(!should_activate_preset_drag(origin, egui::pos2(203.0, 504.0))); // 5.0 pt < 6.0 pt
+        assert!(should_activate_preset_drag(origin, egui::pos2(206.0, 500.0)));  // 6.0 pt >= 6.0 pt
+        assert!(should_activate_preset_drag(origin, egui::pos2(200.0, 480.0)));  // 20.0 pt >= 6.0 pt
+
+        let deck_a = Rect::from_min_max(egui::pos2(10.0, 62.0), egui::pos2(424.0, 362.0));
+        let deck_b = Rect::from_min_max(egui::pos2(856.0, 62.0), egui::pos2(1270.0, 362.0));
+        assert_eq!(hit_test_deck_drop(egui::pos2(200.0, 200.0), deck_a, deck_b), Some(true));
+        assert_eq!(hit_test_deck_drop(egui::pos2(1000.0, 200.0), deck_a, deck_b), Some(false));
+        assert_eq!(hit_test_deck_drop(egui::pos2(640.0, 200.0), deck_a, deck_b), None); // Master gap
+        assert_eq!(hit_test_deck_drop(egui::pos2(200.0, 500.0), deck_a, deck_b), None); // Browser
     }
 }
 

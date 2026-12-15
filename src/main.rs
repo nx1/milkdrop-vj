@@ -107,8 +107,8 @@ use crate::render_deck::RenderDeck;
 use crate::ui::{
     apply_dark_venue_style, draw_browse_mode_ui, draw_console_ui, AudioBadgeState, BrowseHudAction,
     BrowseModeUiState, ConsoleUiState, DeckUiSnapshot, HotBankAction, LastLoadSummary,
-    LoadGuardState, MidiMappingAction, PendingSceneSummary, PlaylistAction, SceneAction,
-    TopBarAction, UiInteractionState,
+    LoadGuardState, MidiMappingAction, PendingSceneSummary, PlaylistAction, PresetDropAction,
+    SceneAction, TopBarAction, UiInteractionState,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1604,17 +1604,16 @@ impl ConsoleState {
     }
 
     /// Loads a preset by relative path under `presets/`, preferring the indexed library entry
-    /// and falling back to direct disk path so Scenes work even during the first second of startup.
+    /// and falling back to direct disk path so Scenes & Drops work even during the first second of startup.
     fn load_deck_preset_by_rel_path(
         &mut self,
         is_deck_a: bool,
         rel_path: &str,
         fallback_name: &str,
         smooth: bool,
-    ) {
+    ) -> bool {
         if let Some(idx) = self.presets.iter().position(|p| p.rel_path == rel_path) {
-            self.load_deck_preset(is_deck_a, idx, smooth);
-            return;
+            return self.load_deck_preset(is_deck_a, idx, smooth);
         }
         let direct_path = self.presets_root.join(rel_path);
         if direct_path.is_file() {
@@ -1635,7 +1634,50 @@ impl ConsoleState {
                     tier: milkdrop_vj::preset_meta::ComplexityTier::Light,
                 },
             };
-            self.load_deck_preset_entry(is_deck_a, entry, smooth);
+            return self.load_deck_preset_entry(is_deck_a, entry, smooth);
+        }
+        false
+    }
+
+    /// Executes Stage 5B browser-to-deck drag-and-drop loads immediately (no Load Safety block,
+    /// since dragging onto a specific deck card is a deliberate gesture; Shift = Hard Cut).
+    fn process_preset_drop_actions(&mut self) {
+        if self.interact.drop_actions.is_empty() {
+            return;
+        }
+        let actions: Vec<PresetDropAction> = std::mem::take(&mut self.interact.drop_actions);
+        for drop in actions {
+            let smooth_param = if drop.is_deck_a {
+                param::DECK_A_TRANSITION_SMOOTH
+            } else {
+                param::DECK_B_TRANSITION_SMOOTH
+            };
+            let smooth = !drop.hard_cut && self.bus.get_bool(smooth_param);
+            let deck_lbl = if drop.is_deck_a { "Deck A" } else { "Deck B" };
+            let mode_note = if drop.hard_cut {
+                " (Hard Cut)"
+            } else if smooth {
+                ""
+            } else {
+                " (Cut)"
+            };
+            if self.load_deck_preset_by_rel_path(
+                drop.is_deck_a,
+                &drop.rel_path,
+                &drop.display_name,
+                smooth,
+            ) {
+                let msg = format!("Loaded `{}` -> {deck_lbl}{mode_note}", drop.display_name);
+                self.logger.log_info(&format!("[DROP] {msg}"));
+                self.interact.show_toast(msg);
+            } else {
+                let msg = format!(
+                    "Could not load dropped preset `{}` on {deck_lbl}",
+                    drop.display_name
+                );
+                self.logger.log_info(&format!("[DROP-ERROR] {msg}"));
+                self.interact.show_toast(msg);
+            }
         }
     }
 
@@ -2455,6 +2497,7 @@ impl ConsoleState {
         self.interact.keys_modal_open = false;
         self.interact.playlists_modal_open = false;
         self.interact.save_scene_modal_open = false;
+        self.interact.dragging_preset = None;
         self.interact.request_blur_search = true;
         self.release_held_momentary_keys();
         self.release_held_midi_controls();
@@ -2767,8 +2810,10 @@ impl ConsoleState {
                     return true;
                 }
                 KeyCode::Escape => {
-                    // Cancel any pending Scene first; otherwise clear search text; Esc NEVER quits.
-                    if self.pending_scene.is_some() {
+                    // Cancel any active preset drag first, then pending Scene, then search text; Esc NEVER quits.
+                    if self.interact.dragging_preset.is_some() {
+                        self.interact.dragging_preset = None;
+                    } else if self.pending_scene.is_some() {
                         self.interact.scene_actions.push(SceneAction::CancelPending);
                     } else if !self.interact.search_query.is_empty() {
                         self.interact.search_query.clear();
@@ -3412,6 +3457,7 @@ impl ConsoleState {
 
         self.process_playlist_actions();
         self.process_scene_actions();
+        self.process_preset_drop_actions();
         self.process_hot_bank_actions();
         self.process_midi_mapping_actions();
         self.poll_midi_events();
@@ -4441,6 +4487,7 @@ impl ApplicationHandler for App {
         match event {
             WindowEvent::Focused(false) => {
                 state.release_held_momentary_keys();
+                state.interact.dragging_preset = None;
             }
             WindowEvent::CloseRequested => {
                 state.shutdown();
