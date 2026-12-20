@@ -541,7 +541,7 @@ pub fn apply_dark_venue_style(ctx: &egui::Context) {
     visuals.widgets.inactive.bg_fill = Color32::BLACK;
     visuals.widgets.inactive.weak_bg_fill = Color32::BLACK;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER_SUBTLE);
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT_SECONDARY);
     visuals.widgets.inactive.corner_radius = CornerRadius::ZERO;
 
     // Hovered (subtle lift + crisp white border)
@@ -551,11 +551,11 @@ pub fn apply_dark_venue_style(ctx: &egui::Context) {
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, Color32::WHITE);
     visuals.widgets.hovered.corner_radius = CornerRadius::ZERO;
 
-    // Active (inverse video: solid white fill + black ink)
-    visuals.widgets.active.bg_fill = Color32::WHITE;
-    visuals.widgets.active.weak_bg_fill = Color32::WHITE;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0, Color32::WHITE);
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0, Color32::BLACK);
+    // Active (keep fg_stroke white because egui's Visuals::strong_text_color() reads it!)
+    visuals.widgets.active.bg_fill = Color32::from_rgb(48, 48, 48);
+    visuals.widgets.active.weak_bg_fill = Color32::from_rgb(48, 48, 48);
+    visuals.widgets.active.bg_stroke = Stroke::new(1.5, Color32::WHITE);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0, Color32::WHITE);
     visuals.widgets.active.corner_radius = CornerRadius::ZERO;
 
     // Open (dropdowns / menus)
