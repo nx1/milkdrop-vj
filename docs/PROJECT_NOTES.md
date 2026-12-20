@@ -1091,3 +1091,26 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
   - `--generate-thumbs --limit 10`: generated `10 / 10` Favorite thumbnails (`6–19 KiB` each, visually verified crisp and right-side-up) in **`1.90 s`**, **`Total GL errors: 0`**.
   - `1280×720` Console (5s): `297` frames, **`Avg FPS: 59.27`**, `0.0 pt` overflow layout, passive PBO automatically captured an 11th thumbnail during the 5s run, **`Total GL errors: 0`**.
 - **Next Step:** Wait for user desktop verification of Stage `5C` (including running `--generate-thumbs` for all 319 Favorites if desired).
+
+---
+
+## Entry 34 — 2026-12-20: `nx1.info` Brutalist Monochrome Terminal UI Facelift (`feat/nx1-terminal-ui`)
+
+### What We Did
+- Committed prior local preset research docs/sheets (`af990df`) and custom `nx1_` presets/generators (`f181276`) on `main` (local only, not pushed).
+- Created branch **`feat/nx1-terminal-ui`** and restyled **`src/ui.rs`** (which also drives fullscreen `--browse` mode via `apply_dark_venue_style` and `draw_browse_mode_ui`) to match `nx1.info`:
+  - **Pure black & monochrome palette:** Replaced all bluish-slate surfaces with pure `#000000` black, neutral greys (`#060606`, `#0C0C0C`, `#181818`), `#D3D3D3` secondary ink, and `#FFFFFF` primary ink. Kept raw semantic color strictly for live signals (Deck A cyan keyline, Deck B amber keyline, `OK`/green, `WARN`/yellow, `ALERT`/red).
+  - **Sharp geometry & zero shadows:** Replaced all 39 `CornerRadius::same(*)` calls and 15 `painter.rect_*` corner radii with `CornerRadius::ZERO` / `0.0`, and set `window_shadow` and `popup_shadow` to `Shadow::NONE`.
+  - **Inverse-video active widgets:** Flat black buttons with `1px` `#383838` hairline borders; hover lifts border to `#FFFFFF`; active press swaps to `#FFFFFF` fill with `#000000` text.
+  - **100% monospace typography:** Converted all 51 `FontId::proportional(...)` sites to built-in `FontId::monospace(...)` (`Hack`) sized compactly so `1280×720 pt` layouts fit without crowding.
+  - **Custom controls & rows:** Updated rotary EQ knobs, vertical level faders, browser rows (crisp `1px` `#FFFFFF` selected row + `>` marker, `0.0` thumbnail corners), and the `--browse` HUD (`rgba(0,0,0,232)`, `0 pt` corners, white/yellow border).
+  - **No engine changes:** Left `src/egui_renderer.rs`, OpenGL sync/mixer code, Control Bus targets, and saved JSON files untouched.
+
+### Verification (Zero Warnings, `Total GL errors: 0`)
+- **`cargo test`:** `58/58` passed (`47` lib + `1` `midi_test` + `10` bin, `0` warnings).
+- **`cargo build --release --bin milkdrop-vj`:** Succeeded cleanly (`0` warnings).
+- **6-second Release sanity check (`logs\_ui_facelift_sanity.log`, *provisional, laptop-limited*):**
+  - Loaded `session.json` (`1920×1080`, Deck A `nx1_martin_glass_mandelbox_v3.milk` `9.30 ms`, Deck B `06_Waveform_Jc` `0.79 ms`).
+  - `Frames=278`, `Avg FPS=46.32` (at `1920×1080` with the heavy Mandelbox on Deck A), **`Total GL errors: 0`**.
+  - Layout healthy at `1440×860 pt`: `deck_a=468.7×332.0pt | master=468.7×322.0pt | deck_b=468.7×332.0pt | stage_cap=344.0pt | browser_h=380.0pt`.
+- **Next Step:** User inspects `feat/nx1-terminal-ui` live in both Console mode and `--browse` mode and decides whether to tweak anything or merge into `main`.

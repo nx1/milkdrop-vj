@@ -46,19 +46,26 @@ const LOAD_CONFIRM_WINDOW: Duration = Duration::from_secs(3);
 /// Duration for inline status notices (such as Load Safety guard messages).
 const TOAST_DURATION: Duration = Duration::from_millis(3500);
 
-// High-contrast dark-venue palette.
-const BG_WINDOW: Color32 = Color32::from_rgb(14, 16, 20); // #0E1014
-const BG_PANEL: Color32 = Color32::from_rgb(23, 27, 34); // #171B22
-const BG_CARD: Color32 = Color32::from_rgb(28, 33, 42); // #1C212A
-const BORDER_SUBTLE: Color32 = Color32::from_rgb(52, 60, 74);
-const TEXT_PRIMARY: Color32 = Color32::from_rgb(242, 244, 248);
-const TEXT_MUTED: Color32 = Color32::from_rgb(156, 166, 184);
+// Brutalist monochrome terminal palette inspired by nx1.info:
+// Pure #000000 ground, pure #FFFFFF ink, neutral greys, sharp 0pt corners,
+// and raw semantic color strictly for live status/alert signals.
+const BG_WINDOW: Color32 = Color32::BLACK; // #000000
+const BG_PANEL: Color32 = Color32::BLACK; // #000000
+const BG_CARD: Color32 = Color32::from_rgb(6, 6, 6);
+const BG_ROW_ALT: Color32 = Color32::from_rgb(12, 12, 12);
+const BG_SURFACE_HOVER: Color32 = Color32::from_rgb(24, 24, 24);
+const BORDER_SUBTLE: Color32 = Color32::from_rgb(56, 56, 56);
+const BORDER_STRONG: Color32 = Color32::from_rgb(130, 130, 130);
+const TEXT_PRIMARY: Color32 = Color32::WHITE;
+#[allow(dead_code)]
+const TEXT_SECONDARY: Color32 = Color32::from_rgb(211, 211, 211); // #D3D3D3 (nx1.info visited)
+const TEXT_MUTED: Color32 = Color32::from_rgb(142, 142, 142);
 
-const ACCENT_DECK_A: Color32 = Color32::from_rgb(34, 211, 238); // Cyan
-const ACCENT_DECK_B: Color32 = Color32::from_rgb(245, 158, 11); // Amber
-const COLOR_OK: Color32 = Color32::from_rgb(52, 211, 153); // Green
-const COLOR_WARN: Color32 = Color32::from_rgb(250, 204, 21); // Yellow
-const COLOR_ALERT: Color32 = Color32::from_rgb(239, 68, 68); // Red
+const ACCENT_DECK_A: Color32 = Color32::from_rgb(0, 229, 255); // Crisp terminal cyan keyline
+const ACCENT_DECK_B: Color32 = Color32::from_rgb(255, 196, 0); // Crisp terminal amber keyline
+const COLOR_OK: Color32 = Color32::from_rgb(0, 224, 96); // Raw terminal green
+const COLOR_WARN: Color32 = Color32::from_rgb(255, 220, 0); // Raw terminal yellow
+const COLOR_ALERT: Color32 = Color32::from_rgb(255, 51, 51); // Raw terminal red
 
 /// Tracks two-step `[CONFIRM?]` arming for protected on-air/mixed load buttons (Load Safety).
 #[derive(Default)]
@@ -506,36 +513,75 @@ pub struct ConsoleUiState<'a> {
     pub scene_glide_active: bool,
 }
 
-/// Applies the high-contrast dark-venue palette and larger readable typography once at startup.
+/// Applies the brutalist monochrome terminal theme inspired by nx1.info:
+/// pure black surfaces, sharp 0pt corners, zero shadows, 1px hairline borders,
+/// inverse-video active press states, and 100% monospace typography.
 pub fn apply_dark_venue_style(ctx: &egui::Context) {
     let mut visuals = egui::Visuals::dark();
     visuals.window_fill = BG_WINDOW;
     visuals.panel_fill = BG_PANEL;
-    visuals.extreme_bg_color = Color32::from_rgb(10, 12, 16);
+    visuals.extreme_bg_color = Color32::BLACK;
     visuals.faint_bg_color = BG_CARD;
     visuals.override_text_color = Some(TEXT_PRIMARY);
+    visuals.window_corner_radius = CornerRadius::ZERO;
+    visuals.menu_corner_radius = CornerRadius::ZERO;
+    visuals.window_shadow = egui::Shadow::NONE;
+    visuals.popup_shadow = egui::Shadow::NONE;
+    visuals.selection.bg_fill = Color32::from_rgb(38, 38, 38);
+    visuals.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+
+    // Noninteractive (labels, rules, static containers)
+    visuals.widgets.noninteractive.bg_fill = Color32::BLACK;
+    visuals.widgets.noninteractive.weak_bg_fill = Color32::BLACK;
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER_SUBTLE);
-    visuals.widgets.inactive.bg_fill = Color32::from_rgb(38, 45, 58);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
+    visuals.widgets.noninteractive.corner_radius = CornerRadius::ZERO;
+
+    // Inactive (flat black bordered buttons)
+    visuals.widgets.inactive.bg_fill = Color32::BLACK;
+    visuals.widgets.inactive.weak_bg_fill = Color32::BLACK;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER_SUBTLE);
-    visuals.widgets.hovered.bg_fill = Color32::from_rgb(52, 62, 80);
-    visuals.widgets.active.bg_fill = Color32::from_rgb(66, 80, 102);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
+    visuals.widgets.inactive.corner_radius = CornerRadius::ZERO;
+
+    // Hovered (subtle lift + crisp white border)
+    visuals.widgets.hovered.bg_fill = BG_SURFACE_HOVER;
+    visuals.widgets.hovered.weak_bg_fill = BG_SURFACE_HOVER;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::WHITE);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+    visuals.widgets.hovered.corner_radius = CornerRadius::ZERO;
+
+    // Active (inverse video: solid white fill + black ink)
+    visuals.widgets.active.bg_fill = Color32::WHITE;
+    visuals.widgets.active.weak_bg_fill = Color32::WHITE;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0, Color32::WHITE);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0, Color32::BLACK);
+    visuals.widgets.active.corner_radius = CornerRadius::ZERO;
+
+    // Open (dropdowns / menus)
+    visuals.widgets.open.bg_fill = BG_SURFACE_HOVER;
+    visuals.widgets.open.weak_bg_fill = BG_SURFACE_HOVER;
+    visuals.widgets.open.bg_stroke = Stroke::new(1.0, Color32::WHITE);
+    visuals.widgets.open.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+    visuals.widgets.open.corner_radius = CornerRadius::ZERO;
+
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.global_style()).clone();
-    style.text_styles.insert(TextStyle::Body, FontId::proportional(15.0));
+    style.text_styles.insert(TextStyle::Body, FontId::monospace(13.5));
     style
         .text_styles
-        .insert(TextStyle::Button, FontId::proportional(14.5));
+        .insert(TextStyle::Button, FontId::monospace(13.0));
     style
         .text_styles
-        .insert(TextStyle::Heading, FontId::proportional(20.0));
+        .insert(TextStyle::Heading, FontId::monospace(17.0));
     style
         .text_styles
-        .insert(TextStyle::Monospace, FontId::monospace(14.0));
+        .insert(TextStyle::Monospace, FontId::monospace(13.0));
     style
         .text_styles
-        .insert(TextStyle::Small, FontId::proportional(13.0));
-    style.spacing.item_spacing = Vec2::new(8.0, 6.0);
+        .insert(TextStyle::Small, FontId::monospace(11.5));
+    style.spacing.item_spacing = Vec2::new(7.0, 5.0);
     ctx.set_global_style(style);
 }
 
@@ -714,7 +760,7 @@ pub fn draw_console_ui(
             .exact_size(30.0)
             .frame(
                 Frame::new()
-                    .fill(Color32::from_rgb(180, 110, 12))
+                    .fill(COLOR_WARN)
                     .inner_margin(Margin::symmetric(12, 4)),
             )
             .show(ui, |ui| {
@@ -723,9 +769,9 @@ pub fn draw_console_ui(
                         RichText::new(
                             "KEYS PAUSED — TYPING IN SEARCH   (Press Esc to resume live keys; Enter exits search first; Up/Down still select list rows)",
                         )
-                        .font(FontId::proportional(14.5))
+                        .font(FontId::monospace(13.5))
                         .strong()
-                        .color(Color32::from_rgb(16, 16, 16)),
+                        .color(Color32::BLACK),
                     );
                 });
             });
@@ -1035,7 +1081,7 @@ fn draw_fx_racks_bar(
                     .strong()
                     .color(Color32::WHITE),
             )
-            .fill(Color32::from_rgb(190, 48, 165))
+            .fill(Color32::from_rgb(220, 0, 180))
         } else {
             egui::Button::new(
                 RichText::new(format!("Invert [{hint_invert}]"))
@@ -1255,7 +1301,7 @@ fn draw_top_bar(
                     ui.separator();
                     ui.label(
                         RichText::new("Inputs (Line-In / USB / Mic):")
-                            .font(FontId::proportional(12.5))
+                            .font(FontId::monospace(11.5))
                             .strong()
                             .color(ACCENT_DECK_A),
                     );
@@ -1263,7 +1309,7 @@ fn draw_top_bar(
                         ui.label(
                             RichText::new("  (No active input devices detected)")
                                 .color(TEXT_MUTED)
-                                .font(FontId::proportional(12.5)),
+                                .font(FontId::monospace(11.5)),
                         );
                     } else {
                         for dev in inputs {
@@ -1288,7 +1334,7 @@ fn draw_top_bar(
                     ui.separator();
                     ui.label(
                         RichText::new("Outputs (System Loopback):")
-                            .font(FontId::proportional(12.5))
+                            .font(FontId::monospace(11.5))
                             .strong()
                             .color(COLOR_OK),
                     );
@@ -1296,7 +1342,7 @@ fn draw_top_bar(
                         ui.label(
                             RichText::new("  (No active output devices detected)")
                                 .color(TEXT_MUTED)
-                                .font(FontId::proportional(12.5)),
+                                .font(FontId::monospace(11.5)),
                         );
                     } else {
                         for dev in outputs {
@@ -1399,7 +1445,7 @@ fn draw_top_bar(
         if state.audio_raw_clip {
             Frame::new()
                 .fill(COLOR_ALERT)
-                .corner_radius(CornerRadius::same(4))
+                .corner_radius(CornerRadius::ZERO)
                 .inner_margin(Margin::symmetric(5, 2))
                 .show(ui, |ui| {
                     ui.label(
@@ -1415,7 +1461,7 @@ fn draw_top_bar(
         } else if state.audio_post_over {
             Frame::new()
                 .fill(COLOR_WARN)
-                .corner_radius(CornerRadius::same(4))
+                .corner_radius(CornerRadius::ZERO)
                 .inner_margin(Margin::symmetric(5, 2))
                 .show(ui, |ui| {
                     ui.label(
@@ -1454,15 +1500,15 @@ fn draw_top_bar(
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let (fps_bg, fps_fg) = if state.global_fps >= 55.0 {
-                (Color32::from_rgb(16, 62, 42), COLOR_OK)
+                (Color32::BLACK, COLOR_OK)
             } else if state.global_fps >= 45.0 {
-                (Color32::from_rgb(76, 58, 12), COLOR_WARN)
+                (Color32::from_rgb(28, 22, 0), COLOR_WARN)
             } else {
-                (Color32::from_rgb(120, 24, 24), Color32::WHITE)
+                (Color32::from_rgb(120, 0, 0), Color32::WHITE)
             };
             Frame::new()
                 .fill(fps_bg)
-                .corner_radius(CornerRadius::same(5))
+                .corner_radius(CornerRadius::ZERO)
                 .inner_margin(Margin::symmetric(10, 4))
                 .stroke(Stroke::new(1.0, fps_fg))
                 .show(ui, |ui| {
@@ -1481,13 +1527,13 @@ fn draw_top_bar(
             };
             Frame::new()
                 .fill(gpu_bg)
-                .corner_radius(CornerRadius::same(4))
+                .corner_radius(CornerRadius::ZERO)
                 .inner_margin(Margin::symmetric(8, 4))
                 .stroke(Stroke::new(1.0, gpu_fg))
                 .show(ui, |ui| {
                     ui.label(
                         RichText::new(state.gpu_label)
-                            .font(FontId::proportional(14.0))
+                            .font(FontId::monospace(13.0))
                             .strong()
                             .color(gpu_fg),
                     );
@@ -1551,14 +1597,14 @@ fn draw_top_bar(
                             );
                             ui.label(
                                 RichText::new(message)
-                                    .font(FontId::proportional(12.5))
+                                    .font(FontId::monospace(11.5))
                                     .color(TEXT_PRIMARY),
                             );
                         }
                         MidiConnectionState::Error { message } => {
                             ui.label(
                                 RichText::new(message)
-                                    .font(FontId::proportional(12.5))
+                                    .font(FontId::monospace(11.5))
                                     .color(COLOR_ALERT),
                             );
                         }
@@ -1587,7 +1633,7 @@ fn draw_top_bar(
                                 RichText::new(
                                     "Note: Default Launch Control XL profile uses Ch 1 (User Template 1).",
                                 )
-                                .font(FontId::proportional(12.0))
+                                .font(FontId::monospace(11.0))
                                 .color(COLOR_WARN),
                             );
                         }
@@ -1602,7 +1648,7 @@ fn draw_top_bar(
                     ui.separator();
                     ui.label(
                         RichText::new("MIDI Input Port:")
-                            .font(FontId::proportional(12.5))
+                            .font(FontId::monospace(11.5))
                             .color(TEXT_MUTED),
                     );
                     let is_auto = state.midi_selected_port.is_none();
@@ -1619,7 +1665,7 @@ fn draw_top_bar(
                     if state.midi_ports.is_empty() {
                         ui.label(
                             RichText::new("  (No USB MIDI controllers detected)")
-                                .font(FontId::proportional(12.5))
+                                .font(FontId::monospace(11.5))
                                 .color(TEXT_MUTED),
                         );
                     } else {
@@ -1738,7 +1784,7 @@ fn draw_top_bar(
 
                     ui.label(
                         RichText::new("Borderless Fullscreen Display:")
-                            .font(FontId::proportional(13.0))
+                            .font(FontId::monospace(12.0))
                             .color(TEXT_MUTED),
                     );
                     // Show external monitors first so the audience projector is right at the top.
@@ -1830,10 +1876,10 @@ fn draw_peak_meter(ui: &mut egui::Ui, peak_db: f32) {
     let desired = Vec2::new(82.0, 22.0);
     let (rect, _resp) = ui.allocate_exact_size(desired, egui::Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 3.0, Color32::from_rgb(16, 20, 26));
+    painter.rect_filled(rect, 0.0, Color32::BLACK);
     painter.rect_stroke(
         rect,
-        3.0,
+        0.0,
         Stroke::new(1.0, BORDER_SUBTLE),
         egui::StrokeKind::Inside,
     );
@@ -1852,7 +1898,7 @@ fn draw_peak_meter(ui: &mut egui::Ui, peak_db: f32) {
         } else {
             COLOR_OK
         };
-        painter.rect_filled(fill_rect, 2.0, color);
+        painter.rect_filled(fill_rect, 0.0, color);
     }
 
     let db_text = if peak_db <= -90.0 {
@@ -1873,28 +1919,28 @@ fn draw_audio_status_pill(ui: &mut egui::Ui, status: AudioBadgeState) {
     let (label, bg, fg, font_size, tip) = match status {
         AudioBadgeState::Live => (
             "LIVE",
-            Color32::from_rgb(16, 70, 44),
+            Color32::BLACK,
             COLOR_OK,
             15.0,
             "Audio packets are arriving normally.",
         ),
         AudioBadgeState::Test => (
             "TEST",
-            Color32::from_rgb(14, 60, 74),
+            Color32::BLACK,
             ACCENT_DECK_A,
             15.0,
             "Built-in synthetic test audio signal.",
         ),
         AudioBadgeState::Silence => (
             "SILENCE",
-            Color32::from_rgb(88, 62, 12),
+            Color32::from_rgb(28, 22, 0),
             COLOR_WARN,
             15.0,
             "No loopback packets arriving (normal when music is paused).",
         ),
         AudioBadgeState::MicBlocked => (
             "MIC BLOCKED?",
-            Color32::from_rgb(145, 58, 12),
+            Color32::from_rgb(150, 40, 0),
             Color32::WHITE,
             14.5,
             "Input device returned access denied or >=2s of exact bit-zero samples.\n\
@@ -1903,7 +1949,7 @@ fn draw_audio_status_pill(ui: &mut egui::Ui, status: AudioBadgeState) {
         ),
         AudioBadgeState::Switching => (
             "SWITCHING...",
-            Color32::from_rgb(14, 60, 74),
+            Color32::BLACK,
             ACCENT_DECK_A,
             14.5,
             "Restarting audio capture off-thread...",
@@ -1918,13 +1964,13 @@ fn draw_audio_status_pill(ui: &mut egui::Ui, status: AudioBadgeState) {
     };
     Frame::new()
         .fill(bg)
-        .corner_radius(CornerRadius::same(5))
+        .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::symmetric(8, 3))
         .stroke(Stroke::new(1.5, fg))
         .show(ui, |ui| {
             ui.label(
                 RichText::new(label)
-                    .font(FontId::proportional(font_size))
+                    .font(FontId::monospace((font_size - 1.5_f32).max(11.0)))
                     .strong()
                     .color(fg),
             )
@@ -1935,12 +1981,12 @@ fn draw_audio_status_pill(ui: &mut egui::Ui, status: AudioBadgeState) {
 fn draw_air_badge(ui: &mut egui::Ui, air_state: DeckAirState, deck_accent: Color32) {
     let (bg, fg) = match air_state {
         DeckAirState::OnAir => (deck_accent.gamma_multiply(0.32), deck_accent),
-        DeckAirState::Mixed => (Color32::from_rgb(88, 62, 12), COLOR_WARN),
-        DeckAirState::Cue => (Color32::from_rgb(36, 42, 54), TEXT_MUTED),
+        DeckAirState::Mixed => (Color32::from_rgb(28, 22, 0), COLOR_WARN),
+        DeckAirState::Cue => (Color32::BLACK, TEXT_MUTED),
     };
     Frame::new()
         .fill(bg)
-        .corner_radius(CornerRadius::same(4))
+        .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::symmetric(7, 2))
         .stroke(Stroke::new(1.0, fg))
         .show(ui, |ui| {
@@ -1996,7 +2042,7 @@ fn draw_deck_column(
 
     Frame::new()
         .fill(BG_CARD)
-        .corner_radius(CornerRadius::same(6))
+        .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::same(8))
         .stroke(Stroke::new(1.5, border_color))
         .show(ui, |ui| {
@@ -2039,7 +2085,7 @@ fn draw_deck_column(
                             }
                             ui.label(
                                 RichText::new(title)
-                                    .font(FontId::proportional(if compact { 16.0 } else { 18.0 }))
+                                    .font(FontId::monospace(if compact { 14.5 } else { 16.0 }))
                                     .strong()
                                     .color(accent),
                             );
@@ -2133,7 +2179,7 @@ fn draw_deck_column(
                             let (badge_bg, badge_fg) = complexity_colors(snap.complexity.tier);
                             Frame::new()
                                 .fill(badge_bg)
-                                .corner_radius(CornerRadius::same(4))
+                                .corner_radius(CornerRadius::ZERO)
                                 .inner_margin(Margin::symmetric(6, 2))
                                 .show(ui, |ui| {
                                     ui.label(
@@ -2157,7 +2203,7 @@ fn draw_deck_column(
                             let short_name = truncate_chars(snap.preset_name, max_name);
                             ui.label(
                                 RichText::new(short_name)
-                                    .font(FontId::proportional(14.0))
+                                    .font(FontId::monospace(13.0))
                                     .color(TEXT_PRIMARY),
                             )
                             .on_hover_text(snap.preset_name);
@@ -2223,7 +2269,7 @@ fn draw_deck_column(
                                 if snap.blank.is_blank_warning {
                                     Frame::new()
                                         .fill(COLOR_ALERT)
-                                        .corner_radius(CornerRadius::same(4))
+                                        .corner_radius(CornerRadius::ZERO)
                                         .inner_margin(Margin::symmetric(5, 2))
                                         .show(ui, |ui| {
                                             ui.label(
@@ -2488,9 +2534,9 @@ fn draw_deck_channel_strip(
         .hint_for_target(eq.bass_kill, MappingMode::Toggle);
 
     Frame::new()
-        .fill(Color32::from_rgb(19, 22, 28))
-        .stroke(Stroke::new(1.0, Color32::from_rgb(42, 49, 60)))
-        .corner_radius(CornerRadius::same(4))
+        .fill(Color32::BLACK)
+        .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+        .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::symmetric(3, 4))
         .show(ui, |ui| {
             let inner_w = (strip_w - 8.0).max(46.0);
@@ -2589,11 +2635,11 @@ fn draw_rotary_eq_knob_row(
     let painter = ui.painter();
 
     // Recessed black outer bezel ring.
-    painter.circle_filled(center, outer_r, Color32::from_rgb(10, 12, 16));
+    painter.circle_filled(center, outer_r, Color32::BLACK);
     painter.circle_stroke(
         center,
         outer_r,
-        Stroke::new(1.0, Color32::from_rgb(46, 52, 64)),
+        Stroke::new(1.0, BORDER_SUBTLE),
     );
 
     // Bipolar value arc from 12 o'clock (`-PI/2`) to current knob angle.
@@ -2621,24 +2667,24 @@ fn draw_rotary_eq_knob_row(
 
     // Inner matte dark-grey knob cap (brightens subtly on hover/drag).
     let cap_fill = if resp.dragged() {
-        Color32::from_rgb(66, 72, 84)
+        Color32::from_rgb(52, 52, 52)
     } else if resp.hovered() {
-        Color32::from_rgb(56, 62, 74)
+        Color32::from_rgb(34, 34, 34)
     } else {
-        Color32::from_rgb(42, 46, 54)
+        Color32::from_rgb(16, 16, 16)
     };
     painter.circle_filled(center, cap_r, cap_fill);
     painter.circle_stroke(
         center,
         cap_r,
-        Stroke::new(1.0, Color32::from_rgb(24, 27, 33)),
+        Stroke::new(1.0, BORDER_STRONG),
     );
 
     // Crisp radial pointer notch on knob cap (bright accent when turned, light grey at 12 o'clock).
     let notch_col = if is_moved {
         active_color
     } else {
-        Color32::from_rgb(150, 158, 170)
+        TEXT_SECONDARY
     };
     let notch_inner = cap_r * 0.28;
     let notch_outer = cap_r - 1.2;
@@ -2702,12 +2748,12 @@ fn draw_rotary_eq_knob_row(
     let kill_fill = if killed {
         COLOR_ALERT
     } else if kill_resp.hovered() {
-        Color32::from_rgb(138, 146, 160)
+        TEXT_SECONDARY
     } else {
-        Color32::from_rgb(96, 102, 114)
+        TEXT_MUTED
     };
     ui.painter()
-        .circle_filled(kill_center, kill_r + 1.5, Color32::from_rgb(10, 12, 16));
+        .circle_filled(kill_center, kill_r + 1.5, Color32::BLACK);
     ui.painter().circle_filled(kill_center, kill_r, kill_fill);
 }
 
@@ -2724,7 +2770,7 @@ fn guarded_load_button(
         egui::Button::new(
             RichText::new("CONFIRM?")
                 .strong()
-                .color(Color32::from_rgb(20, 20, 20)),
+                .color(Color32::BLACK),
         )
         .fill(COLOR_WARN)
     } else {
@@ -2833,7 +2879,7 @@ fn draw_traktor_vertical_fader(
     let painter = ui.painter();
 
     // 1. Calibration tick marks (11 steps from 0% to 100%, wider center tick at 50%).
-    let tick_col = Color32::from_rgb(76, 84, 98);
+    let tick_col = Color32::from_rgb(74, 74, 74);
     for i in 0..=10 {
         let t = i as f32 / 10.0;
         let y = bot_y - t * travel;
@@ -2854,28 +2900,28 @@ fn draw_traktor_vertical_fader(
 
     // 2. Recessed dark center groove + glowing accent fill from bottom (0%) to cap.
     let groove_rect = Rect::from_min_max(egui::pos2(cx - 2.0, top_y), egui::pos2(cx + 2.0, bot_y));
-    painter.rect_filled(groove_rect, 1.5, Color32::from_rgb(10, 12, 16));
+    painter.rect_filled(groove_rect, 0.0, Color32::BLACK);
     let cap_y = bot_y - cur_level * travel;
     if cur_level > 0.005 {
         let fill_rect =
             Rect::from_min_max(egui::pos2(cx - 1.5, cap_y), egui::pos2(cx + 1.5, bot_y));
-        painter.rect_filled(fill_rect, 1.0, accent);
+        painter.rect_filled(fill_rect, 0.0, accent);
     }
 
     // 3. Wide horizontal metallic DJ fader cap with bright white center stripe (matching faders.png).
     let cap_rect = Rect::from_center_size(egui::pos2(cx, cap_y), Vec2::new(CAP_W, CAP_H));
     let cap_fill = if resp.dragged() {
-        Color32::from_rgb(72, 78, 90)
+        Color32::from_rgb(60, 60, 60)
     } else if resp.hovered() {
-        Color32::from_rgb(58, 64, 76)
+        Color32::from_rgb(42, 42, 42)
     } else {
-        Color32::from_rgb(44, 48, 56)
+        Color32::from_rgb(24, 24, 24)
     };
-    painter.rect_filled(cap_rect, 2.0, cap_fill);
+    painter.rect_filled(cap_rect, 0.0, cap_fill);
     painter.rect_stroke(
         cap_rect,
-        2.0,
-        Stroke::new(1.2, Color32::from_rgb(10, 12, 16)),
+        0.0,
+        Stroke::new(1.0, if resp.dragged() || resp.hovered() { Color32::WHITE } else { BORDER_STRONG }),
         egui::StrokeKind::Inside,
     );
     painter.line_segment(
@@ -2883,7 +2929,7 @@ fn draw_traktor_vertical_fader(
             egui::pos2(cap_rect.min.x + 2.5, cap_y),
             egui::pos2(cap_rect.max.x - 2.5, cap_y),
         ],
-        Stroke::new(1.6, Color32::from_rgb(235, 238, 244)),
+        Stroke::new(1.6, Color32::WHITE),
     );
 
     // 4. Soft Takeover (MIDI Pickup) horizontal amber tick & outline when waiting to catch.
@@ -2987,14 +3033,14 @@ fn draw_master_mixer_column(
 
     Frame::new()
         .fill(BG_CARD)
-        .corner_radius(CornerRadius::same(6))
+        .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::same(8))
         .stroke(Stroke::new(1.5, border_color))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new("MASTER OUTPUT")
-                        .font(FontId::proportional(18.5))
+                        .font(FontId::monospace(17.5))
                         .strong()
                         .color(TEXT_PRIMARY),
                 );
@@ -3009,28 +3055,28 @@ fn draw_master_mixer_column(
                     } else if is_darkening {
                         (
                             "FADING...",
-                            Color32::from_rgb(100, 40, 20),
+                            Color32::from_rgb(36, 12, 0),
                             COLOR_WARN,
                             "Emergency Blackout smooth 0.4s fade in progress",
                         )
                     } else if both_dark {
                         (
                             "DARK",
-                            Color32::from_rgb(76, 58, 12),
+                            Color32::from_rgb(28, 22, 0),
                             COLOR_WARN,
                             "Both Deck A and Deck B levels are at or below 5% (Blackout is OFF)",
                         )
                     } else {
                         (
                             "LIVE",
-                            Color32::from_rgb(16, 62, 42),
+                            Color32::BLACK,
                             COLOR_OK,
                             "Master Output is live",
                         )
                     };
                     Frame::new()
                         .fill(pill_bg)
-                        .corner_radius(CornerRadius::same(4))
+                        .corner_radius(CornerRadius::ZERO)
                         .inner_margin(Margin::symmetric(8, 2))
                         .stroke(Stroke::new(1.0, pill_fg))
                         .show(ui, |ui| {
@@ -3062,7 +3108,7 @@ fn draw_master_mixer_column(
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(format!("Blend [{hint_blend}]:"))
-                        .font(FontId::proportional(14.0))
+                        .font(FontId::monospace(13.0))
                         .color(TEXT_MUTED),
                 );
                 egui::ComboBox::from_id_salt("master_blend_mode")
@@ -3130,9 +3176,9 @@ fn draw_master_mixer_column(
                         egui::Button::new(
                             RichText::new(blk_label)
                                 .strong()
-                                .color(Color32::from_rgb(252, 165, 165)),
+                                .color(COLOR_ALERT),
                         )
-                        .fill(Color32::from_rgb(76, 22, 26))
+                        .fill(Color32::from_rgb(34, 0, 0))
                     };
                     if ui
                         .add(blk_btn)
@@ -3161,7 +3207,7 @@ fn draw_master_mixer_column(
                         .fill(ACCENT_DECK_A)
                 } else {
                     egui::Button::new(RichText::new(beat_label).strong().color(ACCENT_DECK_A))
-                        .fill(Color32::from_rgb(18, 46, 56))
+                        .fill(Color32::BLACK)
                 };
                 if ui
                     .add(beat_btn)
@@ -3186,9 +3232,9 @@ fn draw_master_mixer_column(
                     None => "  --- BPM".to_string(),
                 };
                 Frame::new()
-                    .fill(Color32::from_rgb(16, 20, 28))
+                    .fill(BG_CARD)
                     .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-                    .corner_radius(CornerRadius::same(4))
+                    .corner_radius(CornerRadius::ZERO)
                     .inner_margin(Margin::symmetric(6, 2))
                     .show(ui, |ui| {
                         ui.label(
@@ -3292,7 +3338,7 @@ fn draw_browser_panel(
     ui.horizontal(|ui| {
         ui.label(
             RichText::new("PRESET BROWSER")
-                .font(FontId::proportional(17.0))
+                .font(FontId::monospace(16.0))
                 .strong()
                 .color(TEXT_PRIMARY),
         );
@@ -3456,8 +3502,8 @@ fn draw_browser_panel(
                     "Scanning presets...".to_string()
                 };
                 Frame::new()
-                    .fill(Color32::from_rgb(76, 58, 12))
-                    .corner_radius(CornerRadius::same(4))
+                    .fill(Color32::from_rgb(28, 22, 0))
+                    .corner_radius(CornerRadius::ZERO)
                     .inner_margin(Margin::symmetric(8, 2))
                     .stroke(Stroke::new(1.0, COLOR_WARN))
                     .show(ui, |ui| {
@@ -3490,7 +3536,7 @@ fn draw_browser_panel(
                 );
                 Frame::new()
                     .fill(BG_CARD)
-                    .corner_radius(CornerRadius::same(4))
+                    .corner_radius(CornerRadius::ZERO)
                     .inner_margin(Margin::symmetric(8, 2))
                     .stroke(Stroke::new(1.0, BORDER_SUBTLE))
                     .show(ui, |ui| {
@@ -3517,7 +3563,7 @@ fn draw_browser_panel(
         };
         Frame::new()
             .stroke(border_stroke)
-            .corner_radius(CornerRadius::same(4))
+            .corner_radius(CornerRadius::ZERO)
             .inner_margin(Margin::same(1))
             .show(ui, |ui| {
                 let search_id = ui.make_persistent_id("preset_search_box");
@@ -3546,7 +3592,7 @@ fn draw_browser_panel(
         ui.label(
             RichText::new("Weight:")
                 .color(TEXT_MUTED)
-                .font(FontId::proportional(14.0)),
+                .font(FontId::monospace(13.0)),
         )
         .on_hover_text("Filter by estimated CPU/draw load (enabled shape instances; estimate only).");
 
@@ -3576,7 +3622,7 @@ fn draw_browser_panel(
         ui.label(
             RichText::new("Folder:")
                 .color(TEXT_MUTED)
-                .font(FontId::proportional(14.0)),
+                .font(FontId::monospace(13.0)),
         );
         let selected_folder_text = interact
             .folder_filter
@@ -3657,7 +3703,7 @@ fn draw_browser_panel(
                 };
                 ui.label(
                     RichText::new(msg)
-                        .font(FontId::proportional(15.0))
+                        .font(FontId::monospace(14.0))
                         .color(TEXT_MUTED),
                 );
                 ui.add_space(6.0);
@@ -3763,7 +3809,7 @@ fn draw_browser_panel(
             };
             ui.label(
                 RichText::new(empty_msg)
-                    .font(FontId::proportional(15.0))
+                    .font(FontId::monospace(14.0))
                     .color(TEXT_MUTED),
             );
             ui.add_space(6.0);
@@ -3815,20 +3861,20 @@ fn draw_browser_panel(
                     .as_ref()
                     .is_some_and(|d| d.active && d.rel_path == row.rel_path);
                 let row_bg = if is_being_dragged {
-                    Color32::from_rgb(30, 62, 78)
+                    BG_SURFACE_HOVER
                 } else if is_selected {
-                    Color32::from_rgb(24, 54, 68)
+                    BG_SURFACE_HOVER
                 } else if vis_idx % 2 == 0 {
                     BG_CARD
                 } else {
-                    Color32::from_rgb(20, 24, 31)
+                    BG_ROW_ALT
                 };
                 let row_stroke = if is_being_dragged {
-                    Stroke::new(1.5, COLOR_WARN)
+                    Stroke::new(1.0, COLOR_WARN)
                 } else if is_selected {
-                    Stroke::new(1.5, ACCENT_DECK_A)
+                    Stroke::new(1.0, Color32::WHITE)
                 } else {
-                    Stroke::NONE
+                    Stroke::new(1.0, Color32::from_rgb(20, 20, 20))
                 };
 
                 let row_w = ui.available_width().max(200.0);
@@ -3855,7 +3901,7 @@ fn draw_browser_panel(
                         Frame::new()
                             .fill(row_bg)
                             .stroke(row_stroke)
-                            .corner_radius(CornerRadius::same(3))
+                            .corner_radius(CornerRadius::ZERO)
                             .inner_margin(Margin::symmetric(8, 3))
                             .show(ui, |ui| {
                                 ui.set_min_width((row_w - 18.0).max(160.0));
@@ -3864,9 +3910,9 @@ fn draw_browser_panel(
                                     let marker = if is_selected { ">" } else { " " };
                                     ui.label(
                                         RichText::new(marker)
-                                            .font(FontId::monospace(15.0))
+                                            .font(FontId::monospace(14.0))
                                             .strong()
-                                            .color(ACCENT_DECK_A),
+                                            .color(Color32::WHITE),
                                     );
 
                                     // One-click Favorite star toggle (guaranteed crisp ASCII `*`).
@@ -3925,20 +3971,20 @@ fn draw_browser_panel(
                                     );
                                     if let Some(tex_id) = thumb_tex {
                                         egui::Image::new((tex_id, thumb_rect.size()))
-                                            .corner_radius(CornerRadius::same(2))
+                                            .corner_radius(CornerRadius::ZERO)
                                             .paint_at(ui, thumb_rect);
                                     } else {
                                         ui.painter().rect_filled(
                                             thumb_rect,
                                             2.0,
-                                            Color32::from_rgb(13, 16, 22),
+                                            Color32::BLACK,
                                         );
                                         ui.painter().text(
                                             thumb_rect.center(),
                                             egui::Align2::CENTER_CENTER,
                                             "---",
                                             FontId::monospace(9.5),
-                                            Color32::from_rgb(56, 64, 78),
+                                            Color32::from_rgb(76, 76, 76),
                                         );
                                     }
                                     ui.painter().rect_stroke(
@@ -3960,7 +4006,7 @@ fn draw_browser_panel(
                                         complexity_colors(row.complexity.tier);
                                     Frame::new()
                                         .fill(badge_bg)
-                                        .corner_radius(CornerRadius::same(4))
+                                        .corner_radius(CornerRadius::ZERO)
                                         .inner_margin(Margin::symmetric(6, 1))
                                         .show(ui, |ui| {
                                             ui.label(
@@ -3982,7 +4028,7 @@ fn draw_browser_panel(
                                         Frame::new()
                                             .fill(ACCENT_DECK_A.gamma_multiply(0.28))
                                             .stroke(Stroke::new(1.0, ACCENT_DECK_A))
-                                            .corner_radius(CornerRadius::same(3))
+                                            .corner_radius(CornerRadius::ZERO)
                                             .inner_margin(Margin::symmetric(4, 1))
                                             .show(ui, |ui| {
                                                 ui.label(
@@ -3997,7 +4043,7 @@ fn draw_browser_panel(
                                         Frame::new()
                                             .fill(ACCENT_DECK_B.gamma_multiply(0.28))
                                             .stroke(Stroke::new(1.0, ACCENT_DECK_B))
-                                            .corner_radius(CornerRadius::same(3))
+                                            .corner_radius(CornerRadius::ZERO)
                                             .inner_margin(Margin::symmetric(4, 1))
                                             .show(ui, |ui| {
                                                 ui.label(
@@ -4012,9 +4058,9 @@ fn draw_browser_panel(
                                     let is_hidden = state.playlists.is_hidden(&row.rel_path);
                                     if is_hidden {
                                         Frame::new()
-                                            .fill(Color32::from_rgb(64, 48, 22))
+                                            .fill(Color32::from_rgb(28, 22, 0))
                                             .stroke(Stroke::new(1.0, COLOR_WARN))
-                                            .corner_radius(CornerRadius::same(3))
+                                            .corner_radius(CornerRadius::ZERO)
                                             .inner_margin(Margin::symmetric(4, 1))
                                             .show(ui, |ui| {
                                                 ui.label(
@@ -4030,7 +4076,7 @@ fn draw_browser_panel(
                                     let name_short = truncate_chars(&row.display_name, name_max);
                                     let name_resp = ui.label(
                                         RichText::new(name_short)
-                                            .font(FontId::proportional(14.5))
+                                            .font(FontId::monospace(13.5))
                                             .strong()
                                             .color(if is_hidden { TEXT_MUTED } else { TEXT_PRIMARY }),
                                     );
@@ -4178,7 +4224,7 @@ fn draw_browser_panel(
 
                                         ui.label(
                                             RichText::new(truncate_chars(&row.folder, 20))
-                                                .font(FontId::proportional(13.0))
+                                                .font(FontId::monospace(12.0))
                                                 .color(TEXT_MUTED),
                                         )
                                         .on_hover_text(&row.folder);
@@ -4236,11 +4282,11 @@ fn draw_scene_row(
 ) -> bool {
     let row_height = 34.0;
     let row_bg = if is_selected {
-        Color32::from_rgb(24, 54, 68)
+        BG_SURFACE_HOVER
     } else if vis_idx % 2 == 0 {
         BG_CARD
     } else {
-        Color32::from_rgb(20, 24, 31)
+        BG_ROW_ALT
     };
     let row_stroke = if is_selected {
         Stroke::new(1.5, ACCENT_DECK_A)
@@ -4255,7 +4301,7 @@ fn draw_scene_row(
             Frame::new()
                 .fill(row_bg)
                 .stroke(row_stroke)
-                .corner_radius(CornerRadius::same(3))
+                .corner_radius(CornerRadius::ZERO)
                 .inner_margin(Margin::symmetric(8, 3))
                 .show(ui, |ui| {
                     ui.set_min_width((row_w - 18.0).max(160.0));
@@ -4271,9 +4317,9 @@ fn draw_scene_row(
 
                         // Bold cyan SCENE badge clearly distinguishes Scenes from single presets.
                         Frame::new()
-                            .fill(Color32::from_rgb(12, 54, 68))
+                            .fill(BG_SURFACE_HOVER)
                             .stroke(Stroke::new(1.0, ACCENT_DECK_A))
-                            .corner_radius(CornerRadius::same(4))
+                            .corner_radius(CornerRadius::ZERO)
                             .inner_margin(Margin::symmetric(6, 1))
                             .show(ui, |ui| {
                                 ui.label(
@@ -4286,7 +4332,7 @@ fn draw_scene_row(
 
                         ui.label(
                             RichText::new(truncate_chars(&scene.name, 24))
-                                .font(FontId::proportional(14.5))
+                                .font(FontId::monospace(13.5))
                                 .strong()
                                 .color(TEXT_PRIMARY),
                         )
@@ -4300,7 +4346,7 @@ fn draw_scene_row(
                         );
                         ui.label(
                             RichText::new(truncate_chars(&scene.deck_a_name, 20))
-                                .font(FontId::proportional(13.0))
+                                .font(FontId::monospace(12.0))
                                 .color(TEXT_MUTED),
                         )
                         .on_hover_text(&scene.deck_a_rel_path);
@@ -4313,7 +4359,7 @@ fn draw_scene_row(
                         );
                         ui.label(
                             RichText::new(truncate_chars(&scene.deck_b_name, 20))
-                                .font(FontId::proportional(13.0))
+                                .font(FontId::monospace(12.0))
                                 .color(TEXT_MUTED),
                         )
                         .on_hover_text(&scene.deck_b_rel_path);
@@ -4322,8 +4368,8 @@ fn draw_scene_row(
                         if let Some(bm) = scene.blend_mode {
                             let lbl = BlendMode::from_index(bm as usize).label();
                             Frame::new()
-                                .fill(Color32::from_rgb(36, 44, 58))
-                                .corner_radius(CornerRadius::same(3))
+                                .fill(BG_SURFACE_HOVER)
+                                .corner_radius(CornerRadius::ZERO)
                                 .inner_margin(Margin::symmetric(5, 1))
                                 .show(ui, |ui| {
                                     ui.label(
@@ -4335,8 +4381,8 @@ fn draw_scene_row(
                         }
                         if let Some(lvls) = scene.deck_levels {
                             Frame::new()
-                                .fill(Color32::from_rgb(36, 44, 58))
-                                .corner_radius(CornerRadius::same(3))
+                                .fill(BG_SURFACE_HOVER)
+                                .corner_radius(CornerRadius::ZERO)
                                 .inner_margin(Margin::symmetric(5, 1))
                                 .show(ui, |ui| {
                                     ui.label(
@@ -4352,8 +4398,8 @@ fn draw_scene_row(
                         }
                         if scene.fx1_route.is_some() {
                             Frame::new()
-                                .fill(Color32::from_rgb(36, 44, 58))
-                                .corner_radius(CornerRadius::same(3))
+                                .fill(BG_SURFACE_HOVER)
+                                .corner_radius(CornerRadius::ZERO)
                                 .inner_margin(Margin::symmetric(4, 1))
                                 .show(ui, |ui| {
                                     ui.label(
@@ -4365,8 +4411,8 @@ fn draw_scene_row(
                         }
                         if scene.fx2_route.is_some() {
                             Frame::new()
-                                .fill(Color32::from_rgb(36, 44, 58))
-                                .corner_radius(CornerRadius::same(3))
+                                .fill(BG_SURFACE_HOVER)
+                                .corner_radius(CornerRadius::ZERO)
                                 .inner_margin(Margin::symmetric(4, 1))
                                 .show(ui, |ui| {
                                     ui.label(
@@ -4504,7 +4550,7 @@ fn draw_save_scene_modal(
                 RichText::new(
                     "Performance keys are paused while this window is open (Esc closes). A Scene always saves Deck A + Deck B; optional mixer settings start OFF.",
                 )
-                .font(FontId::proportional(13.5))
+                .font(FontId::monospace(12.5))
                 .color(TEXT_MUTED),
             );
             ui.separator();
@@ -4512,7 +4558,7 @@ fn draw_save_scene_modal(
             // Always-saved Deck A + Deck B summary.
             Frame::new()
                 .fill(BG_CARD)
-                .corner_radius(CornerRadius::same(4))
+                .corner_radius(CornerRadius::ZERO)
                 .inner_margin(Margin::symmetric(10, 6))
                 .stroke(Stroke::new(1.0, BORDER_SUBTLE))
                 .show(ui, |ui| {
@@ -4572,7 +4618,7 @@ fn draw_save_scene_modal(
             ui.add_space(6.0);
             ui.label(
                 RichText::new("Optional audience-visible settings (all OFF by default):")
-                    .font(FontId::proportional(13.5))
+                    .font(FontId::monospace(12.5))
                     .strong()
                     .color(TEXT_MUTED),
             );
@@ -4599,7 +4645,7 @@ fn draw_save_scene_modal(
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new("Also show this Scene inside playlists (optional):")
-                        .font(FontId::proportional(13.5))
+                        .font(FontId::monospace(12.5))
                         .color(TEXT_MUTED),
                 );
                 ui.horizontal_wrapped(|ui| {
@@ -4625,7 +4671,7 @@ fn draw_save_scene_modal(
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new(msg)
-                        .font(FontId::proportional(13.5))
+                        .font(FontId::monospace(12.5))
                         .strong()
                         .color(COLOR_WARN),
                 );
@@ -4718,15 +4764,15 @@ fn draw_pending_scene_overlay(
         .anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -34.0))
         .show(ctx, |ui| {
             Frame::new()
-                .fill(Color32::from_rgb(16, 42, 54))
+                .fill(Color32::BLACK)
                 .stroke(Stroke::new(2.0, ACCENT_DECK_A))
-                .corner_radius(CornerRadius::same(6))
+                .corner_radius(CornerRadius::ZERO)
                 .inner_margin(Margin::symmetric(12, 6))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         Frame::new()
                             .fill(ACCENT_DECK_A)
-                            .corner_radius(CornerRadius::same(4))
+                            .corner_radius(CornerRadius::ZERO)
                             .inner_margin(Margin::symmetric(6, 2))
                             .show(ui, |ui| {
                                 ui.label(
@@ -4742,7 +4788,7 @@ fn draw_pending_scene_overlay(
                                 "\"{}\": queued {summary}",
                                 truncate_chars(&pending.scene_name, 26)
                             ))
-                            .font(FontId::proportional(14.0))
+                            .font(FontId::monospace(13.0))
                             .strong()
                             .color(TEXT_PRIMARY),
                         );
@@ -4805,7 +4851,7 @@ fn draw_add_to_playlist_menu(
             ui.label(
                 RichText::new("No playlists yet.")
                     .color(TEXT_MUTED)
-                    .font(FontId::proportional(13.0)),
+                    .font(FontId::monospace(12.0)),
             );
         } else {
             for pl in playlists.playlists() {
@@ -4883,7 +4929,7 @@ fn draw_playlists_modal(
                 RichText::new(
                     "Performance keys are paused while this window is open (Esc closes). Create setlists like Traktor crates and step through them with < Prev / Next >.",
                 )
-                .font(FontId::proportional(13.5))
+                .font(FontId::monospace(12.5))
                 .color(TEXT_MUTED),
             );
             ui.separator();
@@ -4899,7 +4945,7 @@ fn draw_playlists_modal(
                             "New playlist will include: {}",
                             truncate_chars(&pending_name, 48)
                         ))
-                        .font(FontId::proportional(13.5))
+                        .font(FontId::monospace(12.5))
                         .strong()
                         .color(ACCENT_DECK_A),
                     );
@@ -4954,7 +5000,7 @@ fn draw_playlists_modal(
                         let row_bg = if idx % 2 == 0 {
                             BG_CARD
                         } else {
-                            Color32::from_rgb(20, 24, 31)
+                            BG_ROW_ALT
                         };
                         Frame::new()
                             .fill(row_bg)
@@ -4985,7 +5031,7 @@ fn draw_playlists_modal(
                                     } else {
                                         ui.label(
                                             RichText::new(&pl.name)
-                                                .font(FontId::proportional(15.0))
+                                                .font(FontId::monospace(14.0))
                                                 .strong()
                                                 .color(TEXT_PRIMARY),
                                         );
@@ -5043,7 +5089,7 @@ fn draw_playlists_modal(
                 ui.separator();
                 ui.label(
                     RichText::new(msg)
-                        .font(FontId::proportional(13.5))
+                        .font(FontId::monospace(12.5))
                         .color(COLOR_WARN),
                 );
             }
@@ -5131,7 +5177,7 @@ fn draw_keys_modal(
                         RichText::new(
                             "Performance keys are paused while this window is open. Click Remap, then press your new key combo (Esc cancels).",
                         )
-                        .font(FontId::proportional(13.5))
+                        .font(FontId::monospace(12.5))
                         .color(TEXT_MUTED),
                     );
                     ui.label(
@@ -5151,11 +5197,11 @@ fn draw_keys_modal(
                             for (idx, binding) in bus.mappings.keyboard.iter().enumerate() {
                                 let is_capturing = interact.remapping_idx == Some(idx);
                                 let row_bg = if is_capturing {
-                                    Color32::from_rgb(24, 64, 78)
+                                    BG_SURFACE_HOVER
                                 } else if idx % 2 == 0 {
                                     BG_CARD
                                 } else {
-                                    Color32::from_rgb(20, 24, 31)
+                                    BG_ROW_ALT
                                 };
                                 Frame::new()
                                     .fill(row_bg)
@@ -5164,7 +5210,7 @@ fn draw_keys_modal(
                                         ui.horizontal(|ui| {
                                             ui.label(
                                                 RichText::new(binding.action_description())
-                                                    .font(FontId::proportional(14.5))
+                                                    .font(FontId::monospace(13.5))
                                                     .color(TEXT_PRIMARY),
                                             );
 
@@ -5189,9 +5235,9 @@ fn draw_keys_modal(
                                                 }
 
                                                 Frame::new()
-                                                    .fill(Color32::from_rgb(16, 20, 28))
+                                                    .fill(BG_CARD)
                                                     .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-                                                    .corner_radius(CornerRadius::same(4))
+                                                    .corner_radius(CornerRadius::ZERO)
                                                     .inner_margin(Margin::symmetric(8, 2))
                                                     .show(ui, |ui| {
                                                         ui.label(
@@ -5217,7 +5263,7 @@ fn draw_keys_modal(
                         if let Some(msg) = &interact.remap_feedback {
                             ui.label(
                                 RichText::new(msg)
-                                    .font(FontId::proportional(13.5))
+                                    .font(FontId::monospace(12.5))
                                     .color(COLOR_WARN),
                             );
                         }
@@ -5239,7 +5285,7 @@ fn draw_keys_modal(
                     };
                     ui.label(
                         RichText::new(conn_line.0)
-                            .font(FontId::proportional(13.0))
+                            .font(FontId::monospace(12.0))
                             .strong()
                             .color(conn_line.1),
                     );
@@ -5247,7 +5293,7 @@ fn draw_keys_modal(
                         RichText::new(
                             "Click Learn on any row, then move a knob, fader, or button on your MIDI controller (Esc cancels). Bindings are keyed by (Channel, Kind, Number) and saved to mappings.json.",
                         )
-                        .font(FontId::proportional(13.0))
+                        .font(FontId::monospace(12.0))
                         .color(TEXT_MUTED),
                     );
                     if let Some(ch) = state.midi_last_seen_channel {
@@ -5256,7 +5302,7 @@ fn draw_keys_modal(
                                 RichText::new(format!(
                                     "Heads up: your controller is sending on Channel {ch}, while the Launch Control XL MK2 default profile listens on Channel 1 (User Template 1)."
                                 ))
-                                .font(FontId::proportional(13.0))
+                                .font(FontId::monospace(12.0))
                                 .strong()
                                 .color(COLOR_WARN),
                             );
@@ -5272,11 +5318,11 @@ fn draw_keys_modal(
                             for (idx, binding) in bus.mappings.midi.iter().enumerate() {
                                 let is_learning = interact.midi_learning_idx == Some(idx);
                                 let row_bg = if is_learning {
-                                    Color32::from_rgb(18, 68, 52)
+                                    BG_SURFACE_HOVER
                                 } else if idx % 2 == 0 {
                                     BG_CARD
                                 } else {
-                                    Color32::from_rgb(20, 24, 31)
+                                    BG_ROW_ALT
                                 };
                                 Frame::new()
                                     .fill(row_bg)
@@ -5285,12 +5331,12 @@ fn draw_keys_modal(
                                         ui.horizontal(|ui| {
                                             ui.label(
                                                 RichText::new(binding.action_description())
-                                                    .font(FontId::proportional(14.0))
+                                                    .font(FontId::monospace(13.0))
                                                     .color(TEXT_PRIMARY),
                                             );
                                             Frame::new()
-                                                .fill(Color32::from_rgb(28, 36, 48))
-                                                .corner_radius(CornerRadius::same(3))
+                                                .fill(BG_SURFACE_HOVER)
+                                                .corner_radius(CornerRadius::ZERO)
                                                 .inner_margin(Margin::symmetric(5, 1))
                                                 .show(ui, |ui| {
                                                     ui.label(
@@ -5336,9 +5382,9 @@ fn draw_keys_modal(
                                                 }
 
                                                 Frame::new()
-                                                    .fill(Color32::from_rgb(16, 20, 28))
+                                                    .fill(BG_CARD)
                                                     .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-                                                    .corner_radius(CornerRadius::same(4))
+                                                    .corner_radius(CornerRadius::ZERO)
                                                     .inner_margin(Margin::symmetric(8, 2))
                                                     .show(ui, |ui| {
                                                         ui.label(
@@ -5392,7 +5438,7 @@ fn draw_keys_modal(
                         if let Some(msg) = &interact.remap_feedback {
                             ui.label(
                                 RichText::new(msg)
-                                    .font(FontId::proportional(13.0))
+                                    .font(FontId::monospace(12.0))
                                     .color(COLOR_WARN),
                             );
                         }
@@ -5431,7 +5477,7 @@ fn draw_status_strip(
         if let Some(toast_msg) = interact.active_toast() {
             ui.label(
                 RichText::new(format!("! {toast_msg}"))
-                    .font(FontId::proportional(13.5))
+                    .font(FontId::monospace(12.5))
                     .strong()
                     .color(COLOR_WARN),
             );
@@ -5479,7 +5525,7 @@ fn draw_status_strip(
         } else if let Some((rel, name)) = undo_unfav_opt {
             ui.label(
                 RichText::new(format!("Removed Fav: {}", truncate_chars(&name, 28)))
-                    .font(FontId::proportional(13.0))
+                    .font(FontId::monospace(12.0))
                     .color(TEXT_MUTED),
             );
             let undo_btn = egui::Button::new(
@@ -5505,7 +5551,7 @@ fn draw_status_strip(
         } else if let Some((rel, name)) = undo_hide_opt {
             ui.label(
                 RichText::new(format!("Hidden: {}", truncate_chars(&name, 30)))
-                    .font(FontId::proportional(13.0))
+                    .font(FontId::monospace(12.0))
                     .color(TEXT_MUTED),
             );
             let undo_btn = egui::Button::new(
@@ -5690,16 +5736,16 @@ pub fn draw_browse_mode_ui(
     let border_color = if state.is_favorite {
         COLOR_WARN
     } else {
-        BORDER_SUBTLE
+        Color32::WHITE
     };
     egui::Area::new(egui::Id::unique("browse_mode_hud"))
         .order(egui::Order::Foreground)
         .anchor(egui::Align2::RIGHT_TOP, Vec2::new(-16.0, 16.0))
         .show(ui.ctx(), |ui| {
             Frame::new()
-                .fill(Color32::from_rgba_unmultiplied(14, 16, 20, 212))
+                .fill(Color32::from_rgba_unmultiplied(0, 0, 0, 232))
                 .stroke(Stroke::new(1.5, border_color))
-                .corner_radius(CornerRadius::same(6))
+                .corner_radius(CornerRadius::ZERO)
                 .inner_margin(Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.vertical(|ui| {
@@ -5707,7 +5753,7 @@ pub fn draw_browse_mode_ui(
                             if state.is_favorite {
                                 Frame::new()
                                     .fill(COLOR_WARN)
-                                    .corner_radius(CornerRadius::same(4))
+                                    .corner_radius(CornerRadius::ZERO)
                                     .inner_margin(Margin::symmetric(7, 2))
                                     .show(ui, |ui| {
                                         ui.label(
@@ -5721,7 +5767,7 @@ pub fn draw_browse_mode_ui(
                                 Frame::new()
                                     .fill(BG_CARD)
                                     .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-                                    .corner_radius(CornerRadius::same(4))
+                                    .corner_radius(CornerRadius::ZERO)
                                     .inner_margin(Margin::symmetric(7, 2))
                                     .show(ui, |ui| {
                                         ui.label(
@@ -5734,7 +5780,7 @@ pub fn draw_browse_mode_ui(
 
                             ui.label(
                                 RichText::new(truncate_chars(state.preset_name, 64))
-                                    .font(FontId::proportional(16.0))
+                                    .font(FontId::monospace(15.0))
                                     .strong()
                                     .color(TEXT_PRIMARY),
                             );
@@ -5782,7 +5828,7 @@ pub fn draw_browse_mode_ui(
                             Frame::new()
                                 .fill(BG_CARD)
                                 .stroke(Stroke::new(1.5, ACCENT_DECK_A))
-                                .corner_radius(CornerRadius::same(4))
+                                .corner_radius(CornerRadius::ZERO)
                                 .inner_margin(Margin::symmetric(8, 4))
                                 .show(ui, |ui| {
                                     ui.horizontal(|ui| {
@@ -5948,10 +5994,10 @@ fn update_and_draw_preset_drag_overlay(
         }
         let is_hovered = hovered_deck == Some(is_deck_a);
         if is_hovered {
-            painter.rect_filled(rect, 6.0, accent.gamma_multiply(0.16));
+            painter.rect_filled(rect, 0.0, accent.gamma_multiply(0.16));
             painter.rect_stroke(
                 rect,
-                6.0,
+                0.0,
                 Stroke::new(3.0, accent),
                 egui::StrokeKind::Inside,
             );
@@ -5967,10 +6013,10 @@ fn update_and_draw_preset_drag_overlay(
             );
             let pill_size = galley.size() + Vec2::new(22.0, 12.0);
             let pill_rect = Rect::from_center_size(rect.center(), pill_size);
-            painter.rect_filled(pill_rect, 6.0, accent);
+            painter.rect_filled(pill_rect, 0.0, accent);
             painter.rect_stroke(
                 pill_rect,
-                6.0,
+                0.0,
                 Stroke::new(1.5, Color32::WHITE),
                 egui::StrokeKind::Outside,
             );
@@ -5985,7 +6031,7 @@ fn update_and_draw_preset_drag_overlay(
         } else {
             painter.rect_stroke(
                 rect,
-                6.0,
+                0.0,
                 Stroke::new(1.8, accent.gamma_multiply(0.55)),
                 egui::StrokeKind::Inside,
             );
@@ -6007,7 +6053,7 @@ fn update_and_draw_preset_drag_overlay(
         (None, _) => "Drag onto Deck A or Deck B (Esc to cancel)",
     };
     let title_galley =
-        painter.layout_no_wrap(short_name, FontId::proportional(13.5), TEXT_PRIMARY);
+        painter.layout_no_wrap(short_name, FontId::monospace(12.5), TEXT_PRIMARY);
     let hint_galley = painter.layout_no_wrap(
         sub_hint.to_string(),
         FontId::monospace(11.0),
@@ -6020,10 +6066,10 @@ fn update_and_draw_preset_drag_overlay(
     let py = (cursor_pos.y + 14.0).clamp(bounds.min.y + 6.0, (bounds.max.y - pill_h - 6.0).max(bounds.min.y + 6.0));
     let pill_rect = Rect::from_min_size(egui::pos2(px, py), Vec2::new(pill_w, pill_h));
 
-    painter.rect_filled(pill_rect, 5.0, Color32::from_rgba_unmultiplied(14, 18, 26, 242));
+    painter.rect_filled(pill_rect, 0.0, Color32::from_rgba_unmultiplied(0, 0, 0, 242));
     painter.rect_stroke(
         pill_rect,
-        5.0,
+        0.0,
         Stroke::new(1.5, pill_accent),
         egui::StrokeKind::Inside,
     );
@@ -6031,7 +6077,7 @@ fn update_and_draw_preset_drag_overlay(
         egui::pos2(pill_rect.min.x + 1.0, pill_rect.min.y + 1.0),
         egui::pos2(pill_rect.min.x + 5.0, pill_rect.max.y - 1.0),
     );
-    painter.rect_filled(stripe, 3.0, pill_accent);
+    painter.rect_filled(stripe, 0.0, pill_accent);
     painter.galley(
         egui::pos2(pill_rect.min.x + 12.0, pill_rect.min.y + 5.0),
         title_galley,
@@ -6284,7 +6330,7 @@ fn attach_preset_thumb_hover(
                 let (img_rect, _) =
                     ui.allocate_exact_size(Vec2::new(256.0, 144.0), egui::Sense::hover());
                 egui::Image::new((tex_id, img_rect.size()))
-                    .corner_radius(CornerRadius::same(4))
+                    .corner_radius(CornerRadius::ZERO)
                     .paint_at(ui, img_rect);
                 ui.painter().rect_stroke(
                     img_rect,
@@ -6294,7 +6340,7 @@ fn attach_preset_thumb_hover(
                 );
                 ui.label(
                     RichText::new(display_name)
-                        .font(FontId::proportional(13.0))
+                        .font(FontId::monospace(12.0))
                         .strong()
                         .color(TEXT_PRIMARY),
                 );
@@ -6314,9 +6360,9 @@ fn attach_preset_thumb_hover(
 
 fn complexity_colors(tier: ComplexityTier) -> (Color32, Color32) {
     match tier {
-        ComplexityTier::Light => (Color32::from_rgb(16, 62, 42), COLOR_OK),
-        ComplexityTier::Medium => (Color32::from_rgb(76, 58, 12), COLOR_WARN),
-        ComplexityTier::Heavy => (Color32::from_rgb(108, 24, 24), Color32::WHITE),
+        ComplexityTier::Light => (Color32::BLACK, COLOR_OK),
+        ComplexityTier::Medium => (Color32::from_rgb(28, 22, 0), COLOR_WARN),
+        ComplexityTier::Heavy => (Color32::from_rgb(110, 0, 0), Color32::WHITE),
     }
 }
 
