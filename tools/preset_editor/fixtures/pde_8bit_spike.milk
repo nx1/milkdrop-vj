@@ -1,0 +1,46 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+fRating=3.000000
+fGammaAdj=1.000
+fDecay=1.000
+fWaveAlpha=0.000
+fWaveScale=1.000
+zoom=1.00000
+rot=0.00000
+warp=0.00000
+per_frame_1=q1 = below(frame, 4);
+warp_1=shader_body
+warp_2={
+warp_3=    float2 px = texsize.zw;
+warp_4=    float2 c = tex2D(sampler_pc_main, uv_orig).rg;
+warp_5=    // Initialize on frames 1..3: U=1 everywhere, V=0.5 in a small central patch
+warp_6=    float2 d0 = uv_orig - float2(0.5, 0.5);
+warp_7=    float seed = step(length(d0), 0.03) * step(0.5, q1);
+warp_8=    float init_flag = step(0.5, q1);
+warp_9=    float u = lerp(c.r, 1.0 - 0.5 * seed, init_flag);
+warp_10=    float v = lerp(c.g, 0.5 * seed, init_flag);
+warp_11=    // 5-point discrete Laplacian
+warp_12=    float2 n = tex2D(sampler_pc_main, uv_orig + float2(0.0,  px.y)).rg;
+warp_13=    float2 s = tex2D(sampler_pc_main, uv_orig + float2(0.0, -px.y)).rg;
+warp_14=    float2 e = tex2D(sampler_pc_main, uv_orig + float2( px.x, 0.0)).rg;
+warp_15=    float2 w = tex2D(sampler_pc_main, uv_orig + float2(-px.x, 0.0)).rg;
+warp_16=    float2 lap = (n + s + e + w) * 0.25 - float2(u, v);
+warp_17=    // Standard Gray-Scott coral parameters: Du=0.8, Dv=0.4, F=0.037, k=0.060, dt=1.0
+warp_18=    float uvv = u * v * v;
+warp_19=    float du = 0.8 * lap.r - uvv + 0.037 * (1.0 - u);
+warp_20=    float dv = 0.4 * lap.g + uvv - (0.037 + 0.060) * v;
+warp_21=    float u_next = saturate(u + du);
+warp_22=    float v_next = saturate(v + dv);
+warp_23=    // On init frames keep seed clean; afterwards evolve
+warp_24=    ret = float3(lerp(u_next, u, init_flag), lerp(v_next, v, init_flag), 0.0);
+warp_25=}
+comp_1=shader_body
+comp_2={
+comp_3=    float2 st = tex2D(sampler_pc_main, uv).rg;
+comp_4=    // Display V concentration directly; if PDE grows beyond seed radius, coverage grows!
+comp_5=    float v_vis = smoothstep(0.05, 0.35, st.g);
+comp_6=    ret = float3(v_vis, v_vis * 0.8, v_vis * 0.3);
+comp_7=}

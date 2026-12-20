@@ -1,0 +1,75 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+fRating=3.000000
+fGammaAdj=1.000
+fDecay=0.000
+fWaveAlpha=0.000
+fWaveScale=1.000
+wavecode_0_enabled=1
+wavecode_0_samples=512
+wavecode_0_sep=0
+wavecode_0_bSpectrum=1
+wavecode_0_bUseDots=0
+wavecode_0_bDrawThick=0
+wavecode_0_bAdditive=0
+wavecode_0_scaling=1.00000
+wavecode_0_smoothing=0.00000
+wavecode_0_r=1.000
+wavecode_0_g=1.000
+wavecode_0_b=1.000
+wavecode_0_a=0.000
+wave_0_per_point1=idx = int(sample * 511.0 + 0.5);
+wave_0_per_point2=gmegabuf(idx) = value1;
+wave_0_per_point3=reg00 = reg00 + 1;
+per_frame_1=calls = reg00;
+per_frame_2=reg00 = 0;
+per_frame_3=pbin = 0; pval = 0; sumsq = 0; i = 0;
+per_frame_4=loop(512,
+per_frame_5=  v = gmegabuf(i);
+per_frame_6=  sumsq = sumsq + v * v;
+per_frame_7=  is_gt = above(v, pval);
+per_frame_8=  pbin = if(is_gt, i, pbin);
+per_frame_9=  pval = if(is_gt, v, pval);
+per_frame_10=  i = i + 1;
+per_frame_11=);
+per_frame_12=rms = sqrt(sumsq / 512.0);
+per_frame_13=fwhm = 0; skirt = 0; i = 0;
+per_frame_14=th50 = pval * 0.5; th10 = pval * 0.1;
+per_frame_15=loop(512,
+per_frame_16=  v = gmegabuf(i);
+per_frame_17=  fwhm = fwhm + above(v, th50) * above(pval, 0.000001);
+per_frame_18=  skirt = skirt + above(v, th10) * above(pval, 0.000001);
+per_frame_19=  i = i + 1;
+per_frame_20=);
+per_frame_21=q1 = min(0.9999, calls / 1000.0);
+per_frame_22=q2 = min(0.9999, pbin / 512.0);
+per_frame_23=q3 = min(0.9999, pval / 4.0);
+per_frame_24=q4 = min(0.9999, rms / 2.0);
+per_frame_25=q5 = min(0.9999, fwhm / 64.0);
+per_frame_26=q6 = min(0.9999, skirt / 128.0);
+per_frame_27=q7 = min(0.9999, pval * 100.0);
+per_frame_28=q8 = min(0.9999, rms * 1000.0);
+warp_1=shader_body
+warp_2={
+warp_3=    ret = float3(0.0, 0.0, 0.0);
+warp_4=}
+comp_1=shader_body
+comp_2={
+comp_3=    float b = floor(saturate(uv.x) * 8.0);
+comp_4=    float v = 0.0;
+comp_5=    v += q1 * step(abs(b - 0.0), 0.25);
+comp_6=    v += q2 * step(abs(b - 1.0), 0.25);
+comp_7=    v += q3 * step(abs(b - 2.0), 0.25);
+comp_8=    v += q4 * step(abs(b - 3.0), 0.25);
+comp_9=    v += q5 * step(abs(b - 4.0), 0.25);
+comp_10=    v += q6 * step(abs(b - 5.0), 0.25);
+comp_11=    v += q7 * step(abs(b - 6.0), 0.25);
+comp_12=    v += q8 * step(abs(b - 7.0), 0.25);
+comp_13=    float scaled = clamp(v, 0.0, 0.99998) * 255.0;
+comp_14=    float hi = floor(scaled) / 255.0;
+comp_15=    float lo = frac(scaled);
+comp_16=    ret = float3(hi, lo, 1.0);
+comp_17=}

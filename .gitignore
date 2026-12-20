@@ -1,8 +1,15 @@
 /target
 /vcpkg_installed
 /logs
-/presets
+/presets/*
+!/presets/custom/
+/presets/custom/*
+!/presets/custom/nx1_*.milk
+/presets/custom/nx1_freq_percentile*.milk
 /thumbnails
+tools/preset_editor/__pycache__/
+tools/preset_editor/out/
+tools/preset_editor/logs/
 /mappings.json
 /mappings.json.bak-*
 /preset_cache.json
