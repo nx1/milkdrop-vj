@@ -1,0 +1,240 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=2
+PSVERSION_COMP=3
+[preset00]
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=0.900
+b1n=0.220
+b1x=1.000
+b1ed=0.000
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=1
+bWaveDots=1
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=0
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=1
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.000
+fWaveParam=0.000
+fModWaveAlphaStart=0.000
+fModWaveAlphaEnd=0.000
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.00000
+fShader=0.000
+zoom=1.00000
+rot=0.00000
+cx=0.500
+cy=0.500
+dx=0.00000
+dy=0.00000
+warp=0.00000
+sx=1.00000
+sy=1.00000
+wave_r=0.000
+wave_g=0.000
+wave_b=0.000
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=0.000
+nMotionVectorsY=0.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+wavecode_0_enabled=1
+wavecode_0_samples=512
+wavecode_0_sep=0
+wavecode_0_bSpectrum=0
+wavecode_0_bUseDots=1
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=1
+wavecode_0_scaling=1.00000
+wavecode_0_smoothing=0.00000
+wavecode_0_r=0.350
+wavecode_0_g=0.920
+wavecode_0_b=1.000
+wavecode_0_a=0.850
+wave_0_per_point1=idx = sample * 512;
+wave_0_per_point2=phi = idx * 2.3999632 + q1 * 1.1;
+wave_0_per_point3=cth = 1.0 - 2.0 * ((idx + 0.5) / 512.0);
+wave_0_per_point4=sth = sqrt(max(0.0, 1.0 - cth * cth));
+wave_0_per_point5=cph = cos(phi);
+wave_0_per_point6=sph = sin(phi);
+wave_0_per_point7=ang0 = cth;
+wave_0_per_point8=ang1 = 0.5 * (3.0 * cth * cth - 1.0);
+wave_0_per_point9=ang2 = 2.0 * sth * cth * cph;
+wave_0_per_point10=ang3 = 0.5 * cth * (5.0 * cth * cth - 3.0);
+wave_0_per_point11=psi_w = q10 * ang0 + q11 * ang1 + q12 * ang2 + q13 * ang3;
+wave_0_per_point12=lobe = abs(psi_w);
+wave_0_per_point13=r_shell = q10 * 0.50 + q11 * 0.52 + q12 * 0.52 + q13 * 0.54;
+wave_0_per_point14=rad3 = (0.04 + r_shell * pow(min(1.0, lobe * 1.15), 0.72)) * (1.0 + 0.05 * q5);
+wave_0_per_point15=px = rad3 * sth * cph;
+wave_0_per_point16=py = rad3 * cth;
+wave_0_per_point17=pz = rad3 * sth * sph;
+wave_0_per_point18=rx = px * q2 - pz * q3;
+wave_0_per_point19=rz = px * q3 + pz * q2;
+wave_0_per_point20=ry = py * q4 - rz * q8;
+wave_0_per_point21=x = 0.5 + 0.5 * rx / (q30 * q31);
+wave_0_per_point22=y = 0.5 - 0.5 * ry / q31;
+wave_0_per_point23=sgn = above(psi_w, 0);
+wave_0_per_point24=r = if(sgn, 0.30, 1.00);
+wave_0_per_point25=g = if(sgn, 0.92, 0.48);
+wave_0_per_point26=b = if(sgn, 1.00, 0.85);
+wave_0_per_point27=a = min(1.0, max(0.0, 0.82 * above(lobe, 0.05) * pow(min(1.0, lobe * 2.2), 0.65)));
+wavecode_1_enabled=1
+wavecode_1_samples=512
+wavecode_1_sep=0
+wavecode_1_bSpectrum=0
+wavecode_1_bUseDots=1
+wavecode_1_bDrawThick=1
+wavecode_1_bAdditive=1
+wavecode_1_scaling=1.00000
+wavecode_1_smoothing=0.00000
+wavecode_1_r=0.350
+wavecode_1_g=0.920
+wavecode_1_b=1.000
+wavecode_1_a=0.750
+wave_1_per_point1=idx = sample * 512;
+wave_1_per_point2=phi = idx * 2.3999632 + 3.1415926 - q1 * 0.85;
+wave_1_per_point3=cth = 1.0 - 2.0 * ((idx + 0.25) / 512.0);
+wave_1_per_point4=sth = sqrt(max(0.0, 1.0 - cth * cth));
+wave_1_per_point5=cph = cos(phi);
+wave_1_per_point6=sph = sin(phi);
+wave_1_per_point7=ang0 = cth;
+wave_1_per_point8=ang1 = 0.5 * (3.0 * cth * cth - 1.0);
+wave_1_per_point9=ang2 = 2.0 * sth * cth * cph;
+wave_1_per_point10=ang3 = 0.5 * cth * (5.0 * cth * cth - 3.0);
+wave_1_per_point11=psi_w = q10 * ang0 + q11 * ang1 + q12 * ang2 + q13 * ang3;
+wave_1_per_point12=lobe = abs(psi_w);
+wave_1_per_point13=r_shell = q10 * 0.42 + q11 * 0.44 + q12 * 0.44 + q13 * 0.46;
+wave_1_per_point14=rad3 = (0.04 + r_shell * pow(min(1.0, lobe * 1.15), 0.72)) * (1.0 + 0.05 * q5);
+wave_1_per_point15=px = rad3 * sth * cph;
+wave_1_per_point16=py = rad3 * cth;
+wave_1_per_point17=pz = rad3 * sth * sph;
+wave_1_per_point18=rx = px * q2 - pz * q3;
+wave_1_per_point19=rz = px * q3 + pz * q2;
+wave_1_per_point20=ry = py * q4 - rz * q8;
+wave_1_per_point21=x = 0.5 + 0.5 * rx / (q30 * q31);
+wave_1_per_point22=y = 0.5 - 0.5 * ry / q31;
+wave_1_per_point23=sgn = above(psi_w, 0);
+wave_1_per_point24=r = if(sgn, 0.30, 1.00);
+wave_1_per_point25=g = if(sgn, 0.92, 0.48);
+wave_1_per_point26=b = if(sgn, 1.00, 0.85);
+wave_1_per_point27=a = min(1.0, max(0.0, 0.68 * above(lobe, 0.05) * pow(min(1.0, lobe * 2.2), 0.65)));
+per_frame_init_1=has_t0 = 0; t0 = 0;
+per_frame_1=t0 = if(has_t0, t0, time); has_t0 = 1;
+per_frame_2=t = max(0.0, time - t0);
+per_frame_3=aud = min(1.8, (bass_att + mid_att + treb_att) * 0.333);
+per_frame_4=q5 = min(1.5, bass_att * 0.45);
+per_frame_5=q6 = min(1.5, mid_att * 0.45);
+per_frame_6=q7 = min(1.5, treb_att * 0.45);
+per_frame_7=yaw = t * 0.38 + q6 * 0.12;
+per_frame_8=pitch = 0.42 + 0.28 * sin(t * 0.23);
+per_frame_9=q1 = t;
+per_frame_10=q2 = cos(yaw);
+per_frame_11=q3 = sin(yaw);
+per_frame_12=q4 = cos(pitch);
+per_frame_13=q8 = sin(pitch);
+per_frame_14=q30 = aspectx;
+per_frame_15=q31 = aspecty;
+per_frame_16=cyc = t * 0.14;
+per_frame_17=w0 = pow(max(0.0, cos((cyc - 0.00) * 1.5707963)), 4.0);
+per_frame_18=w1 = pow(max(0.0, cos((cyc - 1.00) * 1.5707963)), 4.0);
+per_frame_19=w2 = pow(max(0.0, cos((cyc - 2.00) * 1.5707963)), 4.0);
+per_frame_20=w3 = pow(max(0.0, cos((cyc - 3.00) * 1.5707963)), 4.0);
+per_frame_21=wsum = max(0.001, w0 + w1 + w2 + w3);
+per_frame_22=q10 = w0 / wsum;
+per_frame_23=q11 = w1 / wsum;
+per_frame_24=q12 = w2 / wsum;
+per_frame_25=q13 = w3 / wsum;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    ret = max(float3(0.0, 0.0, 0.0), GetPixel(uv) * 0.86 - (1.5 / 255.0));
+warp_4=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    // Normalized circular coordinates: |p| = 1.0 touches top/bottom viewport edges
+comp_4=`    float2 p = (uv - 0.5) * 2.0 * aspect.xy * aspect.w;
+comp_5=`    float cy = q2;
+comp_6=`    float sy = q3;
+comp_7=`    float cp = q4;
+comp_8=`    float sp = q8;
+comp_9=`    float r_outer = 0.80;
+comp_10=`    float p_rad = length(p);
+comp_11=`    float3 accum = float3(0.0, 0.0, 0.0);
+comp_12=`    if (p_rad < r_outer)
+comp_13=`    {
+comp_14=`        float breathe = 1.0 / (1.0 + 0.05 * q5);
+comp_15=`        float stepSize = 0.065;
+comp_16=`        for (int i = -12; i <= 12; i++)
+comp_17=`        {
+comp_18=`            float z = i * stepSize;
+comp_19=`            float y1 = p.y * cp + z * sp;
+comp_20=`            float z1 = -p.y * sp + z * cp;
+comp_21=`            float x2 = p.x * cy + z1 * sy;
+comp_22=`            float z2 = -p.x * sy + z1 * cy;
+comp_23=`            float3 pos = float3(x2, y1, z2) * breathe;
+comp_24=`            float r3 = length(pos);
+comp_25=`            if (r3 < r_outer)
+comp_26=`            {
+comp_27=`                float inv_r = 1.0 / (r3 + 0.0001);
+comp_28=`                float cth = pos.y * inv_r;
+comp_29=`                float sth = sqrt(max(0.0, 1.0 - cth * cth));
+comp_30=`                float cph = pos.x / (length(pos.xz) + 0.0001);
+comp_31=`                // Per-orbital radial scales normalized so all 4 peak at r3 ~ 0.30..0.35 with unit amplitude
+comp_32=`                float u0 = r3 / 0.30;
+comp_33=`                float psi_2pz = (u0 * exp(1.0 - u0)) * cth;
+comp_34=`                float u1 = (r3 / 0.33) * 2.0;
+comp_35=`                float psi_3dz2 = (0.25 * u1 * u1 * exp(2.0 - u1)) * (0.5 * (3.0 * cth * cth - 1.0));
+comp_36=`                float u2 = (r3 / 0.33) * 2.0;
+comp_37=`                float psi_3dxz = (0.25 * u2 * u2 * exp(2.0 - u2)) * (2.0 * sth * cth * cph);
+comp_38=`                float u3 = (r3 / 0.35) * 3.0;
+comp_39=`                float psi_4fz3 = ((u3 * u3 * u3 / 27.0) * exp(3.0 - u3)) * (0.5 * cth * (5.0 * cth * cth - 3.0));
+comp_40=`                float psi = q10 * psi_2pz + q11 * psi_3dz2 + q12 * psi_3dxz + q13 * psi_4fz3;
+comp_41=`                float prob = psi * psi;
+comp_42=`                // C^2 smooth spherical rolloff reaching exact 0.0 at fixed r_outer = 0.80
+comp_43=`                float edge = 1.0 - smoothstep(0.32, r_outer, r3);
+comp_44=`                float softEnv = edge * edge;
+comp_45=`                float3 colPos = float3(0.10, 0.72, 1.00);
+comp_46=`                float3 colNeg = float3(1.00, 0.28, 0.62);
+comp_47=`                float3 phaseCol = (psi >= 0.0) ? colPos : colNeg;
+comp_48=`                accum += phaseCol * prob * softEnv * 0.22;
+comp_49=`            }
+comp_50=`        }
+comp_51=`    }
+comp_52=`    // Nucleus reduced by 25% in radius (90 / 0.75^2 = 160), same peak brightness and soft fall-off
+comp_53=`    float nucEnv = 1.0 - smoothstep(0.12, 0.27, p_rad);
+comp_54=`    float nuc = exp(-dot(p, p) * 160.0) * nucEnv * nucEnv * (0.85 + 0.25 * q7);
+comp_55=`    accum += float3(0.95, 0.98, 1.00) * nuc;
+comp_56=`    float trailMask = 1.0 - smoothstep(0.68, 0.84, p_rad);
+comp_57=`    float3 trails = (GetPixel(uv) + max(float3(0.0, 0.0, 0.0), GetBlur1(uv) - blur1_min) * 0.65) * trailMask * trailMask;
+comp_58=`    ret = accum + trails * 0.90;
+comp_59=`    ret = 1.0 - exp(-ret * 1.40);
+comp_60=`}
