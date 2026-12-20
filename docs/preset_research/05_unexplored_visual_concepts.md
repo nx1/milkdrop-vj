@@ -183,6 +183,48 @@ Every concept below obeys five canonical design principles established from live
 
 ---
 
+## Domain VI — 3D Volumetric Fractals & Negative-Space Architecture *(Curated User Additions)*
+
+Four novel, visually distinct 3D raymarched fractal concepts selected from the user's 10-idea shortlist (prioritizing volumetric transparency, figure-ground inversion, musical parameter bifurcations, and organic morphology; skipping orthographic projection illusions and zoom-corridor motifs based on Domain V live feedback).
+
+### 16. Glass-Volumetric Mandelbox Internal Anatomy (`nx1_glass_mandelbox`)
+- **The Idea:** Instead of rendering a Mandelbox as an opaque clay solid that hides its interior, treat the fractal as a **translucent, refractive glass volume**. Rays march *through* the fractal medium using Beer-Lambert light absorption and accumulated internal fold scattering, revealing glowing nested chambers and hidden geometric anatomy normally occluded by opaque surfaces.
+- **Audio & Frequency Split:**
+  - **Low:** Modulates effective refractive bend and glass breathing scale on bass kicks.
+  - **Mid:** Shifts internal light-absorption color chemistry (abyssal teal $\leftrightarrow$ deep amethyst / charcoal).
+  - **High:** Sparks crisp internal specular glints along sharp nested fold planes.
+- **16 / 32 / 64-Beat Cycle:** 64-beat anatomical depth-slice tour (16 beats per internal clipping/refraction layer, smoothly gliding from outer shell into deep core chambers and back).
+- **Engine Implementation:** Pure `comp` volumetric raymarching (fixed step budget tuned for `< 1.8 ms` GPU, zero 8-bit `warp` precision dependency).
+
+### 17. Apollonian Foam Cathedral Negative Space (`nx1_apollonian_cathedral`)
+- **The Idea:** Classic **figure-ground inversion** of an infinite 3D Apollonian sphere packing. Instead of rendering solid spheres, the raymarcher carves out the spheres and illuminates the soaring, gothic **cathedral vaults formed by the negative-space voids** between them — dark obsidian void framed by deep amethyst, smoked antique gold, and glacier-cyan tangency seams.
+- **Audio & Frequency Split:**
+  - **Low:** Modulates sphere-inversion fold density so the vaulted negative-space chambers breathe open and closed on kicks.
+  - **Mid:** Sweeps negative-space illumination temperature between moody antique gold and deep nocturnal purple.
+  - **High:** Fires pinpoint specular glints strictly at the tangent contact points where spheres kiss.
+- **16 / 32 / 64-Beat Cycle:** 64-beat architectural tour smoothly switching between three Apollonian inversion variants every 16–32 beats.
+- **Engine Implementation:** Pure `comp` analytical Apollonian SDF raymarching (`~0.8–1.2 ms` estimated GPU, zero `warp` risk).
+
+### 18. Mandelbox Fold-Constant Phase Transition (`nx1_mandelbox_bifurcation`)
+- **The Idea:** Uses the Mandelbox mathematical fold parameters (`scale` and `minRadius`) directly as **musical phase-transition controls**. Smoothly interpolating across bifurcation thresholds transforms a single 3D world in front of the viewer through four distinct states of matter — **solid architectural monolith $\to$ porous coral lattice $\to$ delicate filamentous web $\to$ skeletal void** — without ever hard-cutting.
+- **Audio & Frequency Split:**
+  - **Low:** Drives fold-constant interpolation; heavy drops push across critical bifurcation edges with restrained dark atmospheric washes.
+  - **Mid:** Controls structural folding velocity and internal ambient-occlusion tinting.
+  - **High:** Ignites fine crystalline structure bursts right at the porous-to-filamentous critical points.
+- **16 / 32 / 64-Beat Cycle:** 64 beats step smoothly across 4 curated fold-constant worlds (16 beats per phase state), or 128-beat full macro-arc.
+- **Engine Implementation:** Pure `comp` animated-parameter Mandelbox SDF raymarcher (`~1.1–1.5 ms` estimated GPU).
+
+### 19. Mandelbulb Power-8 Deep-Sea Organism (`nx1_mandelbulb_organism`)
+- **The Idea:** Reimagines the Power-8 Mandelbulb not as a cold math sculpture, but as a **living, breathing bioluminescent abyssal creature**. Uses smooth organic lobe respiration, subsurface-scattering-style vein illumination (dark oxblood / wine-magenta body vs. midnight-indigo and bioluminescent cyan-viridian pulsing veins), and delicate micro-ripples across its lobes.
+- **Audio & Frequency Split:**
+  - **Low:** Drives slow organic respiration (subtle `0.85 -> 1.15` lobe expansion & contraction synchronized to bass weight).
+  - **Mid:** Controls subsurface bioluminescent vein glow threading through the fractal crevices.
+  - **High:** Sends fine shimmering acoustic ripples across the outer lobe surfaces.
+- **16 / 32 / 64-Beat Cycle:** 64-beat respiration, power-morph (`p = 6 -> 8 -> 10 -> 8`), and slow orbital inspection cycle.
+- **Engine Implementation:** Pure `comp` Power-8 Mandelbulb SDF raymarcher with orbit-trap subsurface vein coloring (`~1.2–1.6 ms` estimated GPU).
+
+---
+
 ## Summary & Feasibility Matrix (Pick Your First 2–3 to Prototype)
 
 | # | Concept | Domain | Core Engine Path | 8-Bit Risk | Needs Trap #13 Checks First? | Est. GPU Cost* |
@@ -202,6 +244,10 @@ Every concept below obeys five canonical design principles established from live
 | **13** | Multistable Necker Ambiguity | Psych | `gmegabuf` + `wave` + `comp` | None | Yes (wave+comp) | Very Low (`~0.6 ms`) |
 | **14** | Coherent-Motion Point-Light | Psych | `gmegabuf` + `wave` | None | Yes (wave+comp) | Very Low (`~0.6 ms`) |
 | **15** | Predictive-Coding Error Field | Psych | Stage 2 FFT + `gmegabuf` + `comp` | None | **No** (pure `comp`) | Very Low (`~0.6 ms`) |
+| **16** | Glass-Volumetric Mandelbox | 3D Fractals | Pure `comp` volumetric raymarching | None | **No** (pure `comp`) | Medium (`~1.5 ms`) |
+| **17** | Apollonian Foam Cathedral | 3D Fractals | Pure `comp` negative-space SDF | None | **No** (pure `comp`) | Low (`~0.9 ms`) |
+| **18** | Mandelbox Fold Phase Transition | 3D Fractals | Pure `comp` animated-fold SDF | None | **No** (pure `comp`) | Medium (`~1.3 ms`) |
+| **19** | Mandelbulb Deep-Sea Organism | 3D Fractals | Pure `comp` Power-8 SDF + orbit trap | None | **No** (pure `comp`) | Medium (`~1.3 ms`) |
 
 *\*Estimated GPU times are unmeasured hypotheses until timed via `GL_TIME_ELAPSED` with VSync OFF (provisional, laptop-limited).*
 

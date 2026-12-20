@@ -492,3 +492,303 @@ All metrics are computed on `1280×720` 8-bit RGB (`0..255`) read from FBO `0` a
   - **Real music (`Shelter@60s`, `12.21 s`, `59.7 FPS`, `1280×720`, `pcm_ratio = 0.9983`, `171.6 MB` RAM):** `49.6%` pure black between washes (`67.8%` near-black), dark washes peaked at `corner_rgb = (0, 8, 3)` (`luma = 0.0233` deep green) and `(0, 3, 13)` (`luma = 0.0121` midnight blue) (`docs/preset_research/images/lagrange_trojans_v1_music_sheet.png`).
   - **Non-16:9 aspects:** `4:3` (`960×720`, `42.4%` black / `78.8%` near-black, `0` GL errors) and `1:1` (`720×720`, `32.7%` black / `72.9%` near-black, `0` GL errors).
   - **GPU timing (VSync OFF, `GL_TIME_ELAPSED`, *provisional, laptop-limited*, `117.5 MB` RAM):** **`mean = 0.931 ms`**, **`p95 = 1.351 ms`**, `min = 0.811 ms`, `max = 5.034 ms` (`n = 503`, `167.4 FPS`).
+
+---
+
+## Entry 13 — 2026-12-20: Domain I, Idea 3 — Schwarzschild Photon Ring & Shapiro Echoes (`nx1_photon_ring_v0.milk`)
+
+- **Generator:** `tools/preset_editor/scripts/build_photon_ring.py` (`--out-dir`, `--out-name`).
+- **Output:** `tools/preset_editor/wip/nx1_photon_ring_v0.milk` copied verbatim to `presets/custom/nx1_photon_ring_v0.milk` (`368` lines).
+- **Architecture:**
+  - **Exact Schwarzschild null-geodesic ray tracer in `comp` ($M=1, r_s=2, r_{\text{ph}}=3, b_c=3\sqrt{3}\approx 5.19615$):** 48-step adaptive velocity-Verlet integrator solving the exact Cartesian Binet null-geodesic force $\mathbf{a} = -3 h^2 \mathbf{x}/|\mathbf{x}|^5$ with un-normalized velocity so specific angular momentum $h = |\mathbf{x} \times \mathbf{v}|$ is conserved to sub-percent precision (verified critical impact parameter matches $3\sqrt{3}$). Pure `comp` shader (`warp` outputs exact `#000000`, zero 8-bit feedback artifacts or `b1n` fog).
+  - **Spotless `#000000` event horizon shadow:** Captured rays (`r < 2.12` or trapped inside $r < 3.6$) render exact `(0, 0, 0)` even during dark atmospheric washes.
+  - **Primary ($n=0$) & secondary ($n=1$) equatorial plane crossings:** Linearly interpolated `y = 0` plane intersections render both the direct accretion sheet and the gravitationally lensed top/bottom backside arches wrapping around the shadow, paired with a razor-sharp $n=1$ photon-ring caustic at $b_c = 5.19615$ modulated by Low-band lensing shimmer.
+  - **Relativistic Doppler beaming & Keplerian shear:** Seam-free `cos/sin` 3D `sampler_noisevol_hq` spiral shear ($\Omega \propto r^{-3/2}$) driven by Mid bands, beamed into cold deep-slate / arctic steel-blue on the approaching left limb and dark smoldering oxblood crimson on the receding right limb.
+  - **True half-beat Shapiro echoes:** 128-slot (`20 ms`/slot) Treble flare ring buffer in `gmegabuf(500..627)` drives 3 orbiting hot-spots on the primary crossing (`n = 0`) at live time `t`, and displays their gravitationally lensed secondary Shapiro echo on the `n = 1` crossing and opposite side of the photon ring half a beat (`0.5 * beat_period`) later.
+  - **64-beat inclination sweep & dark washes:** Smoothly tilts observer inclination from `8°` (face-on concentric Einstein rings) to `84°` (edge-on Gargantua lensed arches) and back over 64 beats, with `±13°` 32-beat roll and restrained dark washes (dark oxblood crimson, midnight slate-blue, deep iron-burgundy, cold abyssal slate; `corner_luma <= 0.0070`, `0.0` in silence, zero white/pink).
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):**
+  - **64-beat inclination cycle (`28.01 s` silence, `60.1 FPS`, `pcm_ratio = 0.9991`, `176.5 MB` RAM):** `47.5%–82.1%` pure black, `corner = (0, 0, 0)` and `shadow_ctr = (0, 0, 0)` on all 8 frames (`docs/preset_research/images/photon_ring_v0_64beat_cycle.png`).
+  - **Real music (`Shelter@60s`, `12.22 s`, `60.1 FPS`, `1280×720`, `pcm_ratio = 0.9980`, `171.5 MB` RAM):** `50.6%–78.8%` pure black between washes, dark washes peaked at `corner = (8, 0, 1)` (`luma = 0.0070` dark oxblood) and `(0, 1, 4)` (`luma = 0.0039` midnight blue), `shadow_ctr = (0, 0, 0)` on all 8 frames (`docs/preset_research/images/photon_ring_v0_music_sheet.png`).
+  - **Non-16:9 aspects:** `4:3` (`960×720`, `61.9%` black, `0` GL errors, `98.9 MB` RAM) and `1:1` (`720×720`, `57.5%` black, `0` GL errors, `97.2 MB` RAM).
+  - **GPU timing (VSync OFF, `GL_TIME_ELAPSED`, *provisional, laptop-limited*, `116.3 MB` RAM):** **`mean = 1.554 ms`**, **`p95 = 2.108 ms`**, `min = 1.431 ms`, `max = 3.119 ms` (`n = 1,135`, `377.9 FPS`).
+
+### Schwarzschild Photon Ring v1 (`presets/custom/nx1_photon_ring_v1.milk`, `build_photon_ring_v1.py`)
+- **Upgrades based on user feedback (flamelike accretion disk, richer orbiting structures, upgraded background stars, creative experimentation):**
+  - **Volumetric relativistic plasma flames:** Integrated directly along the 48-step curved Schwarzschild geodesic within `|y| < 2.2` using low-frequency smooth 3D-noise curl advection (`sampler_noisevol_hq`), forming velvety blue-plasma electric fire tongues on the approaching left limb and volcanic crimson-ember solar flames on the receding right limb that surge higher on Low kicks.
+  - **3 Tidally Disrupted Star Ribbons (replacing the 3 round spots):** Spaghettified braided spiral plasma arcs with shocked leading cores stretching across the Doppler-beamed disk (`n = 0`) and replaying as half-beat delayed Shapiro-echo ribbons on the `n = 1` crossing and opposite side of the photon ring.
+  - **Subtle twisted polar synchrotron vortices:** Translucent double-helix dark-sapphire/crimson plasma streams emerging along the `±Y` polar axis on Mid & Low-kick swells while preserving the `#000000` event horizon shadow.
+  - **Upgraded gravitationally lensed cosmos:** Dual distant blue & crimson background quasars that split and wrap into glowing JWST-style Einstein-ring tangential arcs around the shadow over 64 beats; two layers of crisp 4-point diffraction-spiked stars (colored by stellar temperature) that bend into gravitational arcs near $b_c$; domain-warped dark galactic dust ribbons; and an expanding Low-kick spacetime lensing ripple.
+- **Verification (`450` lines, `0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):**
+  - **64-beat cycle (`28.02 s` silence, `60.0 FPS`, `pcm_ratio = 0.9990`, `276.4 MB` RAM):** `29.9%–39.5%` pure black (`50.1%` near-black), `corner = (0, 0, 0)` on all 8 frames (`docs/preset_research/images/photon_ring_v1_64beat_cycle.png`).
+  - **Real music (`Shelter@60s`, `12.22 s`, `60.0 FPS`, `pcm_ratio = 0.9977`, `200.9 MB` RAM):** dark washes peaked at `corner = (10, 0, 1)` (`luma = 0.0086` dark oxblood) and `(0, 0, 3)` (`luma = 0.0008` midnight blue), zero white/pink flashes (`docs/preset_research/images/photon_ring_v1_music_sheet.png`).
+  - **Non-16:9 aspects:** `4:3` (`960×720`, `0` GL errors) and `1:1` (`720×720`, `0` GL errors).
+  - **GPU timing (VSync OFF, `GL_TIME_ELAPSED`, *provisional, laptop-limited*, `117.5 MB` RAM):** **`mean = 2.438 ms`**, **`p95 = 3.082 ms`**, `min = 2.256 ms`, `max = 5.171 ms` (`n = 844`, `280.9 FPS`).
+
+---
+
+## Entry 14 — 2026-12-20: Domain III, Idea 7 — Chladni Nodal Topography & Migrating Sand Grains (`nx1_chladni_nodal_v0.milk`)
+
+- **Generator:** `tools/preset_editor/scripts/build_chladni_nodal.py` (`--out-dir`, `--out-name`).
+- **Output:** `tools/preset_editor/wip/nx1_chladni_nodal_v0.milk` copied verbatim to `presets/custom/nx1_chladni_nodal_v0.milk` (`360` lines).
+- **Architecture:**
+  - **Analytical 2D Helmholtz eigenmodes (`comp` & `per_frame`):** Evaluates $u(x,y) = a\cos(m\pi x)\cos(n\pi y) + b\cos(n\pi x)\cos(m\pi y)$ plus a Mid-driven secondary harmonic $(m+2, n+1)$ inside a circular obsidian plate (`R_plate = 0.84`) fading cleanly to exact `#000000` outer void. Zero 8-bit PDE risk.
+  - **64-beat curated eigenmode ladder:** Steps `(2,3) -> (3,5) -> (4,7) -> (5,8)` every 16 beats with a smooth 2.5-beat crossfade (`beats 13.5..16.0`) and graceful 90° plate precession over 64 beats.
+  - **1,024 physical migrating Chladni sand grains (`wavecode_0` + `wavecode_1`, `gmegabuf(400..2959)`):** 512 master grains integrate exact analytical gradient descent on $V = \frac{1}{2}u^2$ (`-u * grad(u) / |grad(u)|`) plus acoustic antinode bounce (`(|u| * 3.8 + |u|^2 * 5.0) * agit`) that kicks grains off flat `grad(u) = 0` hilltops and settles them onto exact `u = 0` nodal ridges (aligned to `<= 1 px` via verified Trap #13 coordinates); 512 fine companion micro-grains double ridge density when settled and burst into shimmering clouds on Treble hits.
+  - **4-band frequency split & topography:** Low controls mode mixing ratio $a/b$ and pulses smoldering dark-oxblood tints in negative-phase antinode pockets (`u < 0`); Mid drives harmonic distortion and standing-wave 3D specular relief shading; Treble controls acoustic grain agitation; 16-beat dark washes (`corner_luma <= 0.0216`, `0.0` in silence, zero white/pink).
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):**
+  - **64-beat eigenmode cycle (`28.02 s` silence, `60.1 FPS`, `pcm_ratio = 0.9992`, `177.1 MB` RAM):** `68.6%–71.0%` pure black, `corner = (0, 0, 0)` on all 8 frames (`docs/preset_research/images/chladni_nodal_v0_64beat_cycle.png`).
+  - **Real music (`Shelter@60s`, `12.22 s`, `60.1 FPS`, `1280×720`, `pcm_ratio = 0.9983`, `171.4 MB` RAM):** `65.2%–65.9%` pure black between washes; dark washes peaked at `corner = (0, 7, 7)` (`luma = 0.0216` deep teal) and `(0, 0, 3)` (`luma = 0.0008` midnight slate) (`docs/preset_research/images/chladni_nodal_v0_music_sheet.png`).
+  - **Non-16:9 aspects:** `4:3` (`960×720`, `60.6%` black, `0` GL errors) and `1:1` (`720×720`, `47.5%` black, `0` GL errors).
+  - **GPU timing (VSync OFF, `GL_TIME_ELAPSED`, *provisional, laptop-limited*, `116.2 MB` RAM):** **`mean = 0.714 ms`**, **`p95 = 0.994 ms`**, `min = 0.506 ms`, `max = 2.787 ms` (`n = 632`, `210.1 FPS`).
+
+### Chladni Nodal v1 — Full-Screen Non-Euclidean Emerald & Violet Cathedral (`presets/custom/nx1_chladni_nodal_v1.milk`, `build_chladni_nodal_v1.py`)
+- **Complete artistic & mathematical reinvention based on user feedback + inspection of user's top favorites (`martin - another kind of groove`, `Flexi - going processing nz`, `suksma - septop`):**
+  - **Removed circular plate:** Flows organically edge-to-edge across the full 16:9 widescreen canvas with deep `#000000` obsidian troughs carved between luminous filaments.
+  - **4 Non-Euclidean Conformal Worlds over 64 beats (smooth 3-beat crossfade every 16 beats):** (0) branch-cut-free smooth bipolar electrostatic dipole field, (1) hyperbolic radial inversion labyrinth, (2) 6-fold dihedral log-polar Gothic kaleidoscope, (3) complex Joukowski saddle-petal fold (`0.38*z^2 + 0.34/z`), layered with Mid-driven 3D curl-noise domain warping (`sampler_noisevol_hq`).
+  - **Venom emerald & deep royal-ultraviolet palette:** Bioluminescent emerald-jade primary nodal glass filaments, deep velvet royal-violet antinode basins surging on Low kicks, `suksma`-style 3D liquid-silk specular normal relief, and dark ultraviolet/forest-emerald washes (`0.0` in silence, zero white/pink flashes).
+  - **128 full-screen Hamiltonian contour-surfing streamers (`wavecode_0`) + 512 Treble acoustic spores (`wavecode_1`):** Combines gradient descent onto wave valleys with perpendicular curl flow so emerald & violet calligraphy ribbons weave edge-to-edge through a `Flexi`/`shifter`-style blur-gradient refraction lens and 4-tap `GetPixel` liquid-silk `warp` wake.
+- **Verification (`393` lines, `0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):**
+  - **64-beat 4-world cycle (`28.02 s` silence, `60.0 FPS`, `pcm_ratio = 0.9992`, `177.8 MB` RAM):** `15.3%–21.7%` pure black obsidian troughs (`34.8%` near-black, `mean_luma = 0.0747`) (`docs/preset_research/images/chladni_nodal_v1_64beat_cycle.png`).
+  - **Real music (`Shelter@60s`, `12.21 s`, `60.1 FPS`, `1280×720`, `pcm_ratio = 0.9982`, `173.5 MB` RAM):** `mean_luma = 0.1312`, saturated emerald & royal violet without white/pink blowout (`docs/preset_research/images/chladni_nodal_v1_music_sheet.png`).
+  - **Non-16:9 aspects:** `4:3` (`960×720`, `0` GL errors) and `1:1` (`720×720`, `0` GL errors).
+  - **GPU timing (VSync OFF, `GL_TIME_ELAPSED`, *provisional, laptop-limited*, `117.0 MB` RAM):** **`mean = 0.855 ms`**, **`p95 = 0.899 ms`**, `min = 0.808 ms`, `max = 2.990 ms` (`n = 845`, `281.4 FPS`).
+
+---
+
+## Entry 15 — 2026-12-20: Domain II Complete (v0 Trio — Higher-Dimensional Math & Topology)
+
+All three Domain II `v0` presets were built, visually inspected, verified (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`, `16:9` / `4:3` / `1:1`), and deployed with matching SHA-256 to `presets/custom/`.
+
+### 1. Idea 4 — 4D Clifford Torus & Isoclinic Hopf Unfolding (`presets/custom/nx1_clifford_hopf_4d_v0.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_clifford_hopf_4d.py` (`339` lines, SHA-256 `984CD56C04E8F5903999FD18442077952EE085FC935B6A0CE3815BD5CA9BC480`).
+- **Math & Architecture:** 8 Hopf torus-knot fibers (`wavecode_0`, `512` pts) + 8 distinct linked conjugate Villarceau circles (`wavecode_1`, `512` pts) on $S^3 \subset \mathbb{R}^4$, undergoing true 4D isoclinic double rotation in orthogonal $(x,w)$ and $(y,z)$ planes with smooth $S^3 \to \mathbb{R}^3$ stereographic projection (`st_d = max(0.45, 1.48 - w1)`). Smoothly morphs `(2,3) -> (3,5) -> (5,8) -> (1,1)` on $S^3$ every 16 beats over 64 beats; Low drives $(x,w)$ inversion speed, Mid modulates Clifford aspect angle $\eta$, Treble fires crossing glints. Deep sapphire-indigo & glacier-teal palette with chromatic blur-gradient glass refraction in `comp`.
+- **Verification:** Silence 28 s (`74.4%–82.6%` black, `corner = (0,0,0)`), Music 12.2 s (`47.0%–67.9%` black between washes, `corner_luma <= 0.0053`), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.801 ms`**, `p95 = 1.130 ms` (`n = 627`, `208.7 FPS`). Sheets: `docs/preset_research/images/clifford_hopf_4d_v0_{64beat_cycle,music_sheet}.png`.
+
+### 2. Idea 5 — Hyperbolic Poincaré Disk Tessellation & Horocyclic Flow (`presets/custom/nx1_poincare_tiling_v0.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_poincare_tiling.py` (`300` lines, SHA-256 `A08A0E1B8F06D0E3C94E7096FF00B6055777BB7858A95A6A8AEEEA944C6AD84D`).
+- **Math & Architecture:** Pure analytical `comp` shader (`warp = 0`) computing exact isometric Möbius geodesic translations ($z \mapsto (z-a)/(1-\bar{a}z)$ driven by Low) followed by 20 exact Coxeter `(2, p, q)` circle inversions with accumulated conformal scale compensation so edges remain razor-sharp to infinite depth at $|z| \to 1$. Smoothly morphs `{7,3} -> {5,4} -> {8,3} -> {6,4}` across 64 beats (`R = sin(pi/p)/sqrt(cos^2(pi/q)-sin^2(pi/p))`), with dual-graph obsidian-emerald / charcoal vaulted shading and exact Poisson-kernel horocyclic phase waves driven by Treble.
+- **Verification:** Silence 28 s (`60.7%` black, `corner = (0,0,0)`), Music 12.2 s (`49.6%–57.9%` black between washes, `corner_luma <= 0.0177`), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.363 ms`**, `p95 = 0.485 ms` (`n = 2,174`, `723.9 FPS`). Sheets: `docs/preset_research/images/poincare_tiling_v0_{64beat_cycle,music_sheet}.png`.
+
+### 3. Idea 6 — Calabi-Yau Quintic Cross-Section (`presets/custom/nx1_calabi_yau_slice_v0.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_calabi_yau_slice.py` (`367` lines).
+- **Math & Architecture:** Exact Riemann-branch parameterization of $z_1^n + z_2^n = 1$ in $\mathbb{C}^2$ across 16 $u$-ribs (`wavecode_0`, dark-teal/glacier-slate) and 16 orthogonal $v$-ribs (`wavecode_1`, smoked ochre/golden-slate), projected via Low-driven 4D phase angle $\alpha$ (`Z = cos(a)*Im(z1) + sin(a)*Im(z2)`). Steps smoothly through $n = 3 \to 4 \to 5 \to 6$ every 16 beats via smooth amplitude crossfade through `#000000`, paired with analytical $n$-fold complex branch-cut interference caustics (`z^n - e^(i*alpha) = 0`) and smoked-glass blur-gradient refraction in `comp`.
+- **Verification:** Silence 28 s (`74.0%–86.2%` black, `corner = (0,0,0)`), Music 12.2 s (`64.7%–73.6%` black between washes, `corner_luma <= 0.0188`), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.655 ms`**, `p95 = 1.077 ms` (`n = 584`, `194.4 FPS`). Sheets: `docs/preset_research/images/calabi_yau_slice_v0_{64beat_cycle,music_sheet}.png`.
+
+### 4. Domain II v1 Upgrades (`clifford_hopf_4d_v1` & `calabi_yau_slice_v1`; `poincare_tiling` left at v0)
+- **`presets/custom/nx1_clifford_hopf_4d_v1.milk`** (`build_clifford_hopf_4d_v1.py`, `381` lines, SHA-256 `DA6BB9B2D344EA7EE19D8F43C9E107ADCEB9E1F084872CA0ACF9C964D520B07D`):
+  - Lifts every background pixel inverse-stereographically onto $S^3 \subset \mathbb{R}^4$, applies the exact same 4D isoclinic double rotation (`q17..q20`) as the foreground Clifford Torus, and projects via the exact Hopf map $\pi: S^3 \to S^2$ so the entire dark ultraviolet / glacier-cyan 4D hyperspace portal turns inside-out in lockstep with the foreground torus; adds 4D hyperspherical Low-kick shockwaves, twinkling 4D stars, and iridescent chromatic prism refraction.
+  - **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** Silence 28 s (`38.1%–48.4%` pure black, `69.3%` near-black, `corner = (0,0,0)`), Music 12.2 s (`mean_luma = 0.1382`, `corner_luma <= 0.0031`), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.826 ms`**, `p95 = 1.385 ms` (`n = 613`, `203.9 FPS`). Sheets: `docs/preset_research/images/clifford_hopf_4d_v1_{64beat_cycle,music_sheet}.png`.
+- **`presets/custom/nx1_calabi_yau_slice_v1.milk`** (`build_calabi_yau_slice_v1.py`, `384` lines):
+  - Expands the background into a full-screen edge-to-edge complex rational Calabi-Yau modular surface $w(z) = (z^n - e^{i\alpha})/(z^n + e^{-i\alpha})$ domain-warped by smooth 3D curl noise (`sampler_noisevol_hq`), rendering molten-gold equipotential ribs, dark verdigris holomorphic streamlines, and $n$ orbiting singular branch-point vortex rings; pairs with a larger (`q16 = 0.66`) verdigris-emerald & molten-gold 3D Calabi-Yau chandelier refracting through double-offset prismatic smoked glass and an $n$-fold symmetric `warp` swirl.
+  - **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** Silence 28 s (`11.6%–23.4%` pure black, `53.8%` near-black, `mean_luma = 0.0503`), Music 12.2 s (`mean_luma = 0.1697`), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.731 ms`**, `p95 = 1.284 ms` (`n = 579`, `192.5 FPS`). Sheets: `docs/preset_research/images/calabi_yau_slice_v1_{64beat_cycle,music_sheet}.png`.
+
+---
+
+## Entry 16 — 2026-12-20: Domain III Ideas 8 & 9 (v0 — Kuramoto Chimera & Faraday Pilot-Wave)
+
+Both remaining Domain III `v0` presets were built, visually inspected, tuned for high-contrast dark-void fidelity, verified (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`, `16:9` / `4:3` / `1:1`), and deployed with matching SHA-256 to `presets/custom/`.
+
+### 1. Idea 8 — Kuramoto-Sakaguchi Chimera Ring (`presets/custom/nx1_kuramoto_chimera_v0.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_kuramoto_chimera.py` (`337` lines, SHA-256 `5FE1B2154291E776430F70109346131C3665B6464C6D66515C53C4C42C5D69BE`).
+- **Math & Architecture:** Exact $O(N)$ nonlocal Kuramoto-Sakaguchi ring of `256` coupled phase oscillators in `gmegabuf(400..1855)` using the Abrams-Strogatz cosine coupling kernel $G(\phi) = (1 + A\cos\phi)/(2\pi)$ at critical phase lag $\alpha \approx 1.495\text{ rad}$. Twin 3D braided phase-wave ribbons (`wavecode_0`, `512` pts) + `256` oscillator beads and `256` Treble phase-slip sparks (`wavecode_1`, firing where $|\theta_{i+1}-\theta_i|$ crosses $\pi$), projected with verified Trap #13 aspect coordinates and refracted through blur-gradient liquid glass in `comp` with 4-tap `GetPixel` micro-diffusion in `warp`. Coherent locked arc renders in cold dark-teal; chaotic boiling arc renders in smoldering crimson-ember. Over 64 beats, the chimera precesses across beats 0–48, snaps into global teal lock on beats 48–58, and re-shatters on beats 58–64.
+- **Verification:** Silence 28 s (`80.4%–82.9%` pure black, `corner = (0,0,0)`, `122.4 MB` RAM), Music 12.2 s (`63.6%–72.8%` black between dark washes, `corner_luma <= 0.0121`, `171.5 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.634 ms`**, `p95 = 1.067 ms` (`n = 678`, `225.6 FPS`, `115.7 MB` RAM). Sheets: `docs/preset_research/images/kuramoto_chimera_v0_{64beat_cycle,music_sheet}.png`.
+
+### 2. Idea 9 — Faraday Pilot-Wave Walking Droplets (`presets/custom/nx1_faraday_pilot_wave_v0.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_faraday_pilot_wave.py` (`351` lines, SHA-256 `7A4C5658E8AFFF360A7D222281BA02BE5B01A3F7AD190140511DE295E851A6C8`).
+- **Math & Architecture:** Full-screen 16:9 edge-to-edge liquid-obsidian / mercury bath (no circular dish) with `8` physically coupled Couder-Fort walking droplets in `gmegabuf(400..463)` driven by the exact analytical horizontal gradient $-\nabla\sum_{j\ne i} J_0(k r_{ij})e^{-r_{ij}/\lambda_{\text{mem}}}$, Rayleigh walking-speed regulation, hydrophobic core repulsion, and smooth widescreen meniscus confinement (`xlim`, `ylim`). Droplet coordinates pass to `comp` via `q14..q29` (`q30..q32` reserved for Trap #13). `comp` superposes all 8 damped Bessel standing + traveling pilot waves and their exact 2D surface gradient $(H_x, H_y)$ to shade 3D liquid-obsidian normal relief under low grazing rim lights (`Lz = 0.34`), keeping flat nodal troughs `#000000` obsidian while constructive fringes gleam in dark petrol-blue and mercury-silver; `wavecode_0` traces 16-slot quantized orbital wake trails through 4-tap `warp` diffusion, and Treble flashes crisp cyan bounce rings at each droplet. Low drives Faraday forcing/memory length across a 32-beat memory ramp; Mid tunes bath wavenumber $k$.
+- **Verification:** Silence 28 s (`65.8%–95.6%` pure black, `corner = (0,0,0)`, `176.3 MB` RAM), Music 12.2 s (`40.0%–76.6%` black between dark petrol washes, `corner_luma <= 0.0110`, `171.7 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.717 ms`**, `p95 = 0.924 ms` (`n = 1,234`, `410.8 FPS`, `116.1 MB` RAM). Sheets: `docs/preset_research/images/faraday_pilot_wave_v0_{64beat_cycle,music_sheet}.png`.
+
+---
+
+## Entry 17 — 2026-12-20: Domain III Ideas 8 & 9 v1 Overhaul (Multi-Channel GPU PDE, Instanced Shapes, Voronoi Oil-Slick & Instrument-Specific Triggers)
+
+User review flagged that `v0` reused too many visual idioms from earlier presets (centered 3D ring on black void, blur-gradient refraction) and relaxed the pure-black background rule in favor of gloomy, atmospheric full-canvas palettes with frequency-specific color shifts and dedicated kick/snare/hi-hat triggers. A fresh random sample of 14 user favorites was inspected (`martin - frosty caves`, `shifter - mosaic mitosis`, `suksma - chemosynthetic nosferatu`, `Martin - beamer code 06h`, `Waltra - Sudden`), yielding multi-channel GPU state-buffer `warp` PDEs, instanced `shapecode_*` stamping, Difference-of-Gaussians etching, and Voronoi cellular partitioning.
+
+### Engine Discovery (`shapecode_*` vs `wavecode_*` Coordinate Mapping)
+- Confirmed visually during `faraday_pilot_wave_v1` inspection: unlike `wave_per_point` (which requires dividing `(u-0.5)` and `(v-0.5)` by `aspectx`/`aspecty`), **`shapecode_*` positions (`x, y`) map directly to raw viewport UV `(u, 1.0 - v)` with NO `aspectx`/`aspecty` division** (`x = u; y = 1.0 - v;`). Removing the `aspecty` division aligned all 8 instanced meniscus polygons to the exact pixel on top of their `comp` droplet beads.
+
+### 1. Idea 8 v1 — 2D GPU Shima-Kuramoto Spiral-Chimera PDE (`presets/custom/nx1_kuramoto_chimera_v1.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_kuramoto_chimera_v1.py` (`402` lines, SHA-256 `CE551F0C951A2A93AC54DBA72FD2F9819C56FAE663083BE554A593C45786F105`).
+- **Math & Architecture:** Drops the 1D ring entirely and runs a real continuous 2D Kuramoto-Sakaguchi phase field $\theta(x, y, t)$ on every pixel of the framebuffer (`ret.rg = 0.5 + 0.5*(cos th, sin th)` with `b1n = 0, b2n = 0` so `GetBlur1` / `GetBlur2` compute the exact unbiased nonlocal Abrams-Strogatz coupling integral $Z = G * e^{i\theta}$). Advances phase via branch-cut-free 2D vector rotation at `>= 0.08 rad/frame` (beating 8-bit quantization). `shapecode_0` (`num_inst = 8`) punches fresh phase vortices into `R,G,B` exclusively on Low kicks; `shapecode_1` (`num_inst = 36`) stamps triangular hi-hat shards exclusively into `B` (`r=0, g=0`) without disturbing the phase PDE.
+- **Gloomy Atmosphere & Instrument Layers:** Coherent ocean shifts color smoothly by dominant frequency band (Low -> abyssal pine-teal, Mid -> bruised ultraviolet-plum, High -> oxidized moss-verdigris); incoherent spiral-chimera islands boil in smoldering oxblood-crimson; **kicks** pulse molten burnt-amber iso-phase veins; **snares/mids** illuminate violet double-contour ridges; **hi-hats** crackle in electric chartreuse-gold along topological defect seams. Beats 48–56 lower phase lag $\alpha \to 0.16$ so chaotic islands melt into synchronized stormy waves before re-seeding on beat 63.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** Silence 28 s (`mean_luma = 0.0754`, `177.1 MB` RAM), Music 12.2 s (`mean_luma = 0.2823`, `173.3 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.772 ms`**, `p95 = 1.410 ms` (`n = 1,276`, `424.8 FPS`, `116.1 MB` RAM). Sheets: `docs/preset_research/images/kuramoto_chimera_v1_{64beat_cycle,music_sheet}.png`.
+
+### 2. Idea 9 v1 — Voronoi Acoustic-Cell Bath & Bismuth Oil-Slick (`presets/custom/nx1_faraday_pilot_wave_v1.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_faraday_pilot_wave_v1.py` (`375` lines, SHA-256 `55B6F65F5A545818EADDA6BD055AFDB0D74FD71636B9C4F638355D67B00C52E0`).
+- **Math & Architecture:** Partitions the full-screen 8-droplet Couder-Fort hydrodynamic bath into **live analytical Voronoi acoustic cells** (`d2 - d1` warped by local Bessel wave height) layered over a 32-beat morphing hexagonal -> octagonal Faraday superlattice and dark oxidized bismuth oil-slick thin-film iridescence. Splits the 8 walking droplets into **three frequency-assigned tribes**: droplets 0–2 (**Kick**, hexagons in `warp` R) turn their cells molten oxblood-crimson on kicks; droplets 3–5 (**Mid/Snare**, squares in `warp` G) shift between smoked ultraviolet and oxidized verdigris on snares/vocals; droplets 6–7 (**Hi-Hat**, triangles in `warp` B) shift olive-bronze while **all Voronoi borders crackle in molten copper-gold exclusively on hi-hats**. `warp` runs active Difference-of-Gaussians etching (`p0 * 1.12 - b1 * 0.24`) with per-channel decay (`R=0.90`, `G=0.87`, `B=0.78`).
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** Silence 28 s (`mean_luma = 0.0430`, `177.3 MB` RAM), Music 12.2 s (`mean_luma = 0.1596`, `168.5 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 1.000 ms`**, `p95 = 1.196 ms` (`n = 1,205`, `401.3 FPS`, `116.6 MB` RAM). Sheets: `docs/preset_research/images/faraday_pilot_wave_v1_{64beat_cycle,music_sheet}.png`.
+
+---
+
+## Entry 18 — 2026-12-20: Domain III Ideas 8 & 9 v2 Upgrades (Cohesive Purple/Viridian/Cyan/Magenta Jewel Palette + 4-Act 128-Beat Long-Term Metamorphosis)
+
+Both `v2` presets replace clashing warm/orange tones with a unified nocturnal jewel palette (**deep midnight amethyst-purple, bioluminescent viridian-emerald green, abyssal glacier-cyan, and moody dark wine-magenta** — zero bright pink/white flashes) and introduce **4 distinct structural acts across a 128-beat (~60 s) macro-cycle** with smooth 4-beat raised-cosine crossfades so both presets keep evolving past the 30-second mark. Verified with a 56-second 4-act capture (`2` frames per act), `12.2 s` real music, `4:3` & `1:1` aspects, and VSync-OFF GPU timing (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`).
+
+### 1. Idea 8 v2 — 4-Act Topological Kuramoto Metamorphosis (`presets/custom/nx1_kuramoto_chimera_v2.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_kuramoto_chimera_v2.py` (`416` lines, SHA-256 `F2B49AB4FA6FD4534B023C6D7A496E4918DC60FFEFBCBFC7248633F992230EBF`).
+- **4-Act 128-Beat Evolution (~60 s):**
+  - **Act 0 (beats 0–32, ~0–15 s):** Abyssal Archipelago — 2D Shima-Kuramoto spiral-chimera islands in deep amethyst/viridian ocean.
+  - **Act 1 (beats 32–64, ~15–30 s):** Logarithmic Vortex Turbine — `warp` smoothly pivots into radial spiral shear while coupling expands to `GetBlur3`, coiling islands into a swirling galactic wine-magenta & emerald cyclone.
+  - **Act 2 (beats 64–96, ~30–45 s):** Excitable BZ Gothic Cathedral — flips phase-lag $\alpha$ negative with Adler `sin(2*theta)` pinning and folds `comp` smoothly into a 4-fold dihedral amethyst/wine-magenta cathedral.
+  - **Act 3 (beats 96–128, ~45–60 s):** Unfolds into global glacial-cyan crystalline synchronization (`alpha -> 0.12`), then slices a diagonal phase-shear wave across beats 118–128 to re-seed fresh islands for Beat 0.
+- **Instrument Colors:** Ocean shifts by dominant band (Low -> midnight amethyst, Mid -> dark viridian, High -> abyssal teal); **Kicks** -> dark wine-magenta iso-phase veins + 8 vortex punches; **Snares/Mids** -> viridian-emerald ridges; **Hi-Hats** -> glacier-cyan defect lightning + 36 shards in `B`.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s 4-Act macro (`mean_luma = 0.1368`, `177.8 MB` RAM), Music 12.2 s (`mean_luma = 0.2655`, `174.1 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.844 ms`**, `p95 = 1.458 ms` (`n = 1,114`, `370.8 FPS`, `116.4 MB` RAM). Sheets: `docs/preset_research/images/kuramoto_chimera_v2_{4act_macro,music_sheet}.png`.
+
+### 2. Idea 9 v2 — 4-Act Metric-Morphing Voronoi Faraday Bath (`presets/custom/nx1_faraday_pilot_wave_v2.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_faraday_pilot_wave_v2.py` (`385` lines, SHA-256 `B6A0678F1801DF3736EF562B996789371DF2042D07D4D41B94C5A4723BC7A3A2`).
+- **4-Act 128-Beat Evolution (~60 s):**
+  - **Act 0 (beats 0–32, ~0–15 s):** Free Couder-Fort walking droplets carving straight-walled Euclidean ($L_2$) stained-glass Voronoi cells.
+  - **Act 1 (beats 32–64, ~15–30 s):** Concentric Harmonic Quantum Corral — Kick droplets lock into an inner clockwise ring while Mid/Hat droplets counter-orbit outside, forming a rotating rose window over a 6-fold hexagonal superlattice.
+  - **Act 2 (beats 64–96, ~30–45 s):** Conformal Complex Inversion Portal ($z \mapsto 1.38 z / (|z|^2 + 0.44)$) + Minkowski diamond metric ($L_{1.18}$) — bends straight Voronoi walls into curved non-Euclidean hyperbolic lotus arches.
+  - **Act 3 (beats 96–128, ~45–60 s):** Twin-Dipole Figure-8 Dance + Beveled $L_{3.6}$ Crystal Voronoi Facets + 8-fold octagonal quasicrystal before releasing back to free walking on Beat 0.
+- **Instrument Colors:** Kick droplets 0–2 (hexagons, `warp` R) -> midnight-plum to dark wine-magenta; Mid/Snare droplets 3–5 (squares, `warp` G) -> royal amethyst to viridian-emerald; Hi-Hat droplets 6–7 (triangles, `warp` B) + **all Voronoi cell seams** -> luminous glacier-cyan strictly on hi-hats.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s 4-Act macro (`mean_luma = 0.0335`, `177.9 MB` RAM), Music 12.2 s (`mean_luma = 0.1403`, `171.1 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 1.022 ms`**, `p95 = 1.366 ms` (`n = 1,096`, `364.7 FPS`, `116.8 MB` RAM). Sheets: `docs/preset_research/images/faraday_pilot_wave_v2_{4act_macro,music_sheet}.png`.
+
+---
+
+## Entry 19 — 2026-12-20: Domain V Complete (v0 Trio — Psychology, Perception & Cognitive Geometry)
+
+All three Domain V `v0` presets were built from completely distinct architectures, unified around the dark nocturnal purple / viridian-green / glacier-cyan / wine-magenta palette, with dedicated kick/snare/hi-hat layers and full 4-Act 128-beat (~60 s) macro cycles verified via 56 s 4-act captures, `12.2 s` real music, `4:3` & `1:1` aspects, and VSync-OFF GPU timing (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`).
+
+### Engine Trap Caught During Inspection
+- **Built-in `per_frame` motion variable shadowing:** In Idea 14's first render, naming camera trig temporaries `cy = cos(cam_y); sy = sin(cam_y);` overwrote MilkDrop's built-in `cy` (center Y) and `sy` (vertical stretch), causing infinite vertical streaks whenever `sin(cam_y) ≈ 0`. Renaming to `c_yaw, s_yaw, c_pit, s_pit` eliminated the artifact completely.
+
+### 1. Idea 13 — Multistable Necker / Escher Architecture (`presets/custom/nx1_bistable_geometry_v0.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_bistable_geometry.py` (`370` lines, SHA-256 `B078AB64095005186470899FD117B98E5FE19BD3E26D6EE8BBE5D5E3AF46B484`).
+- **Architecture & 4-Act Evolution:** Full-screen analytical 3-axis isometric rhombille cube tiling in `comp` whose directional face lighting flips polarity (`q14`) on kicks and bar-8 boundaries so convex cubes invert into concave stairwells, overlaid with a strictly orthographic (zero-perspective) 32-edge 4D Necker hypercube (`wavecode_0`). Pivots across 128 beats: **Act 0** Necker cube wall -> **Act 1** Schröder wave-sheared Escher staircases -> **Act 2** seamless complex log-polar Droste spiral (`w = log(z)`) -> **Act 3** dual-scale Mach-fold counter-rotating isometric lattice. Top faces pulse dark wine-magenta on kicks; left faces glow viridian-emerald on snares; isometric wires & vertices ignite glacier-cyan on hi-hats.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s 4-Act macro (`mean_luma = 0.0992`, `176.6 MB` RAM), Music 12.2 s (`mean_luma = 0.2450`, `172.7 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.559 ms`**, `p95 = 0.571 ms` (`n = 1,155`, `384.5 FPS`, `115.8 MB` RAM). Sheets: `docs/preset_research/images/bistable_geometry_v0_{4act_macro,music_sheet}.png`.
+
+### 2. Idea 14 — Coherent-Motion Attentional Horizon (`presets/custom/nx1_point_light_coherence_v0.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_point_light_coherence.py` (`288` lines, SHA-256 `E96E2B167D422EB3846CEDA37D0E102FEE573DE5C04DDB4CE716097F92F7F45C`).
+- **Architecture & 4-Act Evolution:** `512` drifting twilight point-lights (`wavecode_0`) + `512` ephemeral viridian-emerald Gestalt skeleton filaments (`wavecode_1`) over dark volumetric Perlin twilight fog in `comp`. Perceptual coherence `q14` breathes from uncorrelated amethyst entropy dust into razor-locked 3D moving organisms on builds and kicks, swapping archetypes during the entropy shatter every 32 beats: **Act 0** swimming 3D biological manta -> **Act 1** 4 nested counter-rotating gyroscopic astrolabe gimbals -> **Act 2** edge-to-edge 3D starling murmuration ribbon -> **Act 3** twin braided 3D helical pendulum tower.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s 4-Act macro (`mean_luma = 0.0580`, `122.4 MB` RAM), Music 12.2 s (`mean_luma = 0.0935`, `170.1 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 1.069 ms`**, `p95 = 3.070 ms` (`n = 399`, `132.5 FPS`, `115.3 MB` RAM). Sheets: `docs/preset_research/images/point_light_coherence_v0_{4act_macro,music_sheet}.png`.
+
+### 3. Idea 15 — Predictive-Coding Surprise Field (`presets/custom/nx1_predictive_error_v0.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_predictive_error.py` (`303` lines, SHA-256 `6701C151240A04A3C48EB2AC1EB798AB0F8FDACB9B5CA664030E66DDA3EC98A7`).
+- **Architecture & 4-Act Evolution:** Live 16-beat (`64` sixteenth-note slot) 4-band Bayesian expectation model in `gmegabuf(400..655)` computing real-time prediction error $\varepsilon_b = |E_b - \hat{E}_b[\text{slot}]|$. Steady grooves settle into calm midnight-amethyst & abyssal-teal dark-glass equilibrium; genuine musical surprises fracture the symmetry along radial fault lines (**Low error** -> dark wine-magenta shear, **Mid error** -> viridian-emerald harmonic twist, **High error** -> glacier-cyan outer crystalline filaments) plus channel-separated `shapecode_0` echoes in `warp`. Pivots across 128 beats: **Act 0** 6-fold hexagonal equilibrium -> **Act 1** competing bipolar hypotheses -> **Act 2** 10-fold aperiodic Penrose quasicrystal -> **Act 3** concentric log-spiral recursive equilibrium.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s 4-Act macro (`mean_luma = 0.0470`, `176.7 MB` RAM), Music 12.2 s (`mean_luma = 0.2131`, `174.4 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.937 ms`**, `p95 = 1.620 ms` (`n = 689`, `229.3 FPS`, `116.1 MB` RAM). Sheets: `docs/preset_research/images/predictive_error_v0_{4act_macro,music_sheet}.png`.
+
+---
+
+## Entry 20 — 2026-12-20: Domain V Verdicts, Point-Light Coherence v1 (Twin Intertwined Flames) & Curated Domain VI (3D Fractals)
+
+### 1. Domain V Live Review Verdicts
+- `nx1_bistable_geometry_v0.milk`: retired at `v0` (user found the bistable illusion weak/boring; no further work).
+- `nx1_predictive_error_v0.milk`: retired at `v0` (user found the visual output overwhelming; no further work).
+- `nx1_point_light_coherence_v0.milk`: approved and promoted to `v1` below.
+
+### 2. Idea 14 v1 — Twin Intertwined Kinetic Organisms & Rising Alchemical Flames (`presets/custom/nx1_point_light_coherence_v1.milk`)
+- **Generator:** `tools/preset_editor/scripts/build_point_light_coherence_v1.py` (`308` lines, SHA-256 `C3A8A989F7423FBF1F4C28F6B6F5186F18227AD6C88ACFB46D2C2077416345DA`).
+- **Architecture & 4-Act Intertwined Duets (128 beats / ~60 s):**
+  - Splits the `512` point-light nodes & `512` skeletal ribbons into **two independent intertwining 3D organisms** writing separate thermal heat channels into `warp` (`R` = Organism A driven by Low/Kicks, `G` = Organism B driven by Mids/Snares, `B` = Hi-Hat ember sparks).
+  - **Act 0 (0–15 s):** Twin Yin-Yang banking bio-mantas weaving directly through each other's rising flame wakes.
+  - **Act 1 (15–30 s):** 3-ring spinning gyroscopic astrolabe cage (Organism A) with an undulating phoenix fire-ribbon (Organism B) threading its core.
+  - **Act 2 (30–45 s):** Twin braided caduceus murmuration serpents spanning edge-to-edge.
+  - **Act 3 (45–60 s):** Counter-wound twin fire-vortex helical spires.
+- **Thermal Flame Physics & Dynamic Color Grading:** `warp` advects upward (`+uv.y`) with turbulent 2-octave curl-noise flame tongues (`b1n = 0`) and independent cooling rates. `comp` maps `R` and `G` through two dynamic blackbody/alchemical flame LUTs that continuously shift with frequency balance and the 128-beat cycle (volcanic crimson-gold <-> orchid-magenta fire for Organism A; nocturnal amethyst-cyan <-> Greek-fire viridian-emerald for Organism B), using energy-conserving `max + 0.35*min` blending and strict `q14 > 0.68` ribbon gating to prevent mid-chaos white blowout.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s 4-Act macro (`mean_luma = 0.0471`, `175.8 MB` RAM), Music 12.2 s (`mean_luma = 0.0432`, `170.6 MB` RAM, zero white flash at `t = 1.0 s`), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.823 ms`**, `p95 = 1.171 ms` (`n = 465`, `154.6 FPS`, `115.6 MB` RAM). Sheets: `docs/preset_research/images/point_light_coherence_v1_{4act_macro,music_sheet}.png`.
+
+### 3. Curated Domain VI Added (`docs/preset_research/05_unexplored_visual_concepts.md`)
+- Selected the 4 most novel, visually distinct 3D raymarched fractal concepts from the user's 10-idea shortlist as **Domain VI — 3D Volumetric Fractals & Negative-Space Architecture**:
+  - **#16** Glass-Volumetric Mandelbox Internal Anatomy (`nx1_glass_mandelbox`)
+  - **#17** Apollonian Foam Cathedral Negative Space (`nx1_apollonian_cathedral`)
+  - **#18** Mandelbox Fold-Constant Phase Transition (`nx1_mandelbox_bifurcation`)
+  - **#19** Mandelbulb Power-8 Deep-Sea Organism (`nx1_mandelbulb_organism`)
+
+---
+
+## Entry 21 — 2026-12-20: Domain VI Idea 16 v0 — Glass-Volumetric Mandelbox Internal Anatomy (`nx1_glass_mandelbox_v0.milk`)
+
+- **Generator:** `tools/preset_editor/scripts/build_glass_mandelbox.py` (`301` lines, SHA-256 `B27238191FC1DC6E7C5BDF8BB1822485E173A327FF34C788E2257300143510B5`).
+- **Architecture:** Pure analytical `comp` volumetric raymarcher (`PSVERSION_WARP = 0`, zero 8-bit feedback dependency). Uses an analytical bounding-sphere jump (`R = 4.2`) to skip outer black void in zero steps, then marches `34` adaptive transparent steps straight *through* a 6-iteration 3D Mandelbox DE (`t += max(0.036, abs(de) * 0.62)`) without stopping on the outer wall. Accumulates thin translucent glass membrane radiance (`exp(-ad * 145.0)`) weighted by Beer-Lambert colored optical attenuation (`T *= exp(-absSigma * ...)`).
+- **4-Act 128-Beat Anatomical Tour (~60 s, all negative-scale hollow regimes so `box_scale` never crosses `0`):**
+  - **Act 0 (0–15 s):** Outer Atrium Glass Monolith (`s = -2.42`, smoked amethyst & abyssal teal in `#000000` void).
+  - **Act 1 (15–30 s):** MRI Cross-Section Slice (`slice_z` near-clip plane sweeps inward, carving open glowing spherical inner cavities).
+  - **Act 2 (30–45 s):** Rotated Octagonal Glass Cathedral (`s = -2.68` + internal fold-axis twist).
+  - **Act 3 (45–60 s):** Skeletal Crystal-Filigree Chandelier (`s = -2.96`, `minR2 = 0.44` lacy hollow emerald-jade glass).
+- **Instrument Layers:** Low/Kicks drive volumetric optical ray-bending ("glass breathing") and wine-magenta inner core cavities; Mids/Snares shift Beer-Lambert absorption color (abyssal teal <-> deep amethyst) and light viridian-emerald box-fold ribs; Hi-Hats fire pinpoint glacier-cyan grazing glass glints.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s 4-Act macro (`38.8%–72.1%` pure black, `corner = (0,0,0)` on all 8 frames, `mean_luma = 0.0578`, `123.9 MB` RAM), Music 12.2 s (`54.8%–72.6%` pure black, `corner = (0,0,0)`, `mean_luma = 0.0870`, `170.8 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 3.948 ms`**, `p95 = 4.925 ms` (`n = 576`, `191.5 FPS`, `115.6 MB` RAM). Sheets: `docs/preset_research/images/glass_mandelbox_v0_{4act_macro,music_sheet}.png`.
+
+---
+
+## Entry 22 — 2026-12-20: Domain VI Idea 16 v1 — Infinite Fly-Through Glass Mandelbox Metropolis (`nx1_glass_mandelbox_v1.milk`)
+
+Reimagined Idea 16 per user feedback after studying the 5 requested favorites (`196`, `2009 4th of July with AdamFX n Martin`, `martin - stratospheric turbulences`, `fiShbRaiN + geiss - witchcraft`, `martin - city lights`). Replaced the static orbiting cube in empty black with an endless high-speed 3D fly-through inside a mirror-folded transparent glass Mandelbox metropolis surrounded by rich multi-layer atmospheric background effects.
+
+- **Generator:** `tools/preset_editor/scripts/build_glass_mandelbox_v1.py` (`396` lines, SHA-256 `139CE90AA4DA2D3E49784F660563F0FB5C4411602467770120A82F290D1AFBDB`).
+- **3D Fly-Through & Background Alchemy:**
+  - **Infinite Seamless Mandelbox Metropolis:** Mirror-folded period-6 3D Mandelbox (`5` folds, `20` adaptive transparent Beer-Lambert steps) carved open along a sinuous flight canyon `path(z) = (1.15*sin(0.21*z), 0.72*cos(0.17*z))` with natural banking roll and kick-driven flight acceleration.
+  - **Embedded City-Lights & Canyon Micro-Lasers (`martin - city lights` / `196`):** 3D architectural window grids twinkle inside the translucent glass towers (pulsing viridian-emerald on snares, glacier-cyan on hi-hats), paired with longitudinal canyon laser beams.
+  - **Refracted Stratospheric Sky (`stratospheric turbulences` / `4th of July` / `witchcraft`):** Background refracts dynamically through the glass walls (`skyUV = uv + (rd.xy - rd0.xy) * 0.42`), combining a 4-layer 3D rushing star-swarm, deep amethyst/teal nebula clouds, and a live `warp` swirling firework-spark swarm (`shapecode_0`, `num_inst = 20`, `b1n = 0`) with `witchcraft`-style chromatic edge-embossing.
+- **4-Act 128-Beat Flight Choreography (~60 s):** Act 0 Abyssal Glass Metropolis (`s = -2.44`) -> Act 1 Twisted Gothic Vortex Canyon (`s = -2.68` + 36° fold twist + steeper banking) -> Act 2 Skeletal Filigree Laser-Storm (`s = -2.92` lacy scaffolding + boosted lasers) -> Act 3 Hyperspace Pulse Canyon (accelerated warp speed & rolling aperture).
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s 4-Act macro (`60.0 FPS`, `mean_luma = 0.1241`, `177.7 MB` RAM), Music 12.2 s (`60.1 FPS`, `mean_luma = 0.1986`, `max_channel = 242`, `173.3 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 5.424 ms`**, `p95 = 6.728 ms` (`n = 393`, `130.8 FPS`, `116.9 MB` RAM). Sheets: `docs/preset_research/images/glass_mandelbox_v1_{4act_macro,music_sheet}.png`.
+
+---
+
+## Entry 23 — 2026-12-20: Domain VI Idea 16 v2 — 3D Corner-Turning / 180° U-Turn Burning-Glass Mandelbox + Backlit `196` Lasers (`nx1_glass_mandelbox_v2.milk`)
+
+Rebuilt `v2` per user feedback: removed all noisy stars, background nebula clouds, and foreground floaters; replaced the straight Z-tunnel with a full 3D orthogonal X/Y/Z street grid with rounded corners, vertical climbs/dives, and a sweeping 180° U-turn; placed a `196.milk`-style laser lightshow strictly behind the Mandelbox so beams only poke through open archways and voids; and added true 4-tap surface normals, wet Fresnel laser reflections, dichroic color shifts, and kick-driven burning combustion waves on the Mandelbox itself.
+
+- **Generator:** `tools/preset_editor/scripts/build_glass_mandelbox_v2.py` (`420` lines, SHA-256 `4D13A7AEB6340C3EF3C63C526435C35760B1A2DD35EF29C1DCC39BE588DD163B`).
+- **3D Navigation (`6`-Leg Closed Grid Tour, ~56–60 s):** Carves open avenues along all three axes (`X`, `Y`, `Z`) plus `R = 1.55` intersection plazas inside every period-6 mirror-folded Mandelbox cell (`deGrid`). Camera follows a smooth Bezier-filleted closed route: `+Z` avenue -> **90° right turn** onto `+X` -> **90° vertical climb** up `+Y` skylight shaft with roll -> level off + **sweeping 180° U-turn lookback pivot** along `-X` -> **90° turn** onto `-Z` upper viaduct -> **90° corkscrew dive** down `-Y` back to `(0, 0, 0)` with gimbal-lock-free orientation.
+- **Backlit `196` Lasers & Burning Dichroic Glass:** `warp` runs `196.milk`'s `tan(z) * normalize(uv1)` optical dispersion + sweeping multi-beam radial/scanning club lasers (`b1n = 0`). `comp` multiplies background lasers strictly by `T * exp(-solidOcc * 3.6)` so solid Mandelbox architecture cleanly blocks them while open spaces let them blaze through. A 4-tap tetrahedron normal on the primary hit reflects the lasers across wet Fresnel facets while kicks launch outward-traveling crimson-gold / wine-magenta combustion waves, snares shift dichroic emerald/amethyst glass colors, and hi-hats snap glacier-cyan fold edges.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s 6-leg flight macro (`60.0 FPS`, `mean_luma = 0.0498`, `178.6 MB` RAM), Music 12.2 s (`mean_luma = 0.1569`, `max_channel = 246`, `173.6 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 4.482 ms`**, `p95 = 6.098 ms` (`n = 315`, `104.8 FPS`, `117.3 MB` RAM). Sheets: `docs/preset_research/images/glass_mandelbox_v2_{4act_macro,music_sheet}.png`.
+
+---
+
+## Entry 24 — 2026-12-20: Domain VI Idea 16 v3 — Martin-Inspired Positive-Scale (`+2.6`) Mandelbox Cathedral + Autonomous 6-DOF Bot + Zero Ghosting (`nx1_glass_mandelbox_v3.milk`)
+
+Inspected and rendered `presets/library/Fractal/Mandelbox/martin - mandelbox explorer - high speed demo version (LamersAss Remix).milk` per user feedback, then rebuilt `v3` from scratch: removed all lasers, stars, and floaters; eliminated previous-preset background ghosting (`PSVERSION_WARP = 0`, pure analytical `comp` that never reads `sampler_main`); and adopted Martin's core 3D Mandelbox breakthrough.
+
+- **Generator:** `tools/preset_editor/scripts/build_glass_mandelbox_v3.py` (`370` lines, SHA-256 `26B834C3C8C7ECAB1131C6A543A6826CA50BC99D64DF5EAB38DC4636AD038EC9`).
+- **Why Previous-Preset Ghosting Happened in `v2` (and the Permanent Fix):** `libprojectM` preserves the previous preset's framebuffer in `sampler_main` on preset switch. Any preset reading `GetPixel`/`GetBlur1`/`sampler_main` carries that frame forward until decay clears it. Setting `PSVERSION_WARP = 0` and writing a 100% analytical `comp` shader (zero `sampler_main` reads) makes previous-preset ghosting impossible from Frame 0.
+- **Martin-Inspired Architecture & 6-DOF Autonomous Flight:**
+  - **Positive-Scale `+2.6` Periodic Mandelbox:** Switches from spiky negative-scale Mandelbox + carved tunnels to Martin's smooth positive-scale `s = +2.6` (`minR2 = 0.25`, `fixR2 = 1.0`, `7` folds, `8.0`-periodic space with slowly morphing `c = q + q8`). Naturally forms sweeping curved cathedral arches, vaulted domes, bridges, and circular gothic windows with zero fake tunnel carving.
+  - **5-Ray 6-DOF Collision-Avoidance Steering Bot (`per_frame`):** Sphere-traces 5 feeler rays (`center`, `±Right`, `±Up`) directly against the exact same `7`-iteration `+2.6` Mandelbox every frame, smoothly steering a Gram-Schmidt-orthonormalized `3×3` rotation matrix (`q20..q28`) around curved pillars, through open arches, and into banking 180° turns whenever a wall approaches (`d_c < 0.42`), while throttling speed so the camera never clips.
+  - **Analytical 36-Step Cathedral Renderer & Music-Driven Palette:** Exact `36`-step analytical sphere-tracer (`7` iterations, matching the bot) with 4-tap tetrahedron smooth normals, iteration/orbit-trap chiaroscuro AO, and deep nocturnal abyssal depth fog. First pass showed pastel pink highlights on loud kicks (`corner=(240, 139, 177)`) and `5.857 ms` GPU time; refined to pure crimson→copper-gold kick combustion (zero blue component, zero pink), royal-violet/viridian-emerald snare dichroic Fresnel reflections, and glacier-cyan hi-hat specular edge glints.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s autonomous 6-DOF flight macro (`60.0 FPS`, `mean_luma = 0.0660`, `max_channel = 131`, `176.8 MB` RAM), Music 12.2 s (`60.1 FPS`, `mean_luma = 0.1080`, `max_channel = 194`, `173.6 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 4.353 ms`**, `p95 = 5.532 ms`, `min = 3.514 ms`, `max = 7.507 ms` (`n = 505`, `168.1 FPS`, `116.5 MB` RAM). Sheets: `docs/preset_research/images/glass_mandelbox_v3_{4act_macro,music_sheet}.png`.
+- **Rename:** User approved and renamed `nx1_glass_mandelbox_v3.milk` -> `nx1_martin_glass_mandelbox_v3.milk` (both `wip/` and `custom/`, identical SHA-256).
+
+---
+
+## Entry 25 — 2026-12-20: Domain VI Idea 19 v0 — Infinite Power-8 Deep-Sea Mandelbulb Organism Reef (`nx1_mandelbulb_organism_v0.milk`)
+
+Applied every breakthrough from `nx1_martin_glass_mandelbox_v3` directly to Domain VI Idea #19 (Power-8 Deep-Sea Organism): pure analytical `comp` (`PSVERSION_WARP = 0`, zero previous-preset ghosting), an infinite `2.85`-periodic deep-sea biosphere of colossal breathing Power-8 Mandelbulb organisms (instead of a single small sphere in an empty box), fast bounding-shell ray acceleration, and a Martin-style 5-ray 6-DOF autonomous submersible steering bot.
+
+- **Generator:** `tools/preset_editor/scripts/build_mandelbulb_organism_v0.py` (`389` lines, SHA-256 `D1316A9F7F17338FA4B2653D20694443DEE4E5768CED1A14A5DA6A4BAF04E4CA`).
+- **Iteration Notes (caught via contact-sheet inspection):**
+  - *Draft 1 (isolated sphere):* `2.181 ms` GPU, but looked like a single dim ball floating in empty black (`max_channel = 118`) with unnormalized orbit traps muting the veins.
+  - *Draft 2 (period-`3.6` infinite reef + normalized traps):* `2.403 ms` GPU, organic texture looked great up close, but still too dark (`max_channel = 122`) and `3.6` spacing left wide empty gaps.
+  - *Final `v0` (period-`2.85` dense reef + boosted bioluminescent lighting + non-stalling 6-DOF glide):* Tight `2.85` colony spacing frames colossal organisms across every angle, scale-invariant normalized orbit traps (`abs(z.y)/rn`, `abs(z.x*z.z)/rn^2`) light up vivid emerald/cyan vascular veins and oxblood/amber subsurface heartbeats, and continuous forward glide (`safe_s >= 0.22`) eliminates stalling.
+- **Audio & 128-Beat Macro Choreography:**
+  - **Low / Kicks (`q1`, `q7`):** Slow lung-like respiration (`resp_scl ~ 0.92..1.14`), swim acceleration, and warm internal oxblood-to-copper-amber subsurface scattering heartbeats.
+  - **Mids / Snares (`q2`, `q9`):** Traveling bioluminescent viridian & glacier-cyan nerve-vein pulses along every fractal crevice + translucent ectoplasm silhouette halo.
+  - **Highs / Hi-Hats (`q3`, `q10`):** Fine 3D acoustic micro-ripples across wet outer lobes + crisp glacier-cyan chitin specular glints.
+  - **128-Beat Cycle (`q12`):** Organic power morph `p = 6.2 -> 8.0 -> 10.2 -> 7.0` + spherical-angle biological twist (`q16`) + per-cell biological color variation (`cellPh`).
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s 6-DOF reef flight macro (`60.0 FPS`, `mean_luma = 0.1308`, `max_channel = 175`, `178.2 MB` RAM), Music 12.2 s (`60.1 FPS`, `mean_luma = 0.1490`, `max_channel = 171`, `172.7 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 3.153 ms`**, `p95 = 4.132 ms`, `min = 2.732 ms`, `max = 6.248 ms` (`n = 706`, `234.9 FPS`, `117.2 MB` RAM). Sheets: `docs/preset_research/images/mandelbulb_organism_v0_{4act_macro,music_sheet}.png`.
+- **Rename:** Renamed `nx1_mandelbulb_organism_v0.milk` -> `nx1_martin_mandelbulb_organism_v0.milk` (both `wip/` and `custom/`, identical SHA-256) to credit Martin's exploration & architectural techniques.
+
+---
+
+## Entry 26 — 2026-12-20: Classic MilkDrop Tutorials Distilled for Future LLM Sessions (`06_classic_authoring_tutorials_distilled.md`)
+
+Read both `docs/preset_research/tutorial_beginners.txt` (Rovastar & Krash v1.6) and `docs/preset_research/tutorial_guiessworks.txt` (Ryan Geiss's MilkDrop 2 Preset Authoring Guide) in full and saved a concise, reusable ISO 24495-1 reference guide at `docs/preset_research/06_classic_authoring_tutorials_distilled.md` (linked from `00_milkdrop_ai_study_index.md`). Covers:
+- Variable pool isolation, "sticky" `per_frame_init` `q1..q32` defaults, `t1..t8` bridges, and built-in name-shadowing hazards.
+- CPU/GPU split maxims (`per_frame` -> `q1..q32`/`_qa.._qh`, low-freq in `per_vertex`, high-freq in `warp`), pre-inverted divisions, lazy blur evaluation, and texture-cache locality (`noise_lq` for 1:1 dithering, `noise_mq`/`noise_hq` only when magnified).
+- Y-axis asymmetry, `ang` 9-o'clock interpolation seam fix (`atan2` on `(uv - 0.5) * aspect.xy`), aspect-aware warp deltas (`* aspect.xy`), and direct `dx`/`dy` motion synthesis.
+- High-value shader tricks: hybrid 8-bit decay `ret = (ret - 0.002) * 0.99`, error-diffusion dithering (`noise_lq + rand_frame.xy`), high-precision selective bloom via `blur1_min`, auto center darkening (`length(uv - uv_orig)`), soft max (`a + b - a*b`), `lum()` saturation boost, built-in 3D noise volumes (`noisevol_lq`/`noisevol_hq`), built-in `rot_*` matrices, and textured custom-shape IFS fractals.
+- Explicit reconciliation table noting where `libprojectM 4.1.8` or our project rules override 2002/DX9 advice (silence returning `1.0`, wall-clock `dt`, `sampler_main` previous-preset ghosting, `sin`/`cos` typo in Geiss's guide, `exp`/`log` base-`e`, and `PSVERSION=3` GPU budgets).
+
+---
+
+## Entry 27 — 2026-12-20: Tutorial-Compliance Audit & Targeted Fixes (`nx1_pulsar_magnetosphere_v1`, `nx1_kuramoto_chimera_v2`)
+
+Audited all 33 `nx1_*.milk` presets created on `2026-12-20` against `06_classic_authoring_tutorials_distilled.md` (`33/33` passed 8-bit hybrid decay, variable-pool/`q1..q32` discipline, no vertex `ang` seam, noise-cache hygiene, and wall-clock time). Applied the two approved medium-severity fixes directly to their generators, verified, and redeployed:
+
+1. **`nx1_pulsar_magnetosphere_v1.milk`** (`tools/preset_editor/scripts/build_pulsar_magnetosphere_v1.py`, `419` lines, SHA-256 `D36E5C76E8CE8B81C7DB3D1ADD83A13C1B247561E884367053FE8B87BB5C77BF`):
+   - Made `warp` advection isotropic (`ctr = float2((uv.x - 0.5) * asp, uv.y - 0.5)`, `duv = float2(dIso.x / asp, dIso.y)`, `uv * aspect.xy * 2.2` for `noise_mq`) so trails no longer stretch horizontally on `16:9`.
+   - Added 2-frame startup flush (`f_cnt < 3` via `q16`) to clear previous-preset `sampler_main` ghosting.
+   - **Verified (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 6 s music (`60.2 FPS`, `72.65%` pure black, `180.5 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.784 ms`**, `p95 = 1.249 ms` (`177.8 FPS`, `n = 534`, `116.4 MB` RAM).
+2. **`nx1_kuramoto_chimera_v2.milk`** (`tools/preset_editor/scripts/build_kuramoto_chimera_v2.py`, `417` lines, SHA-256 `2FDCBF8AE0388145987FE6463A33E1AD8210C8748D4B62CBBC67BAF4906F2084`):
+   - Flushed previous-preset blue-channel ghosting (`bNew = 0.0`) and directly wrote `uSeed` to `R/G` during startup nucleation (`q15 > 0.99`, `f_cnt < 6`) so switching from any bright preset seeds cleanly.
+   - **Verified (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 6 s music (`60.3 FPS`, `mean_luma = 0.1685`, `182.9 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.824 ms`**, `p95 = 1.456 ms` (`438.5 FPS`, `n = 1,317`, `116.4 MB` RAM).
