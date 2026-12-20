@@ -388,6 +388,7 @@ The **Dell Precision 7740** has both an **Intel integrated GPU (iGPU)** and an *
 | **Two GPU Effect Racks (Hue, Kaleidoscope, Invert, Strobe, Freeze, Beat Zoom) + Traktor `A`/`B`/`M` Routing** | **Milestone 3 (`3C` / `3C+` — Complete)** | 3-pass `GpuMixer` with live Cue-deck FX previews and per-target Freeze FBOs. |
 | **Hot-Preset Banks (`1`–`8`)** | **Milestone 3 (`3D` — Complete)** | Persisted in `hot_banks.json` with Load Safety (`Ctrl`/`Shift` modifiers). |
 | **Playlist Scenes (Matched Deck A + Deck B Pairs)** | **Backlog (Design Pending Approval)** | Save known-good preset pairs (+ optional blend/FX) in `playlists.json`. |
+| **Redo FX Component (Redesign FX rack UI, controls, & effects set)** | **Backlog (Design TBD)** | Noted 2026-12-20 during `feat/nx1-terminal-ui` review; revisit in a future stage. |
 | **Audio Input Devices (Line-In / USB audio interface in existing dropdown + Gain / Clip)** | **Milestone 4 (`4A` — Next)** | Lists both Capture (`Input`) and Loopback (`Output (loopback)`) devices. |
 | **USB MIDI (`midir`) + MIDI Learn + Soft Takeover (Novation Launch Control XL)** | **Milestone 4 (`4B` — Next)** | Console probe tool first; LED feedback as a separate follow-up sub-stage. |
 | **Video Output (`VideoOutput` trait: Spout2 / Syphon / NDI for Resolume) & macOS Port** | **Later Milestone (Research Only)** | Deferred until Windows audio-input + MIDI milestones are complete. |

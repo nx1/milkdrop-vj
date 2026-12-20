@@ -1,10 +1,10 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-12-15 — Stage `5B` Verified, Stage `5C` Built: Compact Browser Preview Thumbnails)**
+> **Where We Are Now (Updated 2026-12-20 — `feat/nx1-terminal-ui` Verified Improved on Desktop; FX Redo Added to Backlog)**
 > - **Milestones 1, 2, 3, Milestone 4 (`4A`–`4B-3`), & Post-M4 (`4C`–`4F`):** 100% complete and verified on real hardware (`0` GL errors across every stage).
 > - **Stage `5A` & `5B` — Verified on Desktop:** Traktor-style vertical channel strips (rotary `HI`/`MID`/`LO` EQ knobs stacked above vertical opacity faders), browser-to-deck mouse drag-and-drop (direct load, `Shift` = Hard Cut), plus Favorite Undo + `playlists.json.bak` safety.
 > - **Stage `5C` — Browser Preset Preview Thumbnails Built (Awaiting Desktop Verification):** Compact `48×27` (`16:9`) thumbnails inside the existing `34 pt` Preset Browser rows + `256×144` hover zoom preview, backed by gitignored `thumbnails/<hash>.png` (`160×90` RGB PNGs), explicit `--generate-thumbs` CLI defaulting to **Favorites only** (generated 10 Favorites in `1.90 s` with `Total GL errors: 0`, *provisional, laptop-limited*), zero-stall passive async `160×90` PBO capture in Console Deck A/B and `--browse`, and an off-thread loader + bounded LRU GPU cache (`<= 256` textures, `<= 14.4 MiB` VRAM, max 8 uploads/frame). Passed `58/58` unit tests, `0` warnings, `59.27 FPS` / `Total GL errors: 0` at `1280×720` *(provisional, laptop-limited)*.
-> - **Next Backlog (After `5C` Verification):** Portable Windows release folder *(if needed)*, **Master level knob** (`master.level`), **`VideoOutput` trait** (Spout2/Syphon/NDI for Resolume), and **Per-deck RGB gain `#1`**.
+> - **Next Backlog (After `5C` Verification):** **Redo the FX component** (design TBD), Portable Windows release folder *(if needed)*, **Master level knob** (`master.level`), **`VideoOutput` trait** (Spout2/Syphon/NDI for Resolume), and **Per-deck RGB gain `#1`**.
 > - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
@@ -1113,4 +1113,6 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
   - Loaded `session.json` (`1920×1080`, Deck A `nx1_martin_glass_mandelbox_v3.milk` `9.30 ms`, Deck B `06_Waveform_Jc` `0.79 ms`).
   - `Frames=278`, `Avg FPS=46.32` (at `1920×1080` with the heavy Mandelbox on Deck A), **`Total GL errors: 0`**.
   - Layout healthy at `1440×860 pt`: `deck_a=468.7×332.0pt | master=468.7×322.0pt | deck_b=468.7×332.0pt | stage_cap=344.0pt | browser_h=380.0pt`.
-- **Next Step:** User inspects `feat/nx1-terminal-ui` live in both Console mode and `--browse` mode and decides whether to tweak anything or merge into `main`.
+- **Follow-Up Fix (`ecefdd4`):** Restored `widgets.active.fg_stroke` to white (because `egui 0.37`'s `Visuals::strong_text_color()` reads it) so `Live WASAPI` / device `ComboBox` labels and `.strong()` text stay legible on `#000000`. Passed `58/58` tests, `0` warnings, `59.54 FPS`, **`Total GL errors: 0`** *(provisional, laptop-limited)*.
+- **User Feedback:** Confirmed the updated GUI looks improved after `ecefdd4`, and asked to note **"redo the FX component"** in the plan/backlog for a future stage.
+- **Next Step:** Merge `feat/nx1-terminal-ui` into `main` when ready; keep FX component redo on the backlog (design TBD).
