@@ -313,7 +313,7 @@ wave3_pts = [
 # per_frame_init
 # ---------------------------------------------------------------------------
 pfi = [
-    "has_t = 0; prev_t = 0; t_elap = 0;",
+    "has_t = 0; prev_t = 0; t_elap = 0; f_cnt = 0;",
     "ema0 = 0.25; ema1 = 0.08; ema2 = 0.04; ema3 = 0.015;",
     "sm0 = 0; sm1 = 0; sm2 = 0; sm3 = 0;",
     "beat_period = 0.46875;",
@@ -342,7 +342,8 @@ for (b0, r0), (b1, r1) in zip(MEASURED_PTS[:-1], MEASURED_PTS[1:]):
 # ---------------------------------------------------------------------------
 pf = [
     "dt = if(has_t, max(0.0, min(0.08, time - prev_t)), 0.0);",
-    "prev_t = time; has_t = 1; t_elap = t_elap + dt;",
+    "prev_t = time; has_t = 1; t_elap = t_elap + dt; f_cnt = f_cnt + 1;",
+    "q16 = below(f_cnt, 3);",
     "q30 = aspectx; q31 = aspecty; q29 = pixelsx / max(1.0, pixelsy);",
     # 1. Flat time-domain silence gate (-77.2 dBFS)
     "time_rms = sqrt(reg00 / max(1, reg01));",
@@ -428,20 +429,22 @@ pf = [
 warp = [
     "shader_body",
     "{",
-    "    float2 ctr = uv - 0.5;",
+    "    float asp = texsize.x * texsize.w;",
+    "    float2 ctr = float2((uv.x - 0.5) * asp, uv.y - 0.5);",
     "    float r = length(ctr) + 0.0001;",
     "    float2 rdir = ctr / r;",
     "    float2 tdir = float2(-rdir.y, rdir.x);",
-    "    // Subtle curl turbulence from built-in sampler_noise_mq",
-    "    float2 n2 = tex2D(sampler_noise_mq, uv * 2.2 + float2(q11 * 0.05, -q11 * 0.04)).xy - 0.5;",
-    "    // Outward MHD solar-wind push on Low + rotational drag on Low-Mid + curl on High-Mid",
+    "    // Subtle curl turbulence from built-in sampler_noise_mq (aspect-aware)",
+    "    float2 n2 = tex2D(sampler_noise_mq, uv * aspect.xy * 2.2 + float2(q11 * 0.05, -q11 * 0.04)).xy - 0.5;",
+    "    // Outward MHD solar-wind push on Low + rotational drag on Low-Mid + curl on High-Mid (isotropic screen-space)",
     "    float pushOut = (0.0018 + 0.0065 * q1 + 0.0045 * q24) * smoothstep(0.02, 0.35, r);",
     "    float swirl   = (0.0022 + 0.0040 * q2) * (1.0 - smoothstep(0.20, 0.70, r));",
-    "    float2 duv = -rdir * pushOut - tdir * swirl + n2 * (0.0012 + 0.0028 * q3);",
+    "    float2 dIso = -rdir * pushOut - tdir * swirl + n2 * (0.0012 + 0.0028 * q3);",
+    "    float2 duv = float2(dIso.x / asp, dIso.y);",
     "    float3 prev = GetPixel(uv + duv);",
-    "    // Clean decay with exact zero floor so the black void stays spotless",
+    "    // Clean 2-frame startup flush (zero previous-preset ghosting) + hybrid decay with exact zero floor",
     "    float dec = 0.84 + 0.05 * q1;",
-    "    ret = max(float3(0.0, 0.0, 0.0), prev * dec - (2.2 / 255.0));",
+    "    ret = (q16 > 0.5) ? float3(0.0, 0.0, 0.0) : max(float3(0.0, 0.0, 0.0), prev * dec - (2.2 / 255.0));",
     "}",
 ]
 

@@ -1,0 +1,450 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=2
+PSVERSION_COMP=3
+[preset00]
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=0.500
+b1n=0.000
+b1x=1.000
+b1ed=0.000
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=0
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=0
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.000
+fWaveParam=0.000
+fModWaveAlphaStart=0.000
+fModWaveAlphaEnd=0.000
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.0000
+fShader=0.000
+zoom=1.00000
+rot=0.00000
+cx=0.500
+cy=0.500
+dx=0.00000
+dy=0.00000
+warp=0.00000
+sx=1.0000
+sy=1.0000
+wave_r=0.000
+wave_g=0.000
+wave_b=0.000
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=0.000
+nMotionVectorsY=0.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+wavecode_2_enabled=1
+wavecode_2_samples=480
+wavecode_2_sep=0
+wavecode_2_bSpectrum=0
+wavecode_2_bUseDots=1
+wavecode_2_bDrawThick=0
+wavecode_2_bAdditive=0
+wavecode_2_scaling=1.00000
+wavecode_2_smoothing=0.00000
+wavecode_2_r=0.000
+wavecode_2_g=0.000
+wavecode_2_b=0.000
+wavecode_2_a=0.000
+wave_2_per_frame1=reg00 = 0;
+wave_2_per_frame2=reg01 = 0;
+wave_2_per_point1=reg00 = reg00 + 0.5 * (value1 * value1 + value2 * value2);
+wave_2_per_point2=reg01 = reg01 + 1;
+wave_2_per_point3=x = 0.5; y = 0.5; a = 0;
+wavecode_3_enabled=1
+wavecode_3_samples=512
+wavecode_3_sep=0
+wavecode_3_bSpectrum=1
+wavecode_3_bUseDots=1
+wavecode_3_bDrawThick=0
+wavecode_3_bAdditive=0
+wavecode_3_scaling=1.00000
+wavecode_3_smoothing=0.00000
+wavecode_3_r=0.000
+wavecode_3_g=0.000
+wavecode_3_b=0.000
+wavecode_3_a=0.000
+wave_3_per_frame1=reg04 = 0;
+wave_3_per_frame2=reg05 = 0;
+wave_3_per_frame3=reg06 = 0;
+wave_3_per_frame4=reg07 = 0;
+wave_3_per_point1=idx = int(sample * 511.0 + 0.5);
+wave_3_per_point2=ig = gmegabuf(2000 + idx);
+wave_3_per_point3=e = 0.5 * (value1 * value1 + value2 * value2) * ig * ig;
+wave_3_per_point4=reg04 = reg04 + e * band(above(idx, 0), below(idx, 9));
+wave_3_per_point5=reg05 = reg05 + e * band(above(idx, 8), below(idx, 25));
+wave_3_per_point6=reg06 = reg06 + e * band(above(idx, 24), below(idx, 86));
+wave_3_per_point7=reg07 = reg07 + e * band(above(idx, 85), below(idx, 341));
+wave_3_per_point8=x = 0.5; y = 0.5; a = 0;
+per_frame_init_1=has_t = 0; prev_t = 0; t_elap = 0;
+per_frame_init_2=ema0 = 0.25; ema1 = 0.08; ema2 = 0.04; ema3 = 0.015;
+per_frame_init_3=sm0 = 0; sm1 = 0; sm2 = 0; sm3 = 0;
+per_frame_init_4=beat_period = 0.46875; beat_phase = 0.0; last_onset_t = -1.0; prev_bar16 = -1;
+per_frame_init_5=wash_env = 0.0; wash_hue_idx = 0; kick_env = 0.0; gw_phase = 2.5;
+per_frame_init_6=disk_rot = 0.0; spot1 = 0.4; spot2 = 2.6; spot3 = 4.9;
+per_frame_init_7=flare_now = 0.0; buf_acc = 0.0; buf_head = 0;
+per_frame_init_8=i = 0; loop(128, gmegabuf(500 + i) = 0.0; i = i + 1;);
+per_frame_init_9=i = 0; loop(512, gmegabuf(2000 + i) = 0; i = i + 1;);
+per_frame_init_10=k = 1; loop(2, fr = (k - 1) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.00610 + (0.00602) * fr); k = k + 1;);
+per_frame_init_11=k = 2; loop(2, fr = (k - 2) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.01212 + (0.00548) * fr); k = k + 1;);
+per_frame_init_12=k = 3; loop(2, fr = (k - 3) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.01760 + (0.00688) * fr); k = k + 1;);
+per_frame_init_13=k = 4; loop(2, fr = (k - 4) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.02448 + (0.00726) * fr); k = k + 1;);
+per_frame_init_14=k = 5; loop(3, fr = (k - 5) / 2.0; gmegabuf(2000 + k) = 0.15498 / (0.03174 + (0.01494) * fr); k = k + 1;);
+per_frame_init_15=k = 7; loop(4, fr = (k - 7) / 3.0; gmegabuf(2000 + k) = 0.15498 / (0.04668 + (0.02130) * fr); k = k + 1;);
+per_frame_init_16=k = 10; loop(12, fr = (k - 10) / 11.0; gmegabuf(2000 + k) = 0.15498 / (0.06798 + (0.08700) * fr); k = k + 1;);
+per_frame_init_17=k = 21; loop(23, fr = (k - 21) / 22.0; gmegabuf(2000 + k) = 0.15498 / (0.15498 + (0.15946) * fr); k = k + 1;);
+per_frame_init_18=k = 43; loop(43, fr = (k - 43) / 42.0; gmegabuf(2000 + k) = 0.15498 / (0.31444 + (0.32722) * fr); k = k + 1;);
+per_frame_init_19=k = 85; loop(87, fr = (k - 85) / 86.0; gmegabuf(2000 + k) = 0.15498 / (0.64166 + (0.63760) * fr); k = k + 1;);
+per_frame_init_20=k = 171; loop(86, fr = (k - 171) / 85.0; gmegabuf(2000 + k) = 0.15498 / (1.27926 + (0.50634) * fr); k = k + 1;);
+per_frame_init_21=k = 256; loop(86, fr = (k - 256) / 85.0; gmegabuf(2000 + k) = 0.15498 / (1.78560 + (0.21418) * fr); k = k + 1;);
+per_frame_1=dt = if(has_t, max(0.0, min(0.05, time - prev_t)), 0.0);
+per_frame_2=prev_t = time; has_t = 1; t_elap = t_elap + dt;
+per_frame_3=time_rms = sqrt(reg00 / max(1, reg01));
+per_frame_4=is_active = above(time_rms, 0.00005);
+per_frame_5=q5 = is_active;
+per_frame_6=e0 = sqrt(reg04); e1 = sqrt(reg05); e2 = sqrt(reg06); e3 = sqrt(reg07);
+per_frame_7=a_ema = min(0.25, dt * 0.45) * is_active;
+per_frame_8=ema0 = ema0 + a_ema * (max(0.005, e0) - ema0);
+per_frame_9=ema1 = ema1 + a_ema * (max(0.003, e1) - ema1);
+per_frame_10=ema2 = ema2 + a_ema * (max(0.002, e2) - ema2);
+per_frame_11=ema3 = ema3 + a_ema * (max(0.0008, e3) - ema3);
+per_frame_12=r0 = if(is_active, max(0.0, min(1.0, (e0 / max(0.005, ema0) - 0.42) / 1.25)), 0.0);
+per_frame_13=r1 = if(is_active, max(0.0, min(1.0, (e1 / max(0.003, ema1) - 0.42) / 1.25)), 0.0);
+per_frame_14=r2 = if(is_active, max(0.0, min(1.0, (e2 / max(0.002, ema2) - 0.42) / 1.25)), 0.0);
+per_frame_15=r3 = if(is_active, max(0.0, min(1.0, (e3 / max(0.0008, ema3) - 0.42) / 1.25)), 0.0);
+per_frame_16=atk = min(1.0, dt * 30.0); rel = min(1.0, dt * 6.5);
+per_frame_17=sm0 = sm0 + (r0 - sm0) * if(above(r0, sm0), atk, rel);
+per_frame_18=sm1 = sm1 + (r1 - sm1) * if(above(r1, sm1), atk, rel);
+per_frame_19=sm2 = sm2 + (r2 - sm2) * if(above(r2, sm2), atk, rel);
+per_frame_20=sm3 = sm3 + (r3 - sm3) * if(above(r3, sm3), atk, rel);
+per_frame_21=q1 = sm0; q2 = sm1; q3 = sm2; q4 = sm3;
+per_frame_22=kick_ratio = if(is_active, e0 / max(0.005, ema0), 0.0);
+per_frame_23=since_onset = t_elap - last_onset_t;
+per_frame_24=is_onset = band(is_active, band(above(kick_ratio, 1.38), above(since_onset, 0.30)));
+per_frame_25=valid_ibi = band(above(since_onset, 0.375), below(since_onset, 0.652));
+per_frame_26=beat_period = if(band(is_onset, valid_ibi), beat_period * 0.82 + since_onset * 0.18, beat_period);
+per_frame_27=last_onset_t = if(is_onset, t_elap, last_onset_t);
+per_frame_28=beat_phase = beat_phase + dt / max(0.35, beat_period);
+per_frame_29=beat64 = beat_phase - int(beat_phase / 64.0) * 64.0;
+per_frame_30=bar16 = int(beat64 / 16.0);
+per_frame_31=new_bar16 = bnot(equal(bar16, prev_bar16));
+per_frame_32=prev_bar16 = bar16;
+per_frame_33=kick_env = if(is_onset, 1.0, kick_env * exp(-dt * 7.5));
+per_frame_34=kick_env = if(is_active, kick_env, 0.0);
+per_frame_35=q24 = kick_env;
+per_frame_36=gw_phase = if(is_onset, 0.0, min(2.6, gw_phase + dt * 1.55));
+per_frame_37=q23 = gw_phase;
+per_frame_38=wash_trig = band(is_active, bor(new_bar16, band(is_onset, above(kick_ratio, 1.72))));
+per_frame_39=wash_env = if(wash_trig, 1.0, wash_env * exp(-dt * 9.0));
+per_frame_40=wash_env = if(is_active, wash_env, 0.0);
+per_frame_41=wash_hue_idx = bar16;
+per_frame_42=q25 = wash_env; q26 = wash_hue_idx;
+per_frame_43=inc_phase = (beat64 + 22.0) * 0.09817477;
+per_frame_44=cam_inc = 0.14 + 1.326 * 0.5 * (1.0 - cos(inc_phase));
+per_frame_45=cam_roll = 0.24 * sin(beat64 * 0.19634954);
+per_frame_46=q11 = t_elap; q12 = beat64;
+per_frame_47=q13 = cos(cam_inc); q14 = sin(cam_inc);
+per_frame_48=q27 = cos(cam_roll); q28 = sin(cam_roll);
+per_frame_49=mid_drv = 0.5 * sm1 + 0.5 * sm2;
+per_frame_50=disk_rot = disk_rot + dt * (0.48 + 1.05 * mid_drv);
+per_frame_51=q15 = disk_rot;
+per_frame_52=q16 = 0.35 * sm0 + 0.65 * kick_env;
+per_frame_53=om1 = 0.92; om2 = 0.64; om3 = 0.43;
+per_frame_54=spot1 = spot1 + dt * om1 * (0.78 + 0.92 * sm2);
+per_frame_55=spot2 = spot2 + dt * om2 * (0.78 + 0.92 * sm2);
+per_frame_56=spot3 = spot3 + dt * om3 * (0.78 + 0.92 * sm2);
+per_frame_57=q17 = spot1; q18 = spot2; q19 = spot3;
+per_frame_58=treb_trig = above(sm3, 0.38);
+per_frame_59=flare_now = if(treb_trig, max(flare_now, sm3), flare_now * exp(-dt * 8.0));
+per_frame_60=flare_now = if(is_active, flare_now, 0.0);
+per_frame_61=buf_acc = buf_acc + dt;
+per_frame_62=steps_b = min(4, int(buf_acc / 0.020));
+per_frame_63=buf_acc = buf_acc - steps_b * 0.020;
+per_frame_64=loop(steps_b, buf_head = buf_head + 1; buf_head = buf_head - int(buf_head / 128) * 128; gmegabuf(500 + buf_head) = flare_now;);
+per_frame_65=half_beat = 0.5 * max(0.35, beat_period);
+per_frame_66=delay_slots = min(120, max(1, int(half_beat / 0.020 + 0.5)));
+per_frame_67=read_idx = buf_head - delay_slots;
+per_frame_68=read_idx = read_idx + if(below(read_idx, 0), 128, 0);
+per_frame_69=q20 = flare_now;
+per_frame_70=q21 = if(is_active, gmegabuf(500 + read_idx), 0.0);
+per_frame_71=q22 = half_beat;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    ret = float3(0.0, 0.0, 0.0);
+warp_4=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    float asp = texsize.x * texsize.w;
+comp_4=`    float2 p0 = float2((uv.x - 0.5) * 2.0 * asp, (0.5 - uv.y) * 2.0);
+comp_5=`    float p_rad = length(p0);
+comp_6=`    // Subtle beat-driven spacetime metric ripple distorting the outer lensing field on Low kicks
+comp_7=`    float gw_r = q23 * 0.92;
+comp_8=`    float gw_env = exp(-pow((p_rad - gw_r) * 7.0, 2.0)) * (1.0 - smoothstep(1.15, 1.95, gw_r)) * q5;
+comp_9=`    float2 p_dist = p0 + normalize(p0 + float2(0.0001, 0.0)) * (gw_env * (0.024 * q1 + 0.028 * q24) * smoothstep(0.28, 0.55, p_rad));
+comp_10=`    // Apply 32-beat camera roll (q27=cos, q28=sin)
+comp_11=`    float2 p = float2(p_dist.x * q27 - p_dist.y * q28, p_dist.x * q28 + p_dist.y * q27);
+comp_12=`    // 1. Camera ray setup at R_cam = 23.0, inclination cam_inc (q13=cos, q14=sin)
+comp_13=`    float Rcam = 23.0;
+comp_14=`    float3 camPos = float3(0.0, Rcam * q13, Rcam * q14);
+comp_15=`    float3 fwd = normalize(-camPos);
+comp_16=`    float3 right = float3(1.0, 0.0, 0.0);
+comp_17=`    float3 up = cross(right, fwd);
+comp_18=`    float fovScale = 0.62 * (1.0 - 0.042 * q1 - 0.025 * q24);
+comp_19=`    float3 vel = normalize(fwd + right * (p.x * fovScale) + up * (p.y * fovScale));
+comp_20=`    float3 pos = camPos;
+comp_21=`    float3 Lvec = cross(pos, vel);
+comp_22=`    float h2 = dot(Lvec, Lvec);
+comp_23=`    float b_imp = sqrt(h2);
+comp_24=`    // 2. Exact 48-step Schwarzschild null-geodesic integration + volumetric coronal flames + polar vortex jets!
+comp_25=`    float3 diskCol = float3(0.0, 0.0, 0.0);
+comp_26=`    float3 flameCol = float3(0.0, 0.0, 0.0);
+comp_27=`    float3 jetCol = float3(0.0, 0.0, 0.0);
+comp_28=`    float alive = 1.0;
+comp_29=`    float captured = 0.0;
+comp_30=`    float crossCount = 0.0;
+comp_31=`    float3 prevPos = pos;
+comp_32=`    for (int i = 0; i < 48; i++)
+comp_33=`    {
+comp_34=`        if (alive > 0.5)
+comp_35=`        {
+comp_36=`            float r2 = dot(pos, pos);
+comp_37=`            float r = sqrt(r2);
+comp_38=`            if (r < 2.12)
+comp_39=`            {
+comp_40=`                captured = 1.0;
+comp_41=`                alive = 0.0;
+comp_42=`            }
+comp_43=`            else if (r > 27.0 && i > 8)
+comp_44=`            {
+comp_45=`                alive = 0.0;
+comp_46=`            }
+comp_47=`            else
+comp_48=`            {
+comp_49=`                float vm = max(1.0, length(vel));
+comp_50=`                float ds = clamp(r * 0.145 / vm, 0.10, 1.65);
+comp_51=`                float inv_r5 = 1.0 / (r2 * r2 * r);
+comp_52=`                float3 acc = pos * (-3.0 * h2 * inv_r5);
+comp_53=`                float3 velMid = vel + acc * (0.5 * ds);
+comp_54=`                prevPos = pos;
+comp_55=`                pos = pos + velMid * ds;
+comp_56=`                float r2n = dot(pos, pos);
+comp_57=`                float rn = sqrt(r2n);
+comp_58=`                float inv_r5n = 1.0 / (r2n * r2n * rn + 1e-5);
+comp_59=`                float3 accn = pos * (-3.0 * h2 * inv_r5n);
+comp_60=`                vel = velMid + accn * (0.5 * ds);
+comp_61=`                // 2A. SILKY VOLUMETRIC RELATIVISTIC PLASMA FLAMES licking above & below the accretion disk!
+comp_62=`                float r_xz = length(pos.xz);
+comp_63=`                float ay = abs(pos.y);
+comp_64=`                if (ay < 2.2 && r_xz > 4.6 && r_xz < 15.6)
+comp_65=`                {
+comp_66=`                    float radEnv = smoothstep(4.6, 6.2, r_xz) * (1.0 - smoothstep(10.2, 15.6, r_xz));
+comp_67=`                    float hLim = (0.58 + 1.05 * radEnv) * (1.0 + 0.45 * q1 + 0.35 * q24);
+comp_68=`                    float vEnv = exp(-ay * ay / max(0.08, hLim * hLim * 0.44));
+comp_69=`                    float phiF = atan2(pos.z, pos.x);
+comp_70=`                    float omF = 14.0 / (r_xz * sqrt(r_xz));
+comp_71=`                    float swF = phiF - 6.5 / sqrt(r_xz) + q15 * omF;
+comp_72=`                    // Low-frequency smooth curl warp -> broad, velvety, licking plasma fire tongues (zero sandy speckle!)
+comp_73=`                    float3 fW = tex3D(sampler_noisevol_hq, float3(cos(swF)*r_xz*0.026, sin(swF)*r_xz*0.026, ay*0.18 - q11*0.26)).xyz - 0.5;
+comp_74=`                    float swF2 = swF + fW.x * 0.52;
+comp_75=`                    float rF2 = r_xz * (0.044 + 0.010 * fW.y);
+comp_76=`                    float nF = tex3D(sampler_noisevol_hq, float3(cos(swF2)*rF2, sin(swF2)*rF2, ay*0.30 - q11*0.58 + fW.z*0.32)).x;
+comp_77=`                    float tongue = pow(smoothstep(0.46, 0.86, nF), 2.1) * vEnv * radEnv * ds * 0.28;
+comp_78=`                    float vM_f = min(0.50, 1.0 / sqrt(max(2.5, r_xz - 2.0)));
+comp_79=`                    float3 t_f = normalize(float3(pos.z, 0.0, -pos.x));
+comp_80=`                    float d_f = clamp((1.0 + vM_f * dot(t_f, -vel / vm)) / max(0.35, 1.0 - vM_f * dot(t_f, -vel / vm)), 0.34, 2.55);
+comp_81=`                    float bm_f = pow(d_f, 1.28);
+comp_82=`                    float bM_f = smoothstep(0.68, 1.65, d_f);
+comp_83=`                    // Saturated electric sapphire/cobalt fire (left) <-> deep volcanic crimson/ember flames (right)
+comp_84=`                    float3 fRec = lerp(float3(0.58, 0.06, 0.04), float3(0.96, 0.30, 0.08), smoothstep(0.58, 0.86, nF)) * (1.0 + 0.45 * q1);
+comp_85=`                    float3 fApp = lerp(float3(0.06, 0.34, 0.86), float3(0.24, 0.72, 0.98), smoothstep(0.58, 0.86, nF)) * (1.0 + 0.32 * q2);
+comp_86=`                    flameCol += lerp(fRec, fApp, bM_f) * tongue * bm_f * (0.58 + 0.45 * q2 + 0.38 * q1);
+comp_87=`                }
+comp_88=`                // 2B. SUBTLE TWISTED POLAR SYNCHROTRON VORTEX JETS along +/-Y axis (surges on Mid & kicks)
+comp_89=`                float jRadMax = 0.85 + 0.14 * ay;
+comp_90=`                if (ay > 3.1 && ay < 16.0 && r_xz < jRadMax)
+comp_91=`                {
+comp_92=`                    float jShell = exp(-pow((r_xz - jRadMax * 0.52) / max(0.22, jRadMax * 0.32), 2.0));
+comp_93=`                    float jFade = smoothstep(3.1, 5.2, ay) * (1.0 - smoothstep(9.5, 15.8, ay));
+comp_94=`                    float jPhi = atan2(pos.z, pos.x);
+comp_95=`                    float helix = pow(0.5 + 0.5 * cos(2.0 * jPhi - ay * 0.95 + q11 * 3.4), 3.0);
+comp_96=`                    float jN = tex3D(sampler_noisevol_hq, float3(pos.x*0.18, pos.z*0.18, ay*0.12 - q11*0.55)).x;
+comp_97=`                    float jDens = jShell * jFade * helix * smoothstep(0.35, 0.85, jN) * ds * 0.14;
+comp_98=`                    float3 jTint = lerp(float3(0.08, 0.26, 0.72), float3(0.45, 0.12, 0.22), smoothstep(0.5, 0.85, jN));
+comp_99=`                    jetCol += jTint * jDens * (0.28 + 0.72 * q2 + 0.55 * q24);
+comp_100=`                }
+comp_101=`                // 2C. EXACT EQUATORIAL PLANE (y = 0) CROSSING: turbulent fire-sheet + 3 Tidally Disrupted Star Ribbons!
+comp_102=`                if (prevPos.y * pos.y <= 0.0)
+comp_103=`                {
+comp_104=`                    float ft = abs(prevPos.y) / (abs(prevPos.y) + abs(pos.y) + 1e-5);
+comp_105=`                    float3 hit = lerp(prevPos, pos, ft);
+comp_106=`                    float rh = length(hit.xz);
+comp_107=`                    if (rh > 5.0 && rh < 16.5)
+comp_108=`                    {
+comp_109=`                        float rIn  = smoothstep(5.0, 6.45, rh);
+comp_110=`                        float rOut = 1.0 - smoothstep(10.0, 16.2, rh);
+comp_111=`                        float radProf = rIn * rOut * rOut * pow(6.5 / rh, 0.88);
+comp_112=`                        float phi = atan2(hit.z, hit.x);
+comp_113=`                        float omK = 15.0 / (rh * sqrt(rh));
+comp_114=`                        float shearA = phi - 8.5 / sqrt(rh) + q15 * omK;
+comp_115=`                        // Smooth silky domain-warped fiery accretion sheet (flowing plasma curls, zero sandy noise!)
+comp_116=`                        float3 dw = tex3D(sampler_noisevol_hq, float3(cos(shearA)*rh*0.026, sin(shearA)*rh*0.026, rh*0.04 - q11*0.14)).xyz - 0.5;
+comp_117=`                        float saW = shearA + dw.x * 0.48;
+comp_118=`                        float rhW = rh + dw.y * 0.65;
+comp_119=`                        float3 nc1 = float3(cos(saW) * (rhW * 0.042), sin(saW) * (rhW * 0.042), rhW * 0.065 - q11 * 0.07);
+comp_120=`                        float3 nc2 = float3(cos(saW * 2.0 + 1.2) * (rhW * 0.068), sin(saW * 2.0 + 1.2) * (rhW * 0.068), rhW * 0.105 - q11 * 0.12);
+comp_121=`                        float n1 = tex3D(sampler_noisevol_hq, nc1).x;
+comp_122=`                        float n2 = tex3D(sampler_noisevol_hq, nc2).x;
+comp_123=`                        float fireMix = n1 * 0.62 + n2 * 0.38;
+comp_124=`                        float streak = pow(smoothstep(0.28, 0.84, fireMix), 1.45);
+comp_125=`                        float dens = radProf * (0.22 + 0.96 * streak);
+comp_126=`                        float vMag = min(0.50, 1.0 / sqrt(max(2.5, rh - 2.0)));
+comp_127=`                        float3 tang = normalize(float3(hit.z, 0.0, -hit.x));
+comp_128=`                        float3 vHat = normalize(vel);
+comp_129=`                        float cosPsi = dot(tang, -vHat);
+comp_130=`                        float dopp = clamp((1.0 + vMag * cosPsi) / max(0.35, 1.0 - vMag * cosPsi), 0.34, 2.55);
+comp_131=`                        float beam = pow(dopp, 1.30);
+comp_132=`                        float blueMix = smoothstep(0.66, 1.65, dopp);
+comp_133=`                        float3 recCol = lerp(float3(0.52, 0.06, 0.05), float3(0.92, 0.25, 0.08), smoothstep(0.54, 0.85, fireMix)) * (1.0 + 0.42 * q1 + 0.28 * q24);
+comp_134=`                        float3 appCol = lerp(float3(0.08, 0.32, 0.78), float3(0.26, 0.70, 0.96), smoothstep(0.54, 0.85, fireMix)) * (1.0 + 0.30 * q2 + 0.22 * q3);
+comp_135=`                        float3 baseCol = lerp(recCol, appCol, blueMix);
+comp_136=`                        // 3 TIDALLY DISRUPTED STAR STREAMS (Spaghettified spiral ribbons + shocked head + Shapiro echoes!)
+comp_137=`                        float isEcho = step(0.5, crossCount);
+comp_138=`                        float flAmp = lerp(q20, q21, isEcho);
+comp_139=`                        float dT = isEcho * q22;
+comp_140=`                        float a1 = -(q17 - 0.92 * dT); float a2 = -(q18 - 0.64 * dT); float a3 = -(q19 - 0.43 * dT);
+comp_141=`                        float dp1 = atan2(sin(phi - a1), cos(phi - a1));
+comp_142=`                        float rt1 = 7.1 - dp1 * 0.52 + dw.z * 0.35;
+comp_143=`                        float hd1 = exp(-dp1 * dp1 * 28.0) * exp(-pow((rh - 7.1) * 3.5, 2.0));
+comp_144=`                        float rib1 = exp(-pow((rh - rt1) * 3.6, 2.0)) * smoothstep(-2.2, -0.04, dp1) * (1.0 - smoothstep(0.04, 0.35, dp1));
+comp_145=`                        float br1 = 0.58 + 0.42 * sin(dp1 * 14.0 - q11 * 6.5 + n2 * 3.5);
+comp_146=`                        float dp2 = atan2(sin(phi - a2), cos(phi - a2));
+comp_147=`                        float rt2 = 9.6 - dp2 * 0.68 - dw.x * 0.40;
+comp_148=`                        float hd2 = exp(-dp2 * dp2 * 22.0) * exp(-pow((rh - 9.6) * 3.0, 2.0));
+comp_149=`                        float rib2 = exp(-pow((rh - rt2) * 3.0, 2.0)) * smoothstep(-2.4, -0.04, dp2) * (1.0 - smoothstep(0.04, 0.38, dp2));
+comp_150=`                        float br2 = 0.58 + 0.42 * sin(dp2 * 11.0 + q11 * 5.0 + n1 * 3.5);
+comp_151=`                        float dp3 = atan2(sin(phi - a3), cos(phi - a3));
+comp_152=`                        float rt3 = 12.1 - dp3 * 0.85 + dw.y * 0.45;
+comp_153=`                        float rib3 = exp(-pow((rh - rt3) * 2.5, 2.0)) * smoothstep(-2.5, -0.04, dp3) * (1.0 - smoothstep(0.04, 0.40, dp3));
+comp_154=`                        float tdeSum = (rib1 * br1 + hd1 * 0.85 + rib2 * br2 * 0.85 + hd2 * 0.70 + rib3 * 0.75) * (0.28 + 1.10 * flAmp + 0.32 * q3);
+comp_155=`                        float3 tdeApp = float3(0.38, 0.86, 0.99);
+comp_156=`                        float3 tdeRec = float3(0.98, 0.36, 0.14);
+comp_157=`                        float3 tdeCol = lerp(tdeRec, tdeApp, blueMix);
+comp_158=`                        float orderW = (crossCount < 0.5) ? 1.0 : (1.15 + 0.35 * q1);
+comp_159=`                        diskCol += (baseCol * dens * beam + tdeCol * tdeSum * beam) * orderW * (0.62 + 0.24 * q2);
+comp_160=`                    }
+comp_161=`                    crossCount += 1.0;
+comp_162=`                }
+comp_163=`            }
+comp_164=`        }
+comp_165=`    }
+comp_166=`    if (dot(pos, pos) < 13.0) { captured = 1.0; }
+comp_167=`    float3 vOut = normalize(vel);
+comp_168=`    // 3. Razor-sharp analytical n=1 / n=2 Schwarzschild photon-ring caustic at exact b_c = 5.19615
+comp_169=`    float bc = 5.19615;
+comp_170=`    float phiScr = atan2(p.y, p.x);
+comp_171=`    float shim = 1.0 + 0.012 * q16 * sin(phiScr * 3.0 - q11 * 4.8) + 0.008 * q1 * cos(phiScr * 5.0 + q11 * 3.4);
+comp_172=`    float db = (b_imp - bc * shim);
+comp_173=`    float prSharp = exp(-db * db * 58.0);
+comp_174=`    float prGlow  = exp(-abs(db) * 5.2) * step(0.0, db) * (0.22 + 0.26 * q16);
+comp_175=`    float prAsym = smoothstep(-0.75, 0.75, -p.x / max(0.15, p_rad));
+comp_176=`    float3 prCol = lerp(float3(0.72, 0.16, 0.10), float3(0.34, 0.68, 0.98), prAsym);
+comp_177=`    float echoArc = pow(max(0.0, cos(phiScr + q17 + 3.14159)), 10.0) * q21;
+comp_178=`    float3 photonRing = prCol * (prSharp * (0.66 + 0.44 * q1 + 0.34 * q24) + prGlow) + float3(0.58, 0.88, 0.99) * prSharp * echoArc * 1.15;
+comp_179=`    // 4. GRAVITATIONALLY LENSED COSMIC BACKGROUND (ONLY for escaping rays -> shadow stays exact #000000!)
+comp_180=`    float3 bgCol = float3(0.0, 0.0, 0.0);
+comp_181=`    if (captured < 0.5)
+comp_182=`    {
+comp_183=`        float edgeFade = 1.0 - smoothstep(1.30, 1.98, p_rad);
+comp_184=`        float einMag = 1.0 + 2.4 * exp(-abs(b_imp - 5.95) * 1.15);
+comp_185=`        // 4A. Domain-warped dark cosmic rift & Einstein-ring nebula filaments in exact deflected sky vOut!
+comp_186=`        float3 skyP = vOut * 1.45 + float3(q11 * 0.012, -q11 * 0.008, q11 * 0.006);
+comp_187=`        float3 sW = tex3D(sampler_noisevol_hq, skyP * 0.55).xyz - 0.5;
+comp_188=`        float sN1 = tex3D(sampler_noisevol_hq, skyP * 0.95 + sW * 0.65).x;
+comp_189=`        float sN2 = tex3D(sampler_noisevol_hq, skyP * 1.85 - sW * 0.45 + 0.33).x;
+comp_190=`        // Fold into silky dark galactic dust ribbons that wrap into a subtle Einstein ring around the black hole!
+comp_191=`        float galBand = exp(-pow((vOut.y * 0.85 + vOut.x * 0.35 + sW.y * 0.45) * 2.6, 2.0));
+comp_192=`        float nebR = pow(smoothstep(0.55, 0.88, sN1 * 0.6 + sN2 * 0.4), 2.0);
+comp_193=`        float3 nebTint = lerp(float3(0.012, 0.042, 0.135), float3(0.110, 0.018, 0.030), smoothstep(0.35, 0.75, sN2));
+comp_194=`        bgCol += nebTint * nebR * (0.40 + 0.85 * galBand) * einMag * (0.50 + 0.45 * q2 + 0.28 * q1) * edgeFade;
+comp_195=`        // 4B. Distant background lensed quasar pair -> sharp glowing JWST-style Einstein Ring & twin arcs!
+comp_196=`        float3 qWorld = normalize(fwd * 0.97 + right * (0.18 * sin(q12 * 0.09817)) + up * (0.14 * cos(q12 * 0.19635)));
+comp_197=`        float qAlign = max(0.0, dot(vOut, qWorld));
+comp_198=`        float qArc = pow(qAlign, 260.0) * 1.45 + pow(qAlign, 52.0) * 0.20;
+comp_199=`        float3 qWorld2 = normalize(fwd * 0.96 - right * (0.24 * cos(q12 * 0.09817)) - up * (0.16 * sin(q12 * 0.09817)));
+comp_200=`        float qAlign2 = max(0.0, dot(vOut, qWorld2));
+comp_201=`        float qArc2 = pow(qAlign2, 320.0) * 1.25 + pow(qAlign2, 65.0) * 0.14;
+comp_202=`        bgCol += float3(0.24, 0.56, 0.98) * qArc * einMag * (0.48 + 0.52 * q4) * edgeFade;
+comp_203=`        bgCol += float3(0.76, 0.20, 0.14) * qArc2 * einMag * (0.42 + 0.58 * q1) * edgeFade;
+comp_204=`        // 4C. CRISP 4-POINT DIFFRACTION-SPIKED STARS (2 layers in deflected spherical sky coordinates!)
+comp_205=`        float2 sUV = float2(atan2(vOut.x, vOut.z) * 3.1831, asin(clamp(vOut.y, -1.0, 1.0)) * 3.1831);
+comp_206=`        // Layer 1: Hero diffraction-spiked stars (razor 4-point cross flares + stellar color temperature!)
+comp_207=`        float2 sc1 = floor(sUV * 4.8); float2 sf1 = frac(sUV * 4.8) - 0.5;
+comp_208=`        float h1 = frac(sin(dot(sc1, float2(127.1, 311.7))) * 43758.5453);
+comp_209=`        float2 o1 = float2(frac(h1 * 17.3) - 0.5, frac(h1 * 31.7) - 0.5) * 0.46;
+comp_210=`        float2 ds1 = sf1 - o1;
+comp_211=`        float core1 = exp(-dot(ds1, ds1) * 360.0) * 1.55;
+comp_212=`        float spk1  = (exp(-abs(ds1.x) * 62.0) * exp(-abs(ds1.y) * 6.5) + exp(-abs(ds1.y) * 62.0) * exp(-abs(ds1.x) * 6.5)) * 1.05;
+comp_213=`        float mask1 = step(0.80, h1);
+comp_214=`        float tw1   = 0.55 + 0.45 * pow(0.5 + 0.5 * sin(q11 * 3.2 + h1 * 62.8), 2.0);
+comp_215=`        float3 stC1 = lerp(float3(0.36, 0.68, 0.99), float3(0.96, 0.46, 0.28), frac(h1 * 7.3));
+comp_216=`        bgCol += stC1 * (core1 + spk1 * (0.55 + 0.75 * q4)) * mask1 * tw1 * (0.65 + 0.65 * q4) * einMag * edgeFade;
+comp_217=`        // Layer 2: Fine crisp deep-field micro-stars that stretch into gravitational arcs near b_c
+comp_218=`        float2 sc2 = floor(sUV * 11.5); float2 sf2 = frac(sUV * 11.5) - 0.5;
+comp_219=`        float h2s = frac(sin(dot(sc2, float2(269.5, 183.3))) * 43758.5453);
+comp_220=`        float2 o2 = float2(frac(h2s * 23.1) - 0.5, frac(h2s * 41.9) - 0.5) * 0.60;
+comp_221=`        float2 ds2 = sf2 - o2;
+comp_222=`        float core2 = exp(-dot(ds2, ds2) * 340.0) * step(0.84, h2s);
+comp_223=`        float3 stC2 = lerp(float3(0.28, 0.54, 0.94), float3(0.82, 0.34, 0.26), frac(h2s * 11.7));
+comp_224=`        bgCol += stC2 * core2 * (0.48 + 0.65 * q4) * einMag * edgeFade;
+comp_225=`        // Subtle spacetime ripple shimmer ring on kicks
+comp_226=`        bgCol += float3(0.05, 0.14, 0.26) * gw_env * (0.35 + 0.65 * q1) * edgeFade;
+comp_227=`        // Restrained DARK atmospheric wash on beat-1 of 16 / heavy drops (<= 0.11 luma, 0.0 in silence, zero white/pink)
+comp_228=`        float3 wCol0 = float3(0.095, 0.014, 0.020);
+comp_229=`        float3 wCol1 = float3(0.012, 0.038, 0.102);
+comp_230=`        float3 wCol2 = float3(0.072, 0.014, 0.030);
+comp_231=`        float3 wCol3 = float3(0.034, 0.048, 0.072);
+comp_232=`        float3 washCol = (q26 < 0.5) ? wCol0 : ((q26 < 1.5) ? wCol1 : ((q26 < 2.5) ? wCol2 : wCol3));
+comp_233=`        float wVig = (0.45 + 0.55 * (1.0 - smoothstep(0.25, 1.50, p_rad))) * smoothstep(bc * 0.98, bc * 1.15, b_imp);
+comp_234=`        bgCol += washCol * q25 * wVig;
+comp_235=`    }
+comp_236=`    // Combine while keeping the event horizon shadow (captured == 1 && b < bc) strictly pure #000000!
+comp_237=`    float shadowCut = smoothstep(bc * 0.94, bc * 1.01, b_imp);
+comp_238=`    float3 col = diskCol + flameCol + jetCol * shadowCut + photonRing * shadowCut + bgCol;
+comp_239=`    col = max(float3(0.0, 0.0, 0.0), col - (1.0 / 255.0));
+comp_240=`    ret = 1.0 - exp(-col * 1.25);
+comp_241=`}

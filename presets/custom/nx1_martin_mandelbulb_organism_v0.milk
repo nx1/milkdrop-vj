@@ -1,0 +1,389 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=0
+PSVERSION_COMP=3
+[preset00]
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=0.900
+b1n=0.000
+b1x=1.000
+b1ed=0.000
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=0
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=0
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.000
+fWaveParam=0.000
+fModWaveAlphaStart=0.000
+fModWaveAlphaEnd=0.000
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.0000
+fShader=0.000
+zoom=1.00000
+rot=0.00000
+cx=0.500
+cy=0.500
+dx=0.00000
+dy=0.00000
+warp=0.00000
+sx=1.0000
+sy=1.0000
+wave_r=0.000
+wave_g=0.000
+wave_b=0.000
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=0.000
+nMotionVectorsY=0.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+wavecode_2_enabled=1
+wavecode_2_samples=480
+wavecode_2_sep=0
+wavecode_2_bSpectrum=0
+wavecode_2_bUseDots=1
+wavecode_2_bDrawThick=0
+wavecode_2_bAdditive=0
+wavecode_2_scaling=1.00000
+wavecode_2_smoothing=0.00000
+wavecode_2_r=0.000
+wavecode_2_g=0.000
+wavecode_2_b=0.000
+wavecode_2_a=0.000
+wave_2_per_frame1=reg00 = 0;
+wave_2_per_frame2=reg01 = 0;
+wave_2_per_point1=reg00 = reg00 + 0.5 * (value1 * value1 + value2 * value2);
+wave_2_per_point2=reg01 = reg01 + 1;
+wave_2_per_point3=x = 0.5; y = 0.5; a = 0;
+wave_3_per_frame1=reg04 = 0;
+wave_3_per_frame2=reg05 = 0;
+wave_3_per_frame3=reg06 = 0;
+wave_3_per_frame4=reg07 = 0;
+wave_3_per_point1=idx = int(sample * 511.0 + 0.5);
+wave_3_per_point2=ig = gmegabuf(2000 + idx);
+wave_3_per_point3=e = 0.5 * (value1 * value1 + value2 * value2) * ig * ig;
+wave_3_per_point4=reg04 = reg04 + e * band(above(idx, 0), below(idx, 9));
+wave_3_per_point5=reg05 = reg05 + e * band(above(idx, 8), below(idx, 25));
+wave_3_per_point6=reg06 = reg06 + e * band(above(idx, 24), below(idx, 86));
+wave_3_per_point7=reg07 = reg07 + e * band(above(idx, 85), below(idx, 341));
+wave_3_per_point8=x = 0.5; y = 0.5; a = 0;
+per_frame_init_1=has_t = 0; prev_t = 0; t_elap = 0; pulse_ph = 0; col_ph = 0; resp_ph = 0;
+per_frame_init_2=ema0 = 0.25; ema1 = 0.08; ema2 = 0.04; ema3 = 0.015;
+per_frame_init_3=sm0 = 0; sm1 = 0; sm2 = 0; sm3 = 0;
+per_frame_init_4=prev_e12 = 0; prev_e3 = 0;
+per_frame_init_5=beat_period = 0.46875; beat_phase = 0.0; last_onset_t = -1.0;
+per_frame_init_6=kick_env = 0.0; snare_env = 0.0; hat_env = 0.0;
+per_frame_init_7=dom_lo = 0.34; dom_mid = 0.33; dom_hi = 0.33;
+per_frame_init_8=resp_scl = 1.00;
+per_frame_init_9=PosX = 1.42; PosY = 1.38; PosZ = 1.42;
+per_frame_init_10=r20 = 0.22; r21 = -0.18; r22 = -0.96;
+per_frame_init_11=l2 = 1.0 / sqrt(r20*r20 + r21*r21 + r22*r22); r20 = r20*l2; r21 = r21*l2; r22 = r22*l2;
+per_frame_init_12=r00 = 0.97; r01 = 0.0; r02 = 0.22;
+per_frame_init_13=l0 = 1.0 / sqrt(r00*r00 + r01*r01 + r02*r02); r00 = r00*l0; r01 = r01*l0; r02 = r02*l0;
+per_frame_init_14=r10 = r21*r02 - r22*r01; r11 = r22*r00 - r20*r02; r12 = r20*r01 - r21*r00;
+per_frame_init_15=v_yaw = 0.0; v_pit = 0.0; v_rol = 0.0;
+per_frame_init_16=i = 0; loop(512, gmegabuf(2000 + i) = 0; i = i + 1;);
+per_frame_init_17=k = 1; loop(2, fr = (k - 1) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.00610 + (0.00602) * fr); k = k + 1;);
+per_frame_init_18=k = 2; loop(2, fr = (k - 2) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.01212 + (0.00548) * fr); k = k + 1;);
+per_frame_init_19=k = 3; loop(2, fr = (k - 3) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.01760 + (0.00688) * fr); k = k + 1;);
+per_frame_init_20=k = 4; loop(2, fr = (k - 4) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.02448 + (0.00726) * fr); k = k + 1;);
+per_frame_init_21=k = 5; loop(3, fr = (k - 5) / 2.0; gmegabuf(2000 + k) = 0.15498 / (0.03174 + (0.01494) * fr); k = k + 1;);
+per_frame_init_22=k = 7; loop(4, fr = (k - 7) / 3.0; gmegabuf(2000 + k) = 0.15498 / (0.04668 + (0.02130) * fr); k = k + 1;);
+per_frame_init_23=k = 10; loop(12, fr = (k - 10) / 11.0; gmegabuf(2000 + k) = 0.15498 / (0.06798 + (0.08700) * fr); k = k + 1;);
+per_frame_init_24=k = 21; loop(23, fr = (k - 21) / 22.0; gmegabuf(2000 + k) = 0.15498 / (0.15498 + (0.15946) * fr); k = k + 1;);
+per_frame_init_25=k = 43; loop(43, fr = (k - 43) / 42.0; gmegabuf(2000 + k) = 0.15498 / (0.31444 + (0.32722) * fr); k = k + 1;);
+per_frame_init_26=k = 85; loop(87, fr = (k - 85) / 86.0; gmegabuf(2000 + k) = 0.15498 / (0.64166 + (0.63760) * fr); k = k + 1;);
+per_frame_init_27=k = 171; loop(86, fr = (k - 171) / 85.0; gmegabuf(2000 + k) = 0.15498 / (1.27926 + (0.50634) * fr); k = k + 1;);
+per_frame_init_28=k = 256; loop(86, fr = (k - 256) / 85.0; gmegabuf(2000 + k) = 0.15498 / (1.78560 + (0.21418) * fr); k = k + 1;);
+per_frame_1=dt = if(has_t, max(0.0, min(0.05, time - prev_t)), 0.0);
+per_frame_2=prev_t = time; has_t = 1; t_elap = t_elap + dt;
+per_frame_3=time_rms = sqrt(reg00 / max(1, reg01));
+per_frame_4=is_active = above(time_rms, 0.00005);
+per_frame_5=e0 = sqrt(reg04); e1 = sqrt(reg05); e2 = sqrt(reg06); e3 = sqrt(reg07);
+per_frame_6=a_ema = min(0.25, dt * 0.45) * is_active;
+per_frame_7=ema0 = ema0 + a_ema * (max(0.005, e0) - ema0);
+per_frame_8=ema1 = ema1 + a_ema * (max(0.003, e1) - ema1);
+per_frame_9=ema2 = ema2 + a_ema * (max(0.002, e2) - ema2);
+per_frame_10=ema3 = ema3 + a_ema * (max(0.0008, e3) - ema3);
+per_frame_11=n0 = if(is_active, e0 / max(0.005, ema0), 0.0);
+per_frame_12=n1 = if(is_active, e1 / max(0.003, ema1), 0.0);
+per_frame_13=n2 = if(is_active, e2 / max(0.002, ema2), 0.0);
+per_frame_14=n3 = if(is_active, e3 / max(0.0008, ema3), 0.0);
+per_frame_15=r0 = max(0.0, min(1.0, (n0 - 0.40) / 1.25));
+per_frame_16=r1 = max(0.0, min(1.0, (n1 - 0.40) / 1.25));
+per_frame_17=r2 = max(0.0, min(1.0, (n2 - 0.40) / 1.25));
+per_frame_18=r3 = max(0.0, min(1.0, (n3 - 0.40) / 1.25));
+per_frame_19=atk = min(1.0, dt * 32.0); rel = min(1.0, dt * 6.5);
+per_frame_20=sm0 = sm0 + (r0 - sm0) * if(above(r0, sm0), atk, rel);
+per_frame_21=sm1 = sm1 + (r1 - sm1) * if(above(r1, sm1), atk, rel);
+per_frame_22=sm2 = sm2 + (r2 - sm2) * if(above(r2, sm2), atk, rel);
+per_frame_23=sm3 = sm3 + (r3 - sm3) * if(above(r3, sm3), atk, rel);
+per_frame_24=q1 = sm0; q2 = 0.5 * (sm1 + sm2); q3 = sm3;
+per_frame_25=since_onset = t_elap - last_onset_t;
+per_frame_26=is_kick = band(is_active, band(above(n0, 1.36), above(since_onset, 0.28)));
+per_frame_27=valid_ibi = band(above(since_onset, 0.375), below(since_onset, 0.652));
+per_frame_28=beat_period = if(band(is_kick, valid_ibi), beat_period * 0.82 + since_onset * 0.18, beat_period);
+per_frame_29=last_onset_t = if(is_kick, t_elap, last_onset_t);
+per_frame_30=beat_phase = beat_phase + dt / max(0.35, beat_period);
+per_frame_31=beat128 = beat_phase - int(beat_phase / 128.0) * 128.0;
+per_frame_32=kick_env = if(is_kick, 1.0, kick_env * exp(-dt * 6.2));
+per_frame_33=kick_env = if(is_active, kick_env, 0.0);
+per_frame_34=e12 = 0.5 * (n1 + n2);
+per_frame_35=snare_flux = max(0.0, e12 - prev_e12);
+per_frame_36=prev_e12 = e12;
+per_frame_37=snare_env = if(band(is_active, above(snare_flux, 0.20)), min(1.0, snare_flux * 2.5), snare_env * exp(-dt * 7.5));
+per_frame_38=snare_env = if(is_active, snare_env, 0.0);
+per_frame_39=hat_flux = max(0.0, n3 - prev_e3);
+per_frame_40=prev_e3 = n3;
+per_frame_41=hat_env = if(band(is_active, above(hat_flux, 0.16)), min(1.0, hat_flux * 3.0), hat_env * exp(-dt * 13.5));
+per_frame_42=hat_env = if(is_active, hat_env, 0.0);
+per_frame_43=q7 = kick_env; q9 = snare_env; q10 = hat_env;
+per_frame_44=sum_b = max(0.15, sm0 + 0.5 * (sm1 + sm2) + sm3);
+per_frame_45=t_lo  = if(is_active, sm0 / sum_b, 0.45 + 0.25 * sin(beat128 * 0.04909));
+per_frame_46=t_mid = if(is_active, 0.5 * (sm1 + sm2) / sum_b, 0.35 + 0.25 * cos(beat128 * 0.04909));
+per_frame_47=t_hi  = if(is_active, sm3 / sum_b, 0.20 + 0.18 * sin(beat128 * 0.09817));
+per_frame_48=a_dom = min(0.30, dt * 3.0);
+per_frame_49=dom_lo = dom_lo + a_dom * (t_lo - dom_lo);
+per_frame_50=dom_mid = dom_mid + a_dom * (t_mid - dom_mid);
+per_frame_51=dom_hi = dom_hi + a_dom * (t_hi - dom_hi);
+per_frame_52=q19 = dom_lo; q29 = dom_mid; q30 = dom_hi;
+per_frame_53=resp_ph  = resp_ph  + dt * (1.05 + 1.15 * sm0 + 0.70 * kick_env);
+per_frame_54=pulse_ph = pulse_ph + dt * (3.8 + 6.0 * q2 + 4.8 * snare_env + 3.5 * kick_env);
+per_frame_55=col_ph   = col_ph   + dt * (0.24 + 0.72 * q2 + 0.52 * snare_env + 0.35 * kick_env);
+per_frame_56=ang128 = beat128 * 0.049087385;
+per_frame_57=bulb_pow = 8.0 + 1.80 * sin(ang128) - 0.55 * sin(ang128 * 2.0);
+per_frame_58=resp_scl = 1.00 + 0.085 * sin(resp_ph) + 0.075 * sm0 + 0.055 * kick_env;
+per_frame_59=fold_tw = 0.26 * sin(ang128 * 2.0 + 0.4) + 0.14 * sin(t_elap * 0.33) + 0.12 * q2;
+per_frame_60=q8 = bulb_pow; q11 = t_elap; q12 = beat128; q13 = pulse_ph; q14 = col_ph;
+per_frame_61=q15 = resp_scl; q16 = fold_tw;
+per_frame_62=q17 = 1.14 + 0.18 * sin(ang128) - 0.08 * kick_env;
+per_frame_63=q18 = 0.62 + 0.35 * sin(ang128 + 1.0) + 0.40 * sm0;
+per_frame_64=dx_r = r20; dy_r = r21; dz_r = r22;
+per_frame_65=rt = 0.04; loop(10, px = PosX + dx_r * rt; py = PosY + dy_r * rt; pz = PosZ + dz_r * rt; qx = px - 2.85 * (int(px / 2.85 + 1000.5) - 1000); qy = py - 2.85 * (int(py / 2.85 + 1000.5) - 1000); qz = pz - 2.85 * (int(pz / 2.85 + 1000.5) - 1000); ql = sqrt(qx*qx + qy*qy + qz*qz); de_b = ql - 1.18 * resp_scl; rt = rt + max(0.0, min(0.55, de_b * 0.90));); d_c = min(4.8, rt);
+per_frame_66=s_ang = 0.48;
+per_frame_67=dx_r = r20 + r00 * s_ang; dy_r = r21 + r01 * s_ang; dz_r = r22 + r02 * s_ang;
+per_frame_68=il = 1.0 / sqrt(dx_r*dx_r + dy_r*dy_r + dz_r*dz_r); dx_r = dx_r * il; dy_r = dy_r * il; dz_r = dz_r * il;
+per_frame_69=rt = 0.04; loop(10, px = PosX + dx_r * rt; py = PosY + dy_r * rt; pz = PosZ + dz_r * rt; qx = px - 2.85 * (int(px / 2.85 + 1000.5) - 1000); qy = py - 2.85 * (int(py / 2.85 + 1000.5) - 1000); qz = pz - 2.85 * (int(pz / 2.85 + 1000.5) - 1000); ql = sqrt(qx*qx + qy*qy + qz*qz); de_b = ql - 1.18 * resp_scl; rt = rt + max(0.0, min(0.55, de_b * 0.90));); d_r = min(4.8, rt);
+per_frame_70=dx_r = r20 - r00 * s_ang; dy_r = r21 - r01 * s_ang; dz_r = r22 - r02 * s_ang;
+per_frame_71=il = 1.0 / sqrt(dx_r*dx_r + dy_r*dy_r + dz_r*dz_r); dx_r = dx_r * il; dy_r = dy_r * il; dz_r = dz_r * il;
+per_frame_72=rt = 0.04; loop(10, px = PosX + dx_r * rt; py = PosY + dy_r * rt; pz = PosZ + dz_r * rt; qx = px - 2.85 * (int(px / 2.85 + 1000.5) - 1000); qy = py - 2.85 * (int(py / 2.85 + 1000.5) - 1000); qz = pz - 2.85 * (int(pz / 2.85 + 1000.5) - 1000); ql = sqrt(qx*qx + qy*qy + qz*qz); de_b = ql - 1.18 * resp_scl; rt = rt + max(0.0, min(0.55, de_b * 0.90));); d_l = min(4.8, rt);
+per_frame_73=dx_r = r20 + r10 * s_ang; dy_r = r21 + r11 * s_ang; dz_r = r22 + r12 * s_ang;
+per_frame_74=il = 1.0 / sqrt(dx_r*dx_r + dy_r*dy_r + dz_r*dz_r); dx_r = dx_r * il; dy_r = dy_r * il; dz_r = dz_r * il;
+per_frame_75=rt = 0.04; loop(10, px = PosX + dx_r * rt; py = PosY + dy_r * rt; pz = PosZ + dz_r * rt; qx = px - 2.85 * (int(px / 2.85 + 1000.5) - 1000); qy = py - 2.85 * (int(py / 2.85 + 1000.5) - 1000); qz = pz - 2.85 * (int(pz / 2.85 + 1000.5) - 1000); ql = sqrt(qx*qx + qy*qy + qz*qz); de_b = ql - 1.18 * resp_scl; rt = rt + max(0.0, min(0.55, de_b * 0.90));); d_u = min(4.8, rt);
+per_frame_76=dx_r = r20 - r10 * s_ang; dy_r = r21 - r11 * s_ang; dz_r = r22 - r12 * s_ang;
+per_frame_77=il = 1.0 / sqrt(dx_r*dx_r + dy_r*dy_r + dz_r*dz_r); dx_r = dx_r * il; dy_r = dy_r * il; dz_r = dz_r * il;
+per_frame_78=rt = 0.04; loop(10, px = PosX + dx_r * rt; py = PosY + dy_r * rt; pz = PosZ + dz_r * rt; qx = px - 2.85 * (int(px / 2.85 + 1000.5) - 1000); qy = py - 2.85 * (int(py / 2.85 + 1000.5) - 1000); qz = pz - 2.85 * (int(pz / 2.85 + 1000.5) - 1000); ql = sqrt(qx*qx + qy*qy + qz*qz); de_b = ql - 1.18 * resp_scl; rt = rt + max(0.0, min(0.55, de_b * 0.90));); d_d = min(4.8, rt);
+per_frame_79=urgent = max(0.0, min(1.0, (1.45 - d_c) / 1.05));
+per_frame_80=avg_d = max(0.25, 0.25 * (d_r + d_l + d_u + d_d));
+per_frame_81=steer_y = max(-2.4, min(2.4, (d_r - d_l) / avg_d * (0.55 + 1.55 * urgent))) + 0.32 * sin(t_elap * 0.29);
+per_frame_82=steer_p = max(-2.4, min(2.4, (d_u - d_d) / avg_d * (0.55 + 1.55 * urgent))) + 0.24 * cos(t_elap * 0.23);
+per_frame_83=is_dead = below(d_c, 0.55);
+per_frame_84=steer_y = if(is_dead, if(above(d_r, d_l - 0.02), 2.15, -2.15), steer_y);
+per_frame_85=steer_p = if(is_dead, steer_p + 0.65 * sin(t_elap * 0.7), steer_p);
+per_frame_86=steer_r = 0.26 * sin(t_elap * 0.19) - 0.38 * steer_y;
+per_frame_87=a_st = min(1.0, dt * 4.2);
+per_frame_88=v_yaw = v_yaw + (steer_y - v_yaw) * a_st;
+per_frame_89=v_pit = v_pit + (steer_p - v_pit) * a_st;
+per_frame_90=v_rol = v_rol + (steer_r - v_rol) * a_st;
+per_frame_91=ay = v_yaw * dt; ap = v_pit * dt; ar = v_rol * dt;
+per_frame_92=cy1 = cos(ay); sy1 = sin(ay);
+per_frame_93=n00 = r00 * cy1 - r20 * sy1; n01 = r01 * cy1 - r21 * sy1; n02 = r02 * cy1 - r22 * sy1;
+per_frame_94=n20 = r00 * sy1 + r20 * cy1; n21 = r01 * sy1 + r21 * cy1; n22 = r02 * sy1 + r22 * cy1;
+per_frame_95=r00 = n00; r01 = n01; r02 = n02; r20 = n20; r21 = n21; r22 = n22;
+per_frame_96=cp1 = cos(ap); sp1 = sin(ap);
+per_frame_97=n10 = r10 * cp1 - r20 * sp1; n11 = r11 * cp1 - r21 * sp1; n12 = r12 * cp1 - r22 * sp1;
+per_frame_98=n20 = r10 * sp1 + r20 * cp1; n21 = r11 * sp1 + r21 * cp1; n22 = r12 * sp1 + r22 * cp1;
+per_frame_99=r10 = n10; r11 = n11; r12 = n12; r20 = n20; r21 = n21; r22 = n22;
+per_frame_100=cr1 = cos(ar); sr1 = sin(ar);
+per_frame_101=n00 = r00 * cr1 + r10 * sr1; n01 = r01 * cr1 + r11 * sr1; n02 = r02 * cr1 + r12 * sr1;
+per_frame_102=n10 = -r00 * sr1 + r10 * cr1; n11 = -r01 * sr1 + r11 * cr1; n12 = -r02 * sr1 + r12 * cr1;
+per_frame_103=r00 = n00; r01 = n01; r02 = n02; r10 = n10; r11 = n11; r12 = n12;
+per_frame_104=l2 = 1.0 / max(0.0001, sqrt(r20*r20 + r21*r21 + r22*r22));
+per_frame_105=r20 = r20 * l2; r21 = r21 * l2; r22 = r22 * l2;
+per_frame_106=r00 = r11 * r22 - r12 * r21; r01 = r12 * r20 - r10 * r22; r02 = r10 * r21 - r11 * r20;
+per_frame_107=l0 = 1.0 / max(0.0001, sqrt(r00*r00 + r01*r01 + r02*r02));
+per_frame_108=r00 = r00 * l0; r01 = r01 * l0; r02 = r02 * l0;
+per_frame_109=r10 = r21 * r02 - r22 * r01; r11 = r22 * r00 - r20 * r02; r12 = r20 * r01 - r21 * r00;
+per_frame_110=safe_s = max(0.22, min(1.0, (d_c - 0.18) / 0.65));
+per_frame_111=spd = safe_s * (0.78 + 0.90 * sm0 + 0.72 * kick_env);
+per_frame_112=PosX = PosX + r20 * spd * dt; PosY = PosY + r21 * spd * dt; PosZ = PosZ + r22 * spd * dt;
+per_frame_113=PosX = PosX - 2.85 * (int(PosX / 2.85 + 1000.5) - 1000);
+per_frame_114=PosY = PosY - 2.85 * (int(PosY / 2.85 + 1000.5) - 1000);
+per_frame_115=PosZ = PosZ - 2.85 * (int(PosZ / 2.85 + 1000.5) - 1000);
+per_frame_116=rad_c = sqrt(PosX*PosX + PosY*PosY + PosZ*PosZ);
+per_frame_117=min_r = 1.24 * resp_scl;
+per_frame_118=push_f = if(below(rad_c, min_r), min_r / max(0.01, rad_c), 1.0);
+per_frame_119=PosX = PosX * push_f; PosY = PosY * push_f; PosZ = PosZ * push_f;
+per_frame_120=q4 = PosX; q5 = PosY; q6 = PosZ;
+per_frame_121=q20 = r00; q21 = r01; q22 = r02;
+per_frame_122=q23 = r10; q24 = r11; q25 = r12;
+per_frame_123=q26 = r20; q27 = r21; q28 = r22;
+comp_1=`float4 mapReef(float3 p, float pwr, float scl, float tw)
+comp_2=`{
+comp_3=`    float3 qW = p - 2.85 * floor(p * 0.35087719 + 0.5);
+comp_4=`    float qLen = length(qW);
+comp_5=`    if (qLen > 1.36 * scl) {
+comp_6=`        // Fast bounding proxy in open pelagic trenches (ZERO trig!)
+comp_7=`        return float4(min(0.45, qLen - 1.20 * scl), 1.0, 1.0, 1.0);
+comp_8=`    }
+comp_9=`    float3 q = qW / scl;
+comp_10=`    float3 z = q;
+comp_11=`    float dr = 1.0;
+comp_12=`    float trapCore = 100.0;
+comp_13=`    float trapVein = 100.0;
+comp_14=`    float trapGill = 100.0;
+comp_15=`    [unroll]
+comp_16=`    for (int i = 0; i < 5; i++) {
+comp_17=`        float r = length(z);
+comp_18=`        if (r > 2.2) break;
+comp_19=`        float rs = max(0.0001, r);
+comp_20=`        float theta = acos(clamp(z.z / rs, -1.0, 1.0)) * pwr + tw;
+comp_21=`        float phi   = atan2(z.y, z.x) * pwr;
+comp_22=`        float zr    = pow(rs, pwr);
+comp_23=`        dr = pow(rs, pwr - 1.0) * pwr * dr + 1.0;
+comp_24=`        float st = sin(theta);
+comp_25=`        z = zr * float3(st * cos(phi), st * sin(phi), cos(theta)) + q;
+comp_26=`        float rn = max(0.001, length(z));
+comp_27=`        // Scale-invariant normalized biological anatomy traps (guaranteed rich [0,1] contrast!)
+comp_28=`        trapCore = min(trapCore, rn);
+comp_29=`        trapVein = min(trapVein, abs(z.y) / rn);
+comp_30=`        trapGill = min(trapGill, abs(z.x * z.z) / (rn * rn));
+comp_31=`    }
+comp_32=`    float rFin = max(0.0001, length(z));
+comp_33=`    float de = 0.5 * log(rFin) * rFin / max(1.0, dr) * scl;
+comp_34=`    return float4(min(0.45, de), trapCore, trapVein, trapGill);
+comp_35=`}
+comp_36=`shader_body
+comp_37=`{
+comp_38=`    float asp = texsize.x * texsize.w;
+comp_39=`    float2 scr = float2((uv.x - 0.5) * 2.0 * asp, (0.5 - uv.y) * 2.0);
+comp_40=`    // 1. 6-DOF Autonomous Submersible Camera Basis (q20..q28)
+comp_41=`    float3 ro  = float3(q4, q5, q6);
+comp_42=`    float3 rgt = float3(q20, q21, q22);
+comp_43=`    float3 upv = float3(q23, q24, q25);
+comp_44=`    float3 fwd = float3(q26, q27, q28);
+comp_45=`    float3 rd  = normalize(fwd * q17 + rgt * scr.x + upv * scr.y);
+comp_46=`    float pwr  = q8;
+comp_47=`    float scl  = q15;
+comp_48=`    float tw   = q16;
+comp_49=`    // 2. Exact Analytical Sphere-Tracing through the Infinite Abyssal Organism Colony (38 steps)
+comp_50=`    float t = 0.04;
+comp_51=`    float hit = 0.0;
+comp_52=`    float stepsNorm = 0.0;
+comp_53=`    float4 res = float4(1.0, 1.0, 1.0, 1.0);
+comp_54=`    float glowAcc = 0.0;
+comp_55=`    [loop]
+comp_56=`    for (int st = 0; st < 38; st++) {
+comp_57=`        float3 pos = ro + rd * t;
+comp_58=`        res = mapReef(pos, pwr, scl, tw);
+comp_59=`        float de = res.x;
+comp_60=`        // Translucent deep-sea bioluminescent ectoplasm aura around organism silhouettes
+comp_61=`        glowAcc += exp(-max(0.0, de) * 20.0) * 0.025 * exp(-t * 0.24);
+comp_62=`        if (de < 0.0022 * t + 0.0007) {
+comp_63=`            hit = 1.0;
+comp_64=`            stepsNorm = float(st) / 38.0;
+comp_65=`            break;
+comp_66=`        }
+comp_67=`        t += de * 0.90;
+comp_68=`        if (t > 6.8) break;
+comp_69=`    }
+comp_70=`    // 3. Deep Nocturnal Pelagic Abyssal Water Mist (obsidian sapphire -> abyssal teal)
+comp_71=`    float3 fogColA = lerp(float3(0.012, 0.018, 0.072), float3(0.006, 0.068, 0.088), 0.5 + 0.5 * sin(q14));
+comp_72=`    float3 fogColB = lerp(float3(0.046, 0.008, 0.064), float3(0.008, 0.074, 0.052), 0.5 + 0.5 * cos(q14 * 0.8));
+comp_73=`    float3 atmCol  = lerp(fogColA, fogColB, q29) * (0.58 + 0.52 * q18);
+comp_74=`    float3 col = atmCol * (0.52 + 0.48 * (0.5 + 0.5 * rd.y));
+comp_75=`    if (hit > 0.5) {
+comp_76=`        float3 pHit = ro + rd * t;
+comp_77=`        // Cell-level biological variation hash (gives neighboring organisms subtly distinct moods!)
+comp_78=`        float3 cellId = floor(pHit * 0.35087719 + 0.5);
+comp_79=`        float cellPh = sin(dot(cellId, float3(12.989, 78.233, 37.719))) * 3.14159;
+comp_80=`        float3 qLoc = pHit - 2.85 * cellId;
+comp_81=`        float radN = length(qLoc) / max(0.5, scl);
+comp_82=`        // Exact 4-tap tetrahedron smooth organic surface normal
+comp_83=`        float eps = max(0.0018, 0.0024 * t);
+comp_84=`        float d1 = mapReef(pHit + float3( eps, -eps, -eps), pwr, scl, tw).x;
+comp_85=`        float d2 = mapReef(pHit + float3(-eps, -eps,  eps), pwr, scl, tw).x;
+comp_86=`        float d3 = mapReef(pHit + float3(-eps,  eps, -eps), pwr, scl, tw).x;
+comp_87=`        float d4 = mapReef(pHit + float3( eps,  eps,  eps), pwr, scl, tw).x;
+comp_88=`        float3 N = normalize(float3(d1 - d2 - d3 + d4, -d1 - d2 + d3 + d4, -d1 + d2 - d3 + d4) + float3(0.00001, 0.0, 0.0));
+comp_89=`        // High-frequency acoustic micro-ripples across wet outer lobes (Hi-Hats q3/q10!)
+comp_90=`        float ripWave = sin(dot(pHit, float3(20.0, 24.0, 18.0)) - q13 * 1.8);
+comp_91=`        float ripAmp  = (0.05 + 0.16 * q3 + 0.24 * q10);
+comp_92=`        float3 N_wet  = normalize(N + float3(ripWave, -ripWave * 0.7, ripWave * 0.5) * ripAmp);
+comp_93=`        // Rich organic chiaroscuro AO
+comp_94=`        float ao = pow(saturate(1.0 - stepsNorm * 1.05), 1.18);
+comp_95=`        // ROV headlamp + sweeping abyssal overhead key light
+comp_96=`        float3 L_head = -rd;
+comp_97=`        float3 L_key  = normalize(rgt * cos(q11 * 0.35) + upv * 0.72 + fwd * sin(q11 * 0.35));
+comp_98=`        float diffH = saturate(dot(N_wet, L_head));
+comp_99=`        float diffK = saturate(dot(N_wet, L_key));
+comp_100=`        float3 H_k  = normalize(L_key - rd);
+comp_101=`        float spec  = pow(saturate(dot(N_wet, H_k)), 22.0);
+comp_102=`        float fres  = pow(1.0 - saturate(abs(dot(N_wet, rd))), 2.4);
+comp_103=`        // Scale-invariant biological anatomy masks (vivid, luminous vascular detail!)
+comp_104=`        float coreMask = saturate(1.30 - res.y * 0.78);
+comp_105=`        float veinMask = exp(-res.z * 7.5);
+comp_106=`        float gillMask = exp(-res.w * 16.0);
+comp_107=`        // 1) Living Flesh Body: Rich Oxblood Crimson <-> Abyssal Midnight Indigo <-> Deep Kelp (ZERO pink!)
+comp_108=`        float3 oxblood = float3(0.56, 0.045, 0.045);
+comp_109=`        float3 indigo  = float3(0.055, 0.11, 0.52);
+comp_110=`        float3 kelp    = float3(0.025, 0.42, 0.32);
+comp_111=`        float3 flesh   = lerp(oxblood, indigo, saturate(0.5 + 0.5 * sin(radN * 3.8 + q14 + cellPh)));
+comp_112=`        flesh = lerp(flesh, kelp, (0.28 + 0.45 * q29) * gillMask);
+comp_113=`        float3 surf = flesh * (0.24 + 0.95 * diffH * exp(-t * 0.18) + 0.78 * diffK) * ao;
+comp_114=`        // 2) KICKS (q1, q7): Warm Internal Subsurface Scattering Heartbeat (oxblood -> molten copper-amber!)
+comp_115=`        float heartWave = pow(0.5 + 0.5 * sin(radN * 7.5 - q13 * 1.25 + cellPh), 3.0);
+comp_116=`        float sss = pow(saturate(1.0 - diffH * 0.50), 1.5) * (0.38 + 0.62 * coreMask);
+comp_117=`        float3 sssCol = lerp(float3(0.95, 0.06, 0.01), float3(1.18, 0.42, 0.01), heartWave * (0.35 + 0.65 * q7));
+comp_118=`        surf += sssCol * (sss * (0.32 + 1.35 * q7 + 0.65 * q1) + heartWave * coreMask * (0.22 + 1.25 * q7)) * (0.50 + 0.50 * ao);
+comp_119=`        // 3) MIDS / SNARES (q2, q9): Bioluminescent Nerve-Vein Networks (viridian <-> glacier-cyan!)
+comp_120=`        float nerveWave = pow(0.5 + 0.5 * sin(radN * 10.5 + res.y * 5.0 - q13 * 1.7 + cellPh), 2.5);
+comp_121=`        float3 veinCol = lerp(float3(0.01, 0.95, 0.68), float3(0.05, 0.78, 1.15), 0.5 + 0.5 * sin(q14 + cellPh + radN * 2.0));
+comp_122=`        surf += veinCol * veinMask * (0.45 + 1.45 * q2 + 1.45 * q9) * (0.45 + 0.55 * nerveWave);
+comp_123=`        surf += float3(0.03, 0.62, 0.95) * gillMask * fres * (0.42 + 1.05 * q9);
+comp_124=`        // 4) HI-HATS (q3, q10): Wet Chitin Specular Sheen & Acoustic Micro-Ripple Rim Glints!
+comp_125=`        float ripHi = pow(saturate(ripWave), 3.0) * fres;
+comp_126=`        surf += float3(0.10, 0.92, 1.10) * (spec * (0.55 + 1.35 * q10) + ripHi * (0.35 + 1.25 * q10 + 0.65 * q3));
+comp_127=`        // Blend seamlessly into deep pelagic ocean mist
+comp_128=`        float fogF = 1.0 - exp(-t * t * 0.068);
+comp_129=`        col = lerp(surf, atmCol * (0.90 + 0.70 * q1), fogF);
+comp_130=`    }
+comp_131=`    // 4. Translucent Bioluminescent Ectoplasm Silhouette Halo (deep cyan-viridian, zero pink!)
+comp_132=`    float3 auraCol = lerp(float3(0.03, 0.48, 0.78), float3(0.02, 0.68, 0.55), 0.5 + 0.5 * sin(q14));
+comp_133=`    col += auraCol * glowAcc * (0.42 + 0.65 * q2 + 0.55 * q9 + 0.35 * q7);
+comp_134=`    // 5. Cinema Vignette + Saturation-Preserving Tone Curve (ZERO pink/white blowout)
+comp_135=`    float vig = 1.0 - 0.28 * dot(uv - 0.5, uv - 0.5);
+comp_136=`    float3 cV = max(float3(0.0, 0.0, 0.0), col * vig);
+comp_137=`    ret = cV / (1.0 + cV * 0.80) * 1.22;
+comp_138=`}

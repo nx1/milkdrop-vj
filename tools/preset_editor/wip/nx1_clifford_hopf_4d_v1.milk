@@ -1,0 +1,381 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=2
+PSVERSION_COMP=3
+[preset00]
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=0.880
+b1n=0.220
+b1x=1.000
+b1ed=0.000
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=1
+bWaveDots=0
+bWaveThick=1
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=0
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.000
+fWaveParam=0.000
+fModWaveAlphaStart=0.000
+fModWaveAlphaEnd=0.000
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.0000
+fShader=0.000
+zoom=1.00000
+rot=0.00000
+cx=0.500
+cy=0.500
+dx=0.00000
+dy=0.00000
+warp=0.00000
+sx=1.0000
+sy=1.0000
+wave_r=0.000
+wave_g=0.000
+wave_b=0.000
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=0.000
+nMotionVectorsY=0.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+wavecode_0_enabled=1
+wavecode_0_samples=512
+wavecode_0_sep=0
+wavecode_0_bSpectrum=0
+wavecode_0_bUseDots=0
+wavecode_0_bDrawThick=1
+wavecode_0_bAdditive=1
+wavecode_0_scaling=1.00000
+wavecode_0_smoothing=0.00000
+wavecode_0_r=0.140
+wavecode_0_g=0.550
+wavecode_0_b=0.980
+wavecode_0_a=0.900
+wave_0_per_point1=idx = int(sample * 511.0 + 0.5);
+wave_0_per_point2=fid = int(idx / 64);
+wave_0_per_point3=seg = idx - fid * 64;
+wave_0_per_point4=t_u = max(0.0, min(1.0, (seg - 1.0) / 61.0));
+wave_0_per_point5=ang = t_u * 6.2831853;
+wave_0_per_point6=phi_f = fid * 0.78539816 + q15 * 0.50;
+wave_0_per_point7=psi_f = fid * 0.78539816 - q15 * 0.34;
+wave_0_per_point8=ce = q13; se = q14;
+wave_0_per_point9=xA = ce * cos(q6 * ang + phi_f); yA = ce * sin(q6 * ang + phi_f);
+wave_0_per_point10=zA = se * cos(q7 * ang + psi_f); wA = se * sin(q7 * ang + psi_f);
+wave_0_per_point11=xB = ce * cos(q8 * ang + phi_f); yB = ce * sin(q8 * ang + phi_f);
+wave_0_per_point12=zB = se * cos(q9 * ang + psi_f); wB = se * sin(q9 * ang + psi_f);
+wave_0_per_point13=wb = q10; wa = 1.0 - wb;
+wave_0_per_point14=x0 = wa * xA + wb * xB; y0 = wa * yA + wb * yB; z0 = wa * zA + wb * zB; w0 = wa * wA + wb * wB;
+wave_0_per_point15=n4 = 1.0 / max(0.25, sqrt(x0*x0 + y0*y0 + z0*z0 + w0*w0));
+wave_0_per_point16=x0 = x0 * n4; y0 = y0 * n4; z0 = z0 * n4; w0 = w0 * n4;
+wave_0_per_point17=x1 = x0 * q17 - w0 * q18; w1 = x0 * q18 + w0 * q17;
+wave_0_per_point18=y1 = y0 * q19 - z0 * q20; z1 = y0 * q20 + z0 * q19;
+wave_0_per_point19=st_d = max(0.42, 1.45 - w1);
+wave_0_per_point20=X3 = x1 / st_d; Y3 = y1 / st_d; Z3 = z1 / st_d;
+wave_0_per_point21=xr = X3 * q21 - Z3 * q22; zr = X3 * q22 + Z3 * q21;
+wave_0_per_point22=sc = q16;
+wave_0_per_point23=persp = 3.2 / max(0.95, 3.2 - zr * sc);
+wave_0_per_point24=sx_p = xr * sc * persp; sy_p = Y3 * sc * persp;
+wave_0_per_point25=u = 0.5 + 0.5 * sx_p / max(0.25, q29);
+wave_0_per_point26=v = 0.5 - 0.5 * sy_p;
+wave_0_per_point27=x = 0.5 + (u - 0.5) / max(0.25, q30);
+wave_0_per_point28=y = 0.5 - (v - 0.5) / max(0.25, q31);
+wave_0_per_point29=w_n = 0.5 + 0.5 * w1;
+wave_0_per_point30=glint = pow(max(0.0, sin(ang * (q6 + q7) + q11 * 5.2 + fid)), 12.0) * (0.18 + 0.80 * q4);
+wave_0_per_point31=cr = 0.34 * (1.0 - w_n) + 0.06 * w_n + 0.24 * glint;
+wave_0_per_point32=cg = 0.08 * (1.0 - w_n) + 0.62 * w_n + 0.36 * glint;
+wave_0_per_point33=cb = 0.86 + 0.12 * w_n;
+wave_0_per_point34=r = min(0.96, max(0.0, cr));
+wave_0_per_point35=g = min(0.98, max(0.0, cg));
+wave_0_per_point36=b = min(0.98, max(0.0, cb));
+wave_0_per_point37=vis = band(above(seg, 0), below(seg, 63));
+wave_0_per_point38=in_b = band(below(abs(sx_p), q29 * 1.15), below(abs(sy_p), 1.15));
+wave_0_per_point39=a = min(0.76, max(0.0, vis * in_b * (0.22 + 0.32 * w_n + 0.18 * q1 + 0.24 * glint)));
+wavecode_1_enabled=1
+wavecode_1_samples=512
+wavecode_1_sep=0
+wavecode_1_bSpectrum=0
+wavecode_1_bUseDots=0
+wavecode_1_bDrawThick=1
+wavecode_1_bAdditive=1
+wavecode_1_scaling=1.00000
+wavecode_1_smoothing=0.00000
+wavecode_1_r=0.080
+wavecode_1_g=0.880
+wavecode_1_b=0.720
+wavecode_1_a=0.880
+wave_1_per_point1=idx = int(sample * 511.0 + 0.5);
+wave_1_per_point2=fid = int(idx / 64);
+wave_1_per_point3=seg = idx - fid * 64;
+wave_1_per_point4=t_u = max(0.0, min(1.0, (seg - 1.0) / 61.0));
+wave_1_per_point5=ang = t_u * 6.2831853;
+wave_1_per_point6=phi_f = fid * 0.78539816 + 0.392699 - q15 * 0.38;
+wave_1_per_point7=psi_f = fid * 0.78539816 + q15 * 0.44;
+wave_1_per_point8=ce = q14; se = q13;
+wave_1_per_point9=x0 = ce * cos(ang + phi_f); y0 = ce * sin(ang + phi_f);
+wave_1_per_point10=z0 = se * cos(-ang + psi_f); w0 = se * sin(-ang + psi_f);
+wave_1_per_point11=x1 = x0 * q17 - w0 * q18; w1 = x0 * q18 + w0 * q17;
+wave_1_per_point12=y1 = y0 * q19 - z0 * q20; z1 = y0 * q20 + z0 * q19;
+wave_1_per_point13=st_d = max(0.42, 1.45 - w1);
+wave_1_per_point14=X3 = x1 / st_d; Y3 = y1 / st_d; Z3 = z1 / st_d;
+wave_1_per_point15=xr = X3 * q21 - Z3 * q22; zr = X3 * q22 + Z3 * q21;
+wave_1_per_point16=sc = q16;
+wave_1_per_point17=persp = 3.2 / max(0.95, 3.2 - zr * sc);
+wave_1_per_point18=sx_p = xr * sc * persp; sy_p = Y3 * sc * persp;
+wave_1_per_point19=u = 0.5 + 0.5 * sx_p / max(0.25, q29);
+wave_1_per_point20=v = 0.5 - 0.5 * sy_p;
+wave_1_per_point21=x = 0.5 + (u - 0.5) / max(0.25, q30);
+wave_1_per_point22=y = 0.5 - (v - 0.5) / max(0.25, q31);
+wave_1_per_point23=w_n = 0.5 + 0.5 * w1;
+wave_1_per_point24=glint = pow(max(0.0, cos(ang * 4.0 - q11 * 5.8 + fid)), 12.0) * (0.18 + 0.80 * q4);
+wave_1_per_point25=r = min(0.95, max(0.0, 0.10 * (1.0 - w_n) + 0.06 * w_n + 0.22 * glint));
+wave_1_per_point26=g = min(0.98, max(0.0, 0.48 + 0.44 * w_n + 0.16 * glint));
+wave_1_per_point27=b = min(0.98, max(0.0, 0.62 + 0.24 * w_n + 0.22 * glint));
+wave_1_per_point28=vis = band(above(seg, 0), below(seg, 63));
+wave_1_per_point29=in_b = band(below(abs(sx_p), q29 * 1.15), below(abs(sy_p), 1.15));
+wave_1_per_point30=a = min(0.76, max(0.0, vis * in_b * (0.22 + 0.30 * w_n + 0.18 * q2 + 0.26 * glint)));
+wavecode_2_enabled=1
+wavecode_2_samples=480
+wavecode_2_sep=0
+wavecode_2_bSpectrum=0
+wavecode_2_bUseDots=1
+wavecode_2_bDrawThick=0
+wavecode_2_bAdditive=0
+wavecode_2_scaling=1.00000
+wavecode_2_smoothing=0.00000
+wavecode_2_r=0.000
+wavecode_2_g=0.000
+wavecode_2_b=0.000
+wavecode_2_a=0.000
+wave_2_per_frame1=reg00 = 0;
+wave_2_per_frame2=reg01 = 0;
+wave_2_per_point1=reg00 = reg00 + 0.5 * (value1 * value1 + value2 * value2);
+wave_2_per_point2=reg01 = reg01 + 1;
+wave_2_per_point3=x = 0.5; y = 0.5; a = 0;
+wavecode_3_enabled=1
+wavecode_3_samples=512
+wavecode_3_sep=0
+wavecode_3_bSpectrum=1
+wavecode_3_bUseDots=1
+wavecode_3_bDrawThick=0
+wavecode_3_bAdditive=0
+wavecode_3_scaling=1.00000
+wavecode_3_smoothing=0.00000
+wavecode_3_r=0.000
+wavecode_3_g=0.000
+wavecode_3_b=0.000
+wavecode_3_a=0.000
+wave_3_per_frame1=reg04 = 0;
+wave_3_per_frame2=reg05 = 0;
+wave_3_per_frame3=reg06 = 0;
+wave_3_per_frame4=reg07 = 0;
+wave_3_per_point1=idx = int(sample * 511.0 + 0.5);
+wave_3_per_point2=ig = gmegabuf(2000 + idx);
+wave_3_per_point3=e = 0.5 * (value1 * value1 + value2 * value2) * ig * ig;
+wave_3_per_point4=reg04 = reg04 + e * band(above(idx, 0), below(idx, 9));
+wave_3_per_point5=reg05 = reg05 + e * band(above(idx, 8), below(idx, 25));
+wave_3_per_point6=reg06 = reg06 + e * band(above(idx, 24), below(idx, 86));
+wave_3_per_point7=reg07 = reg07 + e * band(above(idx, 85), below(idx, 341));
+wave_3_per_point8=x = 0.5; y = 0.5; a = 0;
+per_frame_init_1=has_t = 0; prev_t = 0; t_elap = 0;
+per_frame_init_2=ema0 = 0.25; ema1 = 0.08; ema2 = 0.04; ema3 = 0.015;
+per_frame_init_3=sm0 = 0; sm1 = 0; sm2 = 0; sm3 = 0;
+per_frame_init_4=beat_period = 0.46875; beat_phase = 0.0; last_onset_t = -1.0; prev_bar16 = -1;
+per_frame_init_5=wash_env = 0.0; wash_hue_idx = 0; kick_env = 0.0; shock_ph = 2.5;
+per_frame_init_6=ang_xw = 0.25; ang_yz = 0.55; ang_cam = 0.0; fib_ph = 0.0;
+per_frame_init_7=i = 0; loop(512, gmegabuf(2000 + i) = 0; i = i + 1;);
+per_frame_init_8=k = 1; loop(2, fr = (k - 1) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.00610 + (0.00602) * fr); k = k + 1;);
+per_frame_init_9=k = 2; loop(2, fr = (k - 2) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.01212 + (0.00548) * fr); k = k + 1;);
+per_frame_init_10=k = 3; loop(2, fr = (k - 3) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.01760 + (0.00688) * fr); k = k + 1;);
+per_frame_init_11=k = 4; loop(2, fr = (k - 4) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.02448 + (0.00726) * fr); k = k + 1;);
+per_frame_init_12=k = 5; loop(3, fr = (k - 5) / 2.0; gmegabuf(2000 + k) = 0.15498 / (0.03174 + (0.01494) * fr); k = k + 1;);
+per_frame_init_13=k = 7; loop(4, fr = (k - 7) / 3.0; gmegabuf(2000 + k) = 0.15498 / (0.04668 + (0.02130) * fr); k = k + 1;);
+per_frame_init_14=k = 10; loop(12, fr = (k - 10) / 11.0; gmegabuf(2000 + k) = 0.15498 / (0.06798 + (0.08700) * fr); k = k + 1;);
+per_frame_init_15=k = 21; loop(23, fr = (k - 21) / 22.0; gmegabuf(2000 + k) = 0.15498 / (0.15498 + (0.15946) * fr); k = k + 1;);
+per_frame_init_16=k = 43; loop(43, fr = (k - 43) / 42.0; gmegabuf(2000 + k) = 0.15498 / (0.31444 + (0.32722) * fr); k = k + 1;);
+per_frame_init_17=k = 85; loop(87, fr = (k - 85) / 86.0; gmegabuf(2000 + k) = 0.15498 / (0.64166 + (0.63760) * fr); k = k + 1;);
+per_frame_init_18=k = 171; loop(86, fr = (k - 171) / 85.0; gmegabuf(2000 + k) = 0.15498 / (1.27926 + (0.50634) * fr); k = k + 1;);
+per_frame_init_19=k = 256; loop(86, fr = (k - 256) / 85.0; gmegabuf(2000 + k) = 0.15498 / (1.78560 + (0.21418) * fr); k = k + 1;);
+per_frame_1=dt = if(has_t, max(0.0, min(0.05, time - prev_t)), 0.0);
+per_frame_2=prev_t = time; has_t = 1; t_elap = t_elap + dt;
+per_frame_3=q30 = aspectx; q31 = aspecty; q29 = pixelsx / max(1.0, pixelsy);
+per_frame_4=time_rms = sqrt(reg00 / max(1, reg01));
+per_frame_5=is_active = above(time_rms, 0.00005);
+per_frame_6=q5 = is_active;
+per_frame_7=e0 = sqrt(reg04); e1 = sqrt(reg05); e2 = sqrt(reg06); e3 = sqrt(reg07);
+per_frame_8=a_ema = min(0.25, dt * 0.45) * is_active;
+per_frame_9=ema0 = ema0 + a_ema * (max(0.005, e0) - ema0);
+per_frame_10=ema1 = ema1 + a_ema * (max(0.003, e1) - ema1);
+per_frame_11=ema2 = ema2 + a_ema * (max(0.002, e2) - ema2);
+per_frame_12=ema3 = ema3 + a_ema * (max(0.0008, e3) - ema3);
+per_frame_13=r0 = if(is_active, max(0.0, min(1.0, (e0 / max(0.005, ema0) - 0.42) / 1.25)), 0.0);
+per_frame_14=r1 = if(is_active, max(0.0, min(1.0, (e1 / max(0.003, ema1) - 0.42) / 1.25)), 0.0);
+per_frame_15=r2 = if(is_active, max(0.0, min(1.0, (e2 / max(0.002, ema2) - 0.42) / 1.25)), 0.0);
+per_frame_16=r3 = if(is_active, max(0.0, min(1.0, (e3 / max(0.0008, ema3) - 0.42) / 1.25)), 0.0);
+per_frame_17=atk = min(1.0, dt * 30.0); rel = min(1.0, dt * 6.5);
+per_frame_18=sm0 = sm0 + (r0 - sm0) * if(above(r0, sm0), atk, rel);
+per_frame_19=sm1 = sm1 + (r1 - sm1) * if(above(r1, sm1), atk, rel);
+per_frame_20=sm2 = sm2 + (r2 - sm2) * if(above(r2, sm2), atk, rel);
+per_frame_21=sm3 = sm3 + (r3 - sm3) * if(above(r3, sm3), atk, rel);
+per_frame_22=q1 = sm0; q2 = sm1; q3 = sm2; q4 = sm3;
+per_frame_23=kick_ratio = if(is_active, e0 / max(0.005, ema0), 0.0);
+per_frame_24=since_onset = t_elap - last_onset_t;
+per_frame_25=is_onset = band(is_active, band(above(kick_ratio, 1.38), above(since_onset, 0.30)));
+per_frame_26=valid_ibi = band(above(since_onset, 0.375), below(since_onset, 0.652));
+per_frame_27=beat_period = if(band(is_onset, valid_ibi), beat_period * 0.82 + since_onset * 0.18, beat_period);
+per_frame_28=last_onset_t = if(is_onset, t_elap, last_onset_t);
+per_frame_29=beat_phase = beat_phase + dt / max(0.35, beat_period);
+per_frame_30=beat64 = beat_phase - int(beat_phase / 64.0) * 64.0;
+per_frame_31=bar16 = int(beat64 / 16.0);
+per_frame_32=new_bar16 = bnot(equal(bar16, prev_bar16));
+per_frame_33=prev_bar16 = bar16;
+per_frame_34=kick_env = if(is_onset, 1.0, kick_env * exp(-dt * 7.5));
+per_frame_35=kick_env = if(is_active, kick_env, 0.0);
+per_frame_36=q24 = kick_env;
+per_frame_37=shock_ph = if(is_onset, 0.0, min(2.6, shock_ph + dt * 1.65));
+per_frame_38=q23 = shock_ph;
+per_frame_39=wash_trig = band(is_active, bor(new_bar16, band(is_onset, above(kick_ratio, 1.72))));
+per_frame_40=wash_env = if(wash_trig, 1.0, wash_env * exp(-dt * 9.0));
+per_frame_41=wash_env = if(is_active, wash_env, 0.0);
+per_frame_42=wash_hue_idx = bar16;
+per_frame_43=q25 = wash_env; q26 = wash_hue_idx;
+per_frame_44=b_in = beat64 - bar16 * 16.0;
+per_frame_45=w_raw = max(0.0, min(1.0, (b_in - 13.5) / 2.5));
+per_frame_46=w_next = w_raw * w_raw * (3.0 - 2.0 * w_raw);
+per_frame_47=pA = if(equal(bar16, 0), 2.0, if(equal(bar16, 1), 3.0, if(equal(bar16, 2), 5.0, 1.0)));
+per_frame_48=qA = if(equal(bar16, 0), 3.0, if(equal(bar16, 1), 5.0, if(equal(bar16, 2), 8.0, 1.0)));
+per_frame_49=pB = if(equal(bar16, 0), 3.0, if(equal(bar16, 1), 5.0, if(equal(bar16, 2), 1.0, 2.0)));
+per_frame_50=qB = if(equal(bar16, 0), 5.0, if(equal(bar16, 1), 8.0, if(equal(bar16, 2), 1.0, 3.0)));
+per_frame_51=q6 = pA; q7 = qA; q8 = pB; q9 = qB; q10 = w_next;
+per_frame_52=ang_xw = ang_xw + dt * (0.36 + 1.15 * sm0 + 0.72 * kick_env);
+per_frame_53=ang_yz = ang_yz + dt * (0.30 + 0.62 * sm2);
+per_frame_54=ang_cam = ang_cam + dt * (0.16 + 0.24 * sm1);
+per_frame_55=fib_ph = fib_ph + dt * (0.44 + 0.85 * sm2);
+per_frame_56=eta = 0.7854 + 0.36 * sin(beat64 * 0.19634954) + 0.30 * (sm1 - 0.35);
+per_frame_57=q11 = t_elap; q12 = beat64; q15 = fib_ph;
+per_frame_58=q13 = cos(eta); q14 = sin(eta);
+per_frame_59=q16 = 0.80 * (1.0 + 0.16 * sm0 + 0.07 * kick_env);
+per_frame_60=q17 = cos(ang_xw); q18 = sin(ang_xw);
+per_frame_61=q19 = cos(ang_yz); q20 = sin(ang_yz);
+per_frame_62=q21 = cos(ang_cam); q22 = sin(ang_cam);
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float2 ctr = uv - 0.5;
+warp_4=`    float r = length(ctr) + 0.0001;
+warp_5=`    float2 rdir = ctr / r;
+warp_6=`    float2 tdir = float2(-rdir.y, rdir.x);
+warp_7=`    float2 n2 = tex2D(sampler_noise_mq, uv * 2.6 + float2(q11 * 0.04, -q11 * 0.03)).xy - 0.5;
+warp_8=`    float2 duv = -rdir * (0.0018 + 0.0038 * q1) * smoothstep(0.02, 0.42, r) - tdir * (0.0014 + 0.0028 * q3) + n2 * (0.0008 + 0.0018 * q2);
+warp_9=`    float2 u1 = uv + duv;
+warp_10=`    float2 px1 = texsize.zw * 1.45;
+warp_11=`    float3 p0 = GetPixel(u1);
+warp_12=`    float3 p4 = 0.25 * (GetPixel(u1 + float2(px1.x, px1.y)) + GetPixel(u1 + float2(-px1.x, px1.y)) + GetPixel(u1 + float2(px1.x, -px1.y)) + GetPixel(u1 + float2(-px1.x, -px1.y)));
+warp_13=`    float3 prev = lerp(p0, p4, 0.40);
+warp_14=`    float dec = 0.82 + 0.06 * q1;
+warp_15=`    ret = max(float3(0.0, 0.0, 0.0), prev * dec - (2.2 / 255.0));
+warp_16=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    float asp = texsize.x * texsize.w;
+comp_4=`    float2 p = float2((uv.x - 0.5) * 2.0 * asp, (0.5 - uv.y) * 2.0);
+comp_5=`    float p_rad = length(p);
+comp_6=`    // 1. INVERSE STEREOGRAPHIC LIFT R^3 -> S^3 in R^4 + EXACT LOCKED 4D ISOCLINIC ROTATION!
+comp_7=`    float2 ps = p * 0.92;
+comp_8=`    float zSlice = 0.28 * sin(q12 * 0.09817);
+comp_9=`    float s2 = dot(ps, ps) + zSlice * zSlice;
+comp_10=`    float invS = 1.0 / (1.0 + s2);
+comp_11=`    float x4_0 = 2.0 * ps.x * invS;
+comp_12=`    float y4_0 = 2.0 * ps.y * invS;
+comp_13=`    float z4_0 = 2.0 * zSlice * invS;
+comp_14=`    float w4_0 = (s2 - 1.0) * invS;
+comp_15=`    // Apply the exact same 4D isoclinic rotation (inverse direction) so background turns inside-out with torus!
+comp_16=`    float x4 =  x4_0 * q17 + w4_0 * q18; float w4 = -x4_0 * q18 + w4_0 * q17;
+comp_17=`    float y4 =  y4_0 * q19 + z4_0 * q20; float z4 = -y4_0 * q20 + z4_0 * q19;
+comp_18=`    // Exact Hopf fibration projection pi: S^3 -> S^2 (unit vector on the Hopf base 2-sphere!)
+comp_19=`    float hx = 2.0 * (x4 * z4 + y4 * w4);
+comp_20=`    float hy = 2.0 * (y4 * z4 - x4 * w4);
+comp_21=`    float hz = x4 * x4 + y4 * y4 - z4 * z4 - w4 * w4;
+comp_22=`    float3 hVec = normalize(float3(hx, hy, hz));
+comp_23=`    // 2. TRANSDIMENSIONAL 4D HOPF HYPERSPACE BACKGROUND (deep obsidian voids + inverting 4D aurora & shells!)
+comp_24=`    float3 nW = tex3D(sampler_noisevol_hq, hVec * 0.85 + float3(q15 * 0.04, -q15 * 0.03, q11 * 0.02)).xyz - 0.5;
+comp_25=`    float nA  = tex3D(sampler_noisevol_hq, hVec * 1.45 + nW * 0.55 - float3(0.0, q15 * 0.05, 0.0)).x;
+comp_26=`    float nB  = tex3D(sampler_noisevol_hq, hVec * 2.40 - nW * 0.40 + 0.37).x;
+comp_27=`    // Razor-thin 4D Clifford-torus latitude contours (hz = cos(2*eta)) & Hopf longitude meridians
+comp_28=`    float hLat = acos(clamp(hVec.z, -1.0, 1.0));
+comp_29=`    float hLon = atan2(hVec.y, hVec.x);
+comp_30=`    float cliffEq = exp(-pow((hVec.z - (q13 * q13 - q14 * q14)) * 9.0, 2.0));
+comp_31=`    float latLines = pow(0.5 + 0.5 * cos(hLat * 10.0 + nW.x * 2.4 - q15 * 0.7), 16.0);
+comp_32=`    float lonLines = pow(0.5 + 0.5 * cos(hLon * (q6 + q7) + nW.y * 2.2 + q15 * 0.5), 18.0) * smoothstep(0.12, 0.55, sin(hLat));
+comp_33=`    // Flowing 4D volumetric aurora filaments folded over S^2 (high threshold preserves rich #000000 void pockets!)
+comp_34=`    float aurora = pow(smoothstep(0.54, 0.88, nA * 0.62 + nB * 0.38), 2.1);
+comp_35=`    float bgFade = 1.0 - smoothstep(1.25, 2.02, p_rad);
+comp_36=`    float3 col = float3(0.0, 0.0, 0.0);
+comp_37=`    float3 aurCol = lerp(float3(0.06, 0.015, 0.16), float3(0.010, 0.12, 0.14), smoothstep(0.35, 0.75, nB));
+comp_38=`    col += aurCol * aurora * (0.55 + 0.55 * q2 + 0.38 * q1) * bgFade;
+comp_39=`    // Deep ultraviolet & glacial-cyan 4D geodesic latitude/longitude web turning inside-out!
+comp_40=`    col += float3(0.18, 0.06, 0.44) * latLines * (0.28 + 0.36 * q1 + 0.24 * q24) * bgFade;
+comp_41=`    col += float3(0.04, 0.34, 0.42) * lonLines * (0.22 + 0.36 * q3) * bgFade;
+comp_42=`    col += float3(0.08, 0.42, 0.58) * cliffEq * (0.14 + 0.24 * q2) * bgFade;
+comp_43=`    // Expanding 4D Hyperspherical Shockwave radiating across the Hopf base sphere on Low kicks!
+comp_44=`    float sLat = q23 * 1.45;
+comp_45=`    float hShock = exp(-pow((hLat - sLat) * 9.5, 2.0)) * (1.0 - smoothstep(2.2, 3.2, sLat)) * q5;
+comp_46=`    col += float3(0.14, 0.56, 0.78) * hShock * (0.45 + 0.65 * q1) * bgFade;
+comp_47=`    // Crisp 4D Hopf-sphere twinkling micro-stars (orbiting in 4D with the hypersphere!)
+comp_48=`    float2 sUV = float2(hLon * 2.546, hLat * 2.546);
+comp_49=`    float2 sc1 = floor(sUV * 4.5); float2 sf1 = frac(sUV * 4.5) - 0.5;
+comp_50=`    float hs1 = frac(sin(dot(sc1, float2(127.1, 311.7))) * 43758.5453);
+comp_51=`    float2 o1 = float2(frac(hs1 * 17.3) - 0.5, frac(hs1 * 31.7) - 0.5) * 0.56;
+comp_52=`    float2 ds1 = sf1 - o1;
+comp_53=`    float stDot = exp(-dot(ds1, ds1) * 320.0) * step(0.84, hs1);
+comp_54=`    float stSpk = (exp(-abs(ds1.x) * 52.0) * exp(-abs(ds1.y) * 9.0) + exp(-abs(ds1.y) * 52.0) * exp(-abs(ds1.x) * 9.0)) * 0.55 * step(0.88, hs1);
+comp_55=`    float3 stCol = lerp(float3(0.28, 0.68, 0.98), float3(0.56, 0.24, 0.94), frac(hs1 * 7.3));
+comp_56=`    col += stCol * (stDot + stSpk * (0.4 + 0.7 * q4)) * (0.45 + 0.65 * q4) * bgFade;
+comp_57=`    // 3. Restrained DARK indigo & emerald-slate washes (<= 0.10 luma, 0.0 in silence, zero white/pink)
+comp_58=`    float3 wCol0 = float3(0.012, 0.022, 0.110);
+comp_59=`    float3 wCol1 = float3(0.044, 0.010, 0.095);
+comp_60=`    float3 wCol2 = float3(0.008, 0.064, 0.072);
+comp_61=`    float3 wCol3 = float3(0.024, 0.036, 0.074);
+comp_62=`    float3 washCol = (q26 < 0.5) ? wCol0 : ((q26 < 1.5) ? wCol1 : ((q26 < 2.5) ? wCol2 : wCol3));
+comp_63=`    col += washCol * q25 * (0.45 + 0.55 * bgFade);
+comp_64=`    // 4. Prismatic Chromatic Blur-Gradient Refraction of the Foreground 4D Clifford & Villarceau Torus!
+comp_65=`    float2 dB = texsize.zw * 5.0;
+comp_66=`    float3 b_dx = GetBlur1(uv + float2(1.0, 0.0) * dB) - GetBlur1(uv - float2(1.0, 0.0) * dB);
+comp_67=`    float3 b_dy = GetBlur1(uv + float2(0.0, 1.0) * dB) - GetBlur1(uv - float2(0.0, 1.0) * dB);
+comp_68=`    float2 gradB = float2(lum(b_dx), lum(b_dy));
+comp_69=`    float2 uv_ref = uv - gradB * (0.032 + 0.048 * q3);
+comp_70=`    float2 disp = gradB * (0.014 + 0.022 * q4);
+comp_71=`    float3 crisp = float3(GetPixel(uv_ref + disp).r, GetPixel(uv_ref).g, GetPixel(uv_ref - disp).b);
+comp_72=`    float3 bloom = max(float3(0.0, 0.0, 0.0), GetBlur1(uv_ref) - blur1_min);
+comp_73=`    col += crisp * (1.12 + 0.30 * q1) + bloom * (0.52 + 0.36 * q2);
+comp_74=`    col = max(float3(0.0, 0.0, 0.0), col - (1.8 / 255.0));
+comp_75=`    ret = 1.0 - exp(-col * 1.28);
+comp_76=`}

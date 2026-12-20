@@ -1,0 +1,402 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=3
+PSVERSION_COMP=3
+[preset00]
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=1.000
+b1n=0.000
+b1x=1.000
+b1ed=0.000
+b2n=0.000
+b2x=1.000
+b2ed=0.000
+b3n=0.000
+b3x=1.000
+b3ed=0.000
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=0
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=1
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.000
+fWaveParam=0.000
+fModWaveAlphaStart=0.000
+fModWaveAlphaEnd=0.000
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.0000
+fShader=0.000
+zoom=1.00000
+rot=0.00000
+cx=0.500
+cy=0.500
+dx=0.00000
+dy=0.00000
+warp=0.00000
+sx=1.0000
+sy=1.0000
+wave_r=0.000
+wave_g=0.000
+wave_b=0.000
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=0.000
+nMotionVectorsY=0.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+shapecode_0_enabled=1
+shapecode_0_sides=18
+shapecode_0_additive=0
+shapecode_0_thickOutline=0
+shapecode_0_textured=0
+shapecode_0_num_inst=8
+shapecode_0_x=0.500
+shapecode_0_y=0.500
+shapecode_0_rad=0.055
+shapecode_0_ang=0.000
+shapecode_0_tex_ang=0.000
+shapecode_0_tex_zoom=1.000
+shapecode_0_r=0.500
+shapecode_0_g=0.500
+shapecode_0_b=0.900
+shapecode_0_a=0.000
+shapecode_0_r2=0.500
+shapecode_0_g2=0.500
+shapecode_0_b2=0.000
+shapecode_0_a2=0.000
+shapecode_0_border_r=0.000
+shapecode_0_border_g=0.000
+shapecode_0_border_b=0.000
+shapecode_0_border_a=0.000
+shape_0_per_frame1=id = instance;
+shape_0_per_frame2=ang_p = id * 2.39996 + q11 * 0.42 + int(q12) * 0.7;
+shape_0_per_frame3=dist_p = 0.12 + 0.34 * (0.5 + 0.5 * sin(id * 1.73 + q11 * 0.6));
+shape_0_per_frame4=x = 0.5 + dist_p * cos(ang_p);
+shape_0_per_frame5=y = 0.5 + dist_p * sin(ang_p);
+shape_0_per_frame6=rad = (0.016 + 0.028 * q1) * (0.6 + 0.4 * sin(id * 3.1));
+shape_0_per_frame7=ph = id * 1.61803 * 6.283185 + q11 * 2.7;
+shape_0_per_frame8=r = 0.5 + 0.48 * cos(ph);
+shape_0_per_frame9=g = 0.5 + 0.48 * sin(ph);
+shape_0_per_frame10=b = 0.96;
+shape_0_per_frame11=r2 = 0.5 - 0.48 * cos(ph);
+shape_0_per_frame12=g2 = 0.5 - 0.48 * sin(ph);
+shape_0_per_frame13=b2 = 0.15;
+shape_0_per_frame14=a = min(0.92, q6 * 0.90);
+shape_0_per_frame15=a2 = 0.0;
+shapecode_1_enabled=1
+shapecode_1_sides=3
+shapecode_1_additive=1
+shapecode_1_thickOutline=1
+shapecode_1_textured=0
+shapecode_1_num_inst=36
+shapecode_1_x=0.500
+shapecode_1_y=0.500
+shapecode_1_rad=0.018
+shapecode_1_ang=0.000
+shapecode_1_tex_ang=0.000
+shapecode_1_tex_zoom=1.000
+shapecode_1_r=0.000
+shapecode_1_g=0.000
+shapecode_1_b=0.950
+shapecode_1_a=0.000
+shapecode_1_r2=0.000
+shapecode_1_g2=0.000
+shapecode_1_b2=0.000
+shapecode_1_a2=0.000
+shapecode_1_border_r=0.000
+shapecode_1_border_g=0.000
+shapecode_1_border_b=0.950
+shapecode_1_border_a=0.000
+shape_1_per_frame1=id = instance;
+shape_1_per_frame2=h1 = sin(id * 12.9898 + int(q11 * 18.0) * 78.233) * 43758.5453;
+shape_1_per_frame3=h2 = sin(id * 93.9898 + int(q11 * 18.0) * 21.713) * 19341.2311;
+shape_1_per_frame4=fx = h1 - int(h1); fx = fx + if(below(fx, 0), 1, 0);
+shape_1_per_frame5=fy = h2 - int(h2); fy = fy + if(below(fy, 0), 1, 0);
+shape_1_per_frame6=x = 0.06 + 0.88 * fx;
+shape_1_per_frame7=y = 0.06 + 0.88 * fy;
+shape_1_per_frame8=ang = id * 1.13 + q11 * 9.0;
+shape_1_per_frame9=rad = 0.009 + 0.022 * q4;
+shape_1_per_frame10=r = 0.0; g = 0.0; b = 0.95;
+shape_1_per_frame11=r2 = 0.0; g2 = 0.0; b2 = 0.0;
+shape_1_per_frame12=border_r = 0.0; border_g = 0.0; border_b = 0.96;
+shape_1_per_frame13=a = min(0.88, q8 * 0.78);
+shape_1_per_frame14=a2 = 0.0;
+shape_1_per_frame15=border_a = min(0.95, q8 * 0.95);
+wavecode_2_enabled=1
+wavecode_2_samples=480
+wavecode_2_sep=0
+wavecode_2_bSpectrum=0
+wavecode_2_bUseDots=1
+wavecode_2_bDrawThick=0
+wavecode_2_bAdditive=0
+wavecode_2_scaling=1.00000
+wavecode_2_smoothing=0.00000
+wavecode_2_r=0.000
+wavecode_2_g=0.000
+wavecode_2_b=0.000
+wavecode_2_a=0.000
+wave_2_per_frame1=reg00 = 0;
+wave_2_per_frame2=reg01 = 0;
+wave_2_per_point1=reg00 = reg00 + 0.5 * (value1 * value1 + value2 * value2);
+wave_2_per_point2=reg01 = reg01 + 1;
+wave_2_per_point3=x = 0.5; y = 0.5; a = 0;
+wavecode_3_enabled=1
+wavecode_3_samples=512
+wavecode_3_sep=0
+wavecode_3_bSpectrum=1
+wavecode_3_bUseDots=1
+wavecode_3_bDrawThick=0
+wavecode_3_bAdditive=0
+wavecode_3_scaling=1.00000
+wavecode_3_smoothing=0.00000
+wavecode_3_r=0.000
+wavecode_3_g=0.000
+wavecode_3_b=0.000
+wavecode_3_a=0.000
+wave_3_per_frame1=reg04 = 0;
+wave_3_per_frame2=reg05 = 0;
+wave_3_per_frame3=reg06 = 0;
+wave_3_per_frame4=reg07 = 0;
+wave_3_per_point1=idx = int(sample * 511.0 + 0.5);
+wave_3_per_point2=ig = gmegabuf(2000 + idx);
+wave_3_per_point3=e = 0.5 * (value1 * value1 + value2 * value2) * ig * ig;
+wave_3_per_point4=reg04 = reg04 + e * band(above(idx, 0), below(idx, 9));
+wave_3_per_point5=reg05 = reg05 + e * band(above(idx, 8), below(idx, 25));
+wave_3_per_point6=reg06 = reg06 + e * band(above(idx, 24), below(idx, 86));
+wave_3_per_point7=reg07 = reg07 + e * band(above(idx, 85), below(idx, 341));
+wave_3_per_point8=x = 0.5; y = 0.5; a = 0;
+per_frame_init_1=has_t = 0; prev_t = 0; t_elap = 0; f_cnt = 0;
+per_frame_init_2=ema0 = 0.25; ema1 = 0.08; ema2 = 0.04; ema3 = 0.015;
+per_frame_init_3=sm0 = 0; sm1 = 0; sm2 = 0; sm3 = 0;
+per_frame_init_4=prev_e0 = 0; prev_e12 = 0; prev_e3 = 0;
+per_frame_init_5=beat_period = 0.46875; beat_phase = 0.0; last_onset_t = -1.0; prev_bar16 = -1;
+per_frame_init_6=kick_env = 0.0; snare_env = 0.0; hat_env = 0.0; wash_env = 0.0;
+per_frame_init_7=dom_lo = 0.34; dom_mid = 0.33; dom_hi = 0.33;
+per_frame_init_8=i = 0; loop(512, gmegabuf(2000 + i) = 0; i = i + 1;);
+per_frame_init_9=k = 1; loop(2, fr = (k - 1) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.00610 + (0.00602) * fr); k = k + 1;);
+per_frame_init_10=k = 2; loop(2, fr = (k - 2) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.01212 + (0.00548) * fr); k = k + 1;);
+per_frame_init_11=k = 3; loop(2, fr = (k - 3) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.01760 + (0.00688) * fr); k = k + 1;);
+per_frame_init_12=k = 4; loop(2, fr = (k - 4) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.02448 + (0.00726) * fr); k = k + 1;);
+per_frame_init_13=k = 5; loop(3, fr = (k - 5) / 2.0; gmegabuf(2000 + k) = 0.15498 / (0.03174 + (0.01494) * fr); k = k + 1;);
+per_frame_init_14=k = 7; loop(4, fr = (k - 7) / 3.0; gmegabuf(2000 + k) = 0.15498 / (0.04668 + (0.02130) * fr); k = k + 1;);
+per_frame_init_15=k = 10; loop(12, fr = (k - 10) / 11.0; gmegabuf(2000 + k) = 0.15498 / (0.06798 + (0.08700) * fr); k = k + 1;);
+per_frame_init_16=k = 21; loop(23, fr = (k - 21) / 22.0; gmegabuf(2000 + k) = 0.15498 / (0.15498 + (0.15946) * fr); k = k + 1;);
+per_frame_init_17=k = 43; loop(43, fr = (k - 43) / 42.0; gmegabuf(2000 + k) = 0.15498 / (0.31444 + (0.32722) * fr); k = k + 1;);
+per_frame_init_18=k = 85; loop(87, fr = (k - 85) / 86.0; gmegabuf(2000 + k) = 0.15498 / (0.64166 + (0.63760) * fr); k = k + 1;);
+per_frame_init_19=k = 171; loop(86, fr = (k - 171) / 85.0; gmegabuf(2000 + k) = 0.15498 / (1.27926 + (0.50634) * fr); k = k + 1;);
+per_frame_init_20=k = 256; loop(86, fr = (k - 256) / 85.0; gmegabuf(2000 + k) = 0.15498 / (1.78560 + (0.21418) * fr); k = k + 1;);
+per_frame_1=dt = if(has_t, max(0.0, min(0.05, time - prev_t)), 0.0);
+per_frame_2=prev_t = time; has_t = 1; t_elap = t_elap + dt; f_cnt = f_cnt + 1;
+per_frame_3=time_rms = sqrt(reg00 / max(1, reg01));
+per_frame_4=is_active = above(time_rms, 0.00005);
+per_frame_5=q5 = is_active;
+per_frame_6=e0 = sqrt(reg04); e1 = sqrt(reg05); e2 = sqrt(reg06); e3 = sqrt(reg07);
+per_frame_7=a_ema = min(0.25, dt * 0.45) * is_active;
+per_frame_8=ema0 = ema0 + a_ema * (max(0.005, e0) - ema0);
+per_frame_9=ema1 = ema1 + a_ema * (max(0.003, e1) - ema1);
+per_frame_10=ema2 = ema2 + a_ema * (max(0.002, e2) - ema2);
+per_frame_11=ema3 = ema3 + a_ema * (max(0.0008, e3) - ema3);
+per_frame_12=n0 = if(is_active, e0 / max(0.005, ema0), 0.0);
+per_frame_13=n1 = if(is_active, e1 / max(0.003, ema1), 0.0);
+per_frame_14=n2 = if(is_active, e2 / max(0.002, ema2), 0.0);
+per_frame_15=n3 = if(is_active, e3 / max(0.0008, ema3), 0.0);
+per_frame_16=r0 = max(0.0, min(1.0, (n0 - 0.40) / 1.25));
+per_frame_17=r1 = max(0.0, min(1.0, (n1 - 0.40) / 1.25));
+per_frame_18=r2 = max(0.0, min(1.0, (n2 - 0.40) / 1.25));
+per_frame_19=r3 = max(0.0, min(1.0, (n3 - 0.40) / 1.25));
+per_frame_20=atk = min(1.0, dt * 32.0); rel = min(1.0, dt * 6.5);
+per_frame_21=sm0 = sm0 + (r0 - sm0) * if(above(r0, sm0), atk, rel);
+per_frame_22=sm1 = sm1 + (r1 - sm1) * if(above(r1, sm1), atk, rel);
+per_frame_23=sm2 = sm2 + (r2 - sm2) * if(above(r2, sm2), atk, rel);
+per_frame_24=sm3 = sm3 + (r3 - sm3) * if(above(r3, sm3), atk, rel);
+per_frame_25=q1 = sm0; q2 = sm1; q3 = sm2; q4 = sm3;
+per_frame_26=since_onset = t_elap - last_onset_t;
+per_frame_27=is_kick = band(is_active, band(above(n0, 1.36), above(since_onset, 0.28)));
+per_frame_28=valid_ibi = band(above(since_onset, 0.375), below(since_onset, 0.652));
+per_frame_29=beat_period = if(band(is_kick, valid_ibi), beat_period * 0.82 + since_onset * 0.18, beat_period);
+per_frame_30=last_onset_t = if(is_kick, t_elap, last_onset_t);
+per_frame_31=beat_phase = beat_phase + dt / max(0.35, beat_period);
+per_frame_32=beat64 = beat_phase - int(beat_phase / 64.0) * 64.0;
+per_frame_33=bar16 = int(beat64 / 16.0);
+per_frame_34=new_bar16 = bnot(equal(bar16, prev_bar16));
+per_frame_35=prev_bar16 = bar16;
+per_frame_36=kick_trig = if(is_kick, 1.0, 0.0);
+per_frame_37=kick_env = if(is_kick, 1.0, kick_env * exp(-dt * 7.5));
+per_frame_38=kick_env = if(is_active, kick_env, 0.0);
+per_frame_39=e12 = 0.5 * (n1 + n2);
+per_frame_40=snare_flux = max(0.0, e12 - prev_e12);
+per_frame_41=prev_e12 = e12;
+per_frame_42=is_snare = band(is_active, above(snare_flux, 0.22));
+per_frame_43=snare_env = if(is_snare, min(1.0, snare_flux * 2.4), snare_env * exp(-dt * 9.0));
+per_frame_44=snare_env = if(is_active, snare_env, 0.0);
+per_frame_45=hat_flux = max(0.0, n3 - prev_e3);
+per_frame_46=prev_e3 = n3;
+per_frame_47=hat_trig = if(band(is_active, above(hat_flux, 0.18)), min(1.0, hat_flux * 2.8), 0.0);
+per_frame_48=hat_env = if(above(hat_trig, 0.05), max(hat_env, hat_trig), hat_env * exp(-dt * 14.0));
+per_frame_49=hat_env = if(is_active, hat_env, 0.0);
+per_frame_50=q6 = kick_trig; q7 = snare_env; q8 = hat_trig; q9 = kick_env; q10 = hat_env;
+per_frame_51=sum_b = max(0.15, sm0 + 0.5 * (sm1 + sm2) + sm3);
+per_frame_52=t_lo = if(is_active, sm0 / sum_b, 0.45 + 0.25 * sin(beat64 * 0.09817));
+per_frame_53=t_mid = if(is_active, 0.5 * (sm1 + sm2) / sum_b, 0.35 + 0.25 * cos(beat64 * 0.09817));
+per_frame_54=t_hi = if(is_active, sm3 / sum_b, 0.20 + 0.15 * sin(beat64 * 0.19635));
+per_frame_55=a_dom = min(0.30, dt * 3.5);
+per_frame_56=dom_lo = dom_lo + a_dom * (t_lo - dom_lo);
+per_frame_57=dom_mid = dom_mid + a_dom * (t_mid - dom_mid);
+per_frame_58=dom_hi = dom_hi + a_dom * (t_hi - dom_hi);
+per_frame_59=q19 = dom_lo; q20 = dom_mid; q21 = dom_hi;
+per_frame_60=wash_trig = band(is_active, bor(new_bar16, band(is_kick, above(n0, 1.78))));
+per_frame_61=wash_env = if(wash_trig, 1.0, wash_env * exp(-dt * 10.0));
+per_frame_62=wash_env = if(is_active, wash_env, 0.0);
+per_frame_63=q25 = wash_env; q26 = bar16;
+per_frame_64=is_lock = band(above(beat64, 48.0), below(beat64, 56.0));
+per_frame_65=is_reseed = above(beat64, 62.5);
+per_frame_66=seed_amt = if(below(f_cnt, 6), 1.0, if(is_reseed, 0.22, 0.0));
+per_frame_67=alpha_ks = if(is_lock, 0.16, 1.16 + 0.14 * sm1 + 0.08 * sin(beat64 * 0.19635));
+per_frame_68=dt_eff = max(0.008, min(0.033, dt));
+per_frame_69=K_eff = (6.4 + 3.6 * sm0 + 2.8 * kick_env) * dt_eff;
+per_frame_70=w_eff = (4.8 + 2.6 * sm2 + 1.8 * snare_env) * dt_eff;
+per_frame_71=q11 = t_elap; q12 = beat64; q13 = K_eff; q14 = alpha_ks; q15 = seed_amt; q16 = w_eff;
+per_frame_72=q17 = 0.0014 * cos(beat64 * 0.09817) * (1.0 + 0.8 * sm1);
+per_frame_73=q18 = 0.0014 * sin(beat64 * 0.09817) * (1.0 + 0.8 * sm2);
+per_frame_74=q22 = is_lock;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    float asp = texsize.x * texsize.w;
+warp_4=`    float2 p = float2((uv.x - 0.5) * 2.0 * asp, (0.5 - uv.y) * 2.0);
+warp_5=`    // Gentle slow lattice drift + Mid-reactive organic curl advection
+warp_6=`    float2 curlN = tex2D(sampler_noise_mq, uv * 1.8 + float2(q11 * 0.03, -q11 * 0.02)).xy - 0.5;
+warp_7=`    float2 adv = float2(q17, q18) + curlN * (0.0012 + 0.0028 * q7);
+warp_8=`    float2 u1 = frac(uv + adv);
+warp_9=`    // 1. Decode local unit phase vector u = (cos th, sin th) from R, G
+warp_10=`    float3 cur = GetPixel(u1);
+warp_11=`    float2 u = cur.rg * 2.0 - 1.0;
+warp_12=`    float ulen = length(u);
+warp_13=`    u = (ulen > 0.05) ? (u / ulen) : float2(1.0, 0.0);
+warp_14=`    // 2. Nonlocal Kuramoto-Sakaguchi Coupling Field Z = G * exp(i*theta) from Blur1 + Blur2!
+warp_15=`    float2 z1 = GetBlur1(u1).rg * 2.0 - 1.0;
+warp_16=`    float2 z2 = GetBlur2(u1).rg * 2.0 - 1.0;
+warp_17=`    float2 Z = lerp(z1, z2, 0.35 + 0.25 * q22);
+warp_18=`    float Rloc = length(Z);
+warp_19=`    // Rotate Z by -alpha_ks so cross(u, Z_rot) = Rloc * sin(psi - theta - alpha_ks) with ZERO atan2 seams!
+warp_20=`    float ca = cos(q14); float sa = sin(q14);
+warp_21=`    float2 Za = float2(Z.x * ca + Z.y * sa, -Z.x * sa + Z.y * ca);
+warp_22=`    float sinTerm = u.x * Za.y - u.y * Za.x;
+warp_23=`    // Spatial natural-frequency terrain + localized turbulence strictly inside low-Rloc chimera eyes
+warp_24=`    float3 n3 = tex3D(sampler_noisevol_hq, float3(p * 0.42 + float2(q11 * 0.025, 0.0), q11 * 0.04)).xyz;
+warp_25=`    float incoh = saturate(0.58 - Rloc);
+warp_26=`    float turb = (1.0 - q22) * incoh * (0.14 + 0.22 * q4) * (n3.x - 0.5);
+warp_27=`    float dth = q16 * (0.85 + 0.32 * n3.y) + q13 * sinTerm + turb;
+warp_28=`    float cd = cos(dth); float sd = sin(dth);
+warp_29=`    float2 u_new = float2(u.x * cd - u.y * sd, u.x * sd + u.y * cd);
+warp_30=`    u_new = normalize(u_new + float2(0.0001, 0.0));
+warp_31=`    // 3. Startup & beat-63 chimera nucleation (seeds 3 spiral vortex cores inside a smooth wave field)
+warp_32=`    if (q15 > 0.01) {
+warp_33=`        float2 c0 = p - float2(-0.72,  0.22);
+warp_34=`        float2 c1 = p - float2( 0.68, -0.26);
+warp_35=`        float2 c2 = p - float2( 0.05,  0.34);
+warp_36=`        float angS = atan2(c0.y, c0.x) - atan2(c1.y, c1.x) + atan2(c2.y, c2.x) + p.x * 1.4;
+warp_37=`        float pocket = saturate(exp(-dot(c0, c0) * 3.8) + exp(-dot(c1, c1) * 3.8) + exp(-dot(c2, c2) * 4.2));
+warp_38=`        float2 nSeed = normalize(tex2D(sampler_noise_lq, uv * 4.5 + float2(q11, -q11)).rg * 2.0 - 1.0 + 0.001);
+warp_39=`        float2 uSeed = normalize(lerp(float2(cos(angS), sin(angS)), nSeed, pocket * 0.85));
+warp_40=`        u_new = normalize(lerp(u_new, uSeed, q15));
+warp_41=`    }
+warp_42=`    // 4. B channel: decaying kick/hat impulse memory + tiny topological defect heat (low Rloc)
+warp_43=`    float bPrev = lerp(cur.b, GetBlur1(u1).b, 0.22) * (0.82 + 0.08 * q9);
+warp_44=`    float bNew = saturate(bPrev + incoh * incoh * 0.14 - (2.0 / 255.0));
+warp_45=`    ret = float3(0.5 + 0.5 * u_new.x, 0.5 + 0.5 * u_new.y, bNew);
+warp_46=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`    float2 px = texsize.zw * 2.2;
+comp_4=`    float3 raw = GetPixel(uv);
+comp_5=`    float2 u = normalize(raw.rg * 2.0 - 1.0 + float2(0.0001, 0.0));
+comp_6=`    float2 Z = GetBlur1(uv).rg * 2.0 - 1.0;
+comp_7=`    float Rloc = saturate(length(Z));
+comp_8=`    float imp = raw.b;
+comp_9=`    // Exact 2D phase-gradient magnitude & embossed topographic surface normal!
+comp_10=`    float2 uxP = GetPixel(uv + float2(px.x, 0.0)).rg * 2.0 - 1.0;
+comp_11=`    float2 uxM = GetPixel(uv - float2(px.x, 0.0)).rg * 2.0 - 1.0;
+comp_12=`    float2 uyP = GetPixel(uv + float2(0.0, px.y)).rg * 2.0 - 1.0;
+comp_13=`    float2 uyM = GetPixel(uv - float2(0.0, px.y)).rg * 2.0 - 1.0;
+comp_14=`    float2 dUx = uxP - uxM; float2 dUy = uyP - uyM;
+comp_15=`    float gradMag = length(dUx) + length(dUy);
+comp_16=`    // Smooth topographic wave elevation from cos(phase) & sin(2*phase) — ZERO branch cuts!
+comp_17=`    float wave1 = u.x;
+comp_18=`    float wave2 = 2.0 * u.x * u.y;
+comp_19=`    float hX = (uxP.x - uxM.x);
+comp_20=`    float hY = (uyP.x - uyM.x);
+comp_21=`    float3 N = normalize(float3(-hX * 2.4, -hY * 2.4, 1.0));
+comp_22=`    float3 L = normalize(float3(0.65 * cos(q11 * 0.25), 0.65 * sin(q11 * 0.25), 0.55));
+comp_23=`    float3 H = normalize(L + float3(0.0, 0.0, 1.0));
+comp_24=`    float diff = saturate(dot(N, L));
+comp_25=`    float spec = pow(saturate(dot(N, H)), 18.0);
+comp_26=`    // 1. GLOOMY ATMOSPHERIC COHERENT OCEAN — palette morphs smoothly with dominant frequency band!
+comp_27=`    float3 palLow  = float3(0.025, 0.145, 0.165);
+comp_28=`    float3 palMid  = float3(0.115, 0.042, 0.185);
+comp_29=`    float3 palHigh = float3(0.055, 0.145, 0.095);
+comp_30=`    float3 domCol = palLow * q19 + palMid * q20 + palHigh * q21;
+comp_31=`    // Sculpted dark velvet strata (dark crevices near #040608, moody lit crests — never harsh!)
+comp_32=`    float strata = 0.5 + 0.5 * wave1;
+comp_33=`    float fineRib = pow(1.0 - abs(wave1), 8.0);
+comp_34=`    float cohMask = smoothstep(0.28, 0.78, Rloc);
+comp_35=`    float3 ocean = domCol * (0.18 + 0.95 * pow(strata, 1.8) * (0.55 + 0.65 * diff));
+comp_36=`    ocean += domCol * 1.45 * spec * cohMask;
+comp_37=`    // 2. INCOHERENT SPIRAL-CHIMERA CORES (low Rloc): smoldering dark oxblood & volcanic ember!
+comp_38=`    float chaosMask = 1.0 - cohMask;
+comp_39=`    float defectCore = smoothstep(0.18, 0.95, gradMag) * chaosMask;
+comp_40=`    float3 oxblood = float3(0.32, 0.028, 0.036);
+comp_41=`    float3 ember   = float3(0.72, 0.14, 0.04);
+comp_42=`    float3 chimera = oxblood * chaosMask * (0.28 + 0.85 * (0.5 + 0.5 * wave2)) + ember * defectCore * (0.55 + 0.70 * q1);
+comp_43=`    // 3. KICK-ONLY LAYER (q9): Molten burnt-amber / dark-crimson iso-phase veins & shockwave rings!
+comp_44=`    float kickVein = pow(1.0 - abs(wave2), 14.0) * (0.35 + 0.65 * cohMask);
+comp_45=`    float kickImp = smoothstep(0.22, 0.85, imp) * q9;
+comp_46=`    float3 kickLayer = float3(0.78, 0.16, 0.04) * (kickVein * q9 * 0.95 + kickImp * 0.75);
+comp_47=`    // 4. SNARE / MID-ONLY LAYER (q7): Ghostly violet-teal double-contour harmonic ridges!
+comp_48=`    float3 snareLayer = float3(0.28, 0.18, 0.58) * fineRib * (0.22 + 0.90 * q7) * cohMask;
+comp_49=`    // 5. HI-HAT / TREBLE-ONLY LAYER (q10): Razor-sharp electric chartreuse-gold defect fractures & shards!
+comp_50=`    float slipSeam = smoothstep(0.55, 1.35, gradMag);
+comp_51=`    float hatShard = smoothstep(0.30, 0.92, imp) * q10;
+comp_52=`    float3 hatLayer = float3(0.54, 0.80, 0.14) * (slipSeam * q10 * 0.72 + hatShard * 0.82);
+comp_53=`    // Combine gloomy base + all instrument-specific layers + subtle moody vignette
+comp_54=`    float3 col = ocean * cohMask + chimera + kickLayer + snareLayer + hatLayer;
+comp_55=`    // Short dark atmospheric wash on 16-beat bar boundaries (<= 0.08 luma, 0.0 in silence)
+comp_56=`    float3 w0 = float3(0.012, 0.048, 0.042); float3 w1 = float3(0.032, 0.014, 0.068);
+comp_57=`    float3 w2 = float3(0.058, 0.012, 0.018); float3 w3 = float3(0.016, 0.036, 0.052);
+comp_58=`    float3 washCol = (q26 < 0.5) ? w0 : ((q26 < 1.5) ? w1 : ((q26 < 2.5) ? w2 : w3));
+comp_59=`    col += washCol * q25;
+comp_60=`    // Subtle gloomy corner vignette (keeps atmospheric edge-to-edge depth without harsh frame)
+comp_61=`    float vig = 1.0 - 0.38 * dot(uv - 0.5, uv - 0.5);
+comp_62=`    col = max(float3(0.0, 0.0, 0.0), col * vig);
+comp_63=`    // Filmic dark tone curve (zero white/pink blowout)
+comp_64=`    ret = 1.0 - exp(-col * 1.25);
+comp_65=`}
