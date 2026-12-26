@@ -640,6 +640,21 @@ pub fn draw_console_ui(
             draw_status_strip(ui, state, interact);
         });
 
+    // 2b. LIVE GPU EFFECT RACKS BAR (Stage 6B: Symmetric Rotary FX1 Color & Light + FX2 Optics & Trails)
+    // Auto-fit height (no hard clip so text never cuts off at any resolution or Windows DPI scale),
+    // positioned directly below the Top Bar and above the Deck/Master video previews.
+    egui::Panel::top("fx_racks_bar")
+        .resizable(false)
+        .frame(
+            Frame::new()
+                .fill(BG_PANEL)
+                .inner_margin(Margin::symmetric(12, 3))
+                .stroke(Stroke::new(1.0, BORDER_SUBTLE)),
+        )
+        .show(ui, |ui| {
+            draw_fx_racks_bar(ui, bus, state.soft_takeover, shift_held, interact);
+        });
+
     // 3. VISUAL STAGE — 3 columns (Deck A | Live Master Mixer | Deck B).
     egui::Panel::top("visual_stage")
         .exact_size(stage_h)
@@ -741,19 +756,6 @@ pub fn draw_console_ui(
                     deck_b_rect.height(),
                 );
             });
-        });
-
-    // 3b. LIVE GPU EFFECT RACKS BAR (Stage 6B: Symmetric Rotary FX1 Color & Light + FX2 Optics & Trails) — 78 pt.
-    egui::Panel::top("fx_racks_bar")
-        .exact_size(78.0)
-        .frame(
-            Frame::new()
-                .fill(BG_PANEL)
-                .inner_margin(Margin::symmetric(12, 4))
-                .stroke(Stroke::new(1.0, BORDER_SUBTLE)),
-        )
-        .show(ui, |ui| {
-            draw_fx_racks_bar(ui, bus, state.soft_takeover, shift_held, interact);
         });
 
     // 4. CONDITIONAL 30 pt AMBER TYPING BANNER — shown ONLY while Search box has focus.
@@ -931,13 +933,14 @@ fn draw_fx_route_block(
     let any_on = on_a || on_b || on_m;
 
     ui.allocate_ui_with_layout(
-        Vec2::new(68.0, 48.0),
+        Vec2::new(68.0, 44.0),
         Layout::top_down(Align::Center),
         |ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(2.0, 4.0);
+            ui.spacing_mut().item_spacing = Vec2::new(2.0, 2.0);
+            ui.add_space(3.0);
             ui.label(
                 RichText::new(title)
-                    .font(FontId::monospace(12.0))
+                    .font(FontId::monospace(11.5))
                     .strong()
                     .color(if any_on { accent } else { TEXT_MUTED }),
             )
@@ -967,19 +970,19 @@ fn draw_fx_route_block(
                     let btn = if active {
                         egui::Button::new(
                             RichText::new(slot.to_string())
-                                .font(FontId::monospace(10.5))
+                                .font(FontId::monospace(10.0))
                                 .strong()
                                 .color(Color32::BLACK),
                         )
                         .fill(accent)
-                        .min_size(Vec2::new(19.0, 19.0))
+                        .min_size(Vec2::new(19.0, 18.0))
                     } else {
                         egui::Button::new(
                             RichText::new(slot.to_string())
-                                .font(FontId::monospace(10.5))
+                                .font(FontId::monospace(10.0))
                                 .color(TEXT_MUTED),
                         )
-                        .min_size(Vec2::new(19.0, 19.0))
+                        .min_size(Vec2::new(19.0, 18.0))
                     };
                     if ui.add(btn).on_hover_text(tip).clicked() {
                         bus.toggle_fx_route(unit, slot);
@@ -1055,15 +1058,15 @@ fn draw_fx_knob(
     soft_takeover: &SoftTakeoverState,
     shift_held: bool,
 ) {
-    let knob_d = 32.0_f32;
-    let col_w = 54.0_f32;
+    let knob_d = 30.0_f32;
+    let col_w = 52.0_f32;
     let val = bus.get(param_name);
 
     ui.allocate_ui_with_layout(
-        Vec2::new(col_w, 48.0),
+        Vec2::new(col_w, 44.0),
         Layout::top_down(Align::Center),
         |ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.spacing_mut().item_spacing.y = 1.0;
 
             let (knob_rect, resp) =
                 ui.allocate_exact_size(Vec2::splat(knob_d), egui::Sense::click_and_drag());
@@ -1192,14 +1195,14 @@ fn draw_fx_knob(
 
             ui.label(
                 RichText::new(label)
-                    .font(FontId::monospace(10.5))
+                    .font(FontId::monospace(10.0))
                     .color(if is_moved { TEXT_PRIMARY } else { TEXT_MUTED }),
             );
         },
     );
 }
 
-/// Stage `6B` compact 78 pt symmetric rotary-knob GPU Effect Racks bar (`FX1` + `FX2`)
+/// Stage `6B` compact auto-fit symmetric rotary-knob GPU Effect Racks bar (`FX1` + `FX2`)
 /// plus live single-line numeric readout directly underneath.
 fn draw_fx_racks_bar(
     ui: &mut egui::Ui,
@@ -1227,17 +1230,20 @@ fn draw_fx_racks_bar(
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
 
-        // --- Row 1 (50 pt): Symmetric FX1 (3 knobs + INV/BLK) | FX2 (3 knobs + HIT/MODE) | RESET ---
+        // --- Row 1 (44 pt): Symmetric FX1 (3 knobs + INV/BLK) | FX2 (3 knobs + HIT/MODE) | RESET ---
         let avail_w = ui.available_width();
-        let reset_reserve = 66.0;
-        let half_w = ((avail_w - reset_reserve - 20.0) * 0.5).max(330.0);
+        let reset_reserve = 64.0;
+        let half_w = ((avail_w - reset_reserve - 20.0) * 0.5).max(326.0);
 
-        ui.horizontal_centered(|ui| {
+        ui.allocate_ui_with_layout(
+            Vec2::new(avail_w, 44.0),
+            Layout::left_to_right(Align::Center),
+            |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
 
             // --- LEFT HALF: FX1 (Color & Light) ---
             ui.allocate_ui_with_layout(
-                Vec2::new(half_w, 48.0),
+                Vec2::new(half_w, 44.0),
                 Layout::left_to_right(Align::Center),
                 |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
@@ -1297,28 +1303,29 @@ fn draw_fx_racks_bar(
 
                     // INV [X] + BLK ON/OFF stack
                     ui.allocate_ui_with_layout(
-                        Vec2::new(66.0, 48.0),
+                        Vec2::new(66.0, 44.0),
                         Layout::top_down(Align::Center),
                         |ui| {
-                            ui.spacing_mut().item_spacing.y = 4.0;
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.add_space(2.0);
                             let inv_on = bus.get_bool(param::MASTER_FX_INVERT);
                             let inv_lbl = format!("INV [{hint_invert}]");
                             let inv_btn = if inv_on {
                                 egui::Button::new(
                                     RichText::new(inv_lbl)
-                                        .font(FontId::monospace(10.5))
+                                        .font(FontId::monospace(10.0))
                                         .strong()
                                         .color(Color32::WHITE),
                                 )
                                 .fill(color_invert)
-                                .min_size(Vec2::new(64.0, 22.0))
+                                .min_size(Vec2::new(64.0, 20.0))
                             } else {
                                 egui::Button::new(
                                     RichText::new(inv_lbl)
-                                        .font(FontId::monospace(10.5))
+                                        .font(FontId::monospace(10.0))
                                         .color(TEXT_PRIMARY),
                                 )
-                                .min_size(Vec2::new(64.0, 22.0))
+                                .min_size(Vec2::new(64.0, 20.0))
                             };
                             if ui
                                 .add(inv_btn)
@@ -1339,14 +1346,14 @@ fn draw_fx_racks_bar(
                                         .color(Color32::BLACK),
                                 )
                                 .fill(ACCENT_DECK_A)
-                                .min_size(Vec2::new(64.0, 18.0))
+                                .min_size(Vec2::new(64.0, 17.0))
                             } else {
                                 egui::Button::new(
                                     RichText::new("BLK OFF")
                                         .font(FontId::monospace(9.5))
                                         .color(TEXT_MUTED),
                                 )
-                                .min_size(Vec2::new(64.0, 18.0))
+                                .min_size(Vec2::new(64.0, 17.0))
                             };
                             if ui
                                 .add(dark_btn)
@@ -1366,7 +1373,7 @@ fn draw_fx_racks_bar(
 
             // --- RIGHT HALF: FX2 (Optics & Trails — exact 3-knob + 1-button symmetry) ---
             ui.allocate_ui_with_layout(
-                Vec2::new(half_w, 48.0),
+                Vec2::new(half_w, 44.0),
                 Layout::left_to_right(Align::Center),
                 |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
@@ -1426,29 +1433,30 @@ fn draw_fx_racks_bar(
 
                     // HIT [Z] + MODE HLD/LAT stack
                     ui.allocate_ui_with_layout(
-                        Vec2::new(66.0, 48.0),
+                        Vec2::new(66.0, 44.0),
                         Layout::top_down(Align::Center),
                         |ui| {
-                            ui.spacing_mut().item_spacing.y = 4.0;
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.add_space(2.0);
                             let hit_on = bus.get_bool(param::MASTER_FX_HIT);
                             let hit_latch = bus.get_bool(param::MASTER_FX_HIT_LATCH);
                             let hit_lbl = format!("HIT [{hint_hit}]");
                             let hit_btn = if hit_on {
                                 egui::Button::new(
                                     RichText::new(hit_lbl)
-                                        .font(FontId::monospace(10.5))
+                                        .font(FontId::monospace(10.0))
                                         .strong()
                                         .color(Color32::BLACK),
                                 )
                                 .fill(ACCENT_DECK_B)
-                                .min_size(Vec2::new(64.0, 22.0))
+                                .min_size(Vec2::new(64.0, 20.0))
                             } else {
                                 egui::Button::new(
                                     RichText::new(hit_lbl)
-                                        .font(FontId::monospace(10.5))
+                                        .font(FontId::monospace(10.0))
                                         .color(TEXT_PRIMARY),
                                 )
-                                .min_size(Vec2::new(64.0, 22.0))
+                                .min_size(Vec2::new(64.0, 20.0))
                             };
                             let hit_resp = ui.add(hit_btn).on_hover_text(format!(
                                 "Glitch Slice + Prism Burst (dark-safe, zero white flash). Hold [{hint_hit}], or click ({}).",
@@ -1476,14 +1484,14 @@ fn draw_fx_racks_bar(
                                         .color(Color32::BLACK),
                                 )
                                 .fill(ACCENT_DECK_B)
-                                .min_size(Vec2::new(64.0, 18.0))
+                                .min_size(Vec2::new(64.0, 17.0))
                             } else {
                                 egui::Button::new(
                                     RichText::new(mode_lbl)
                                         .font(FontId::monospace(9.5))
                                         .color(TEXT_MUTED),
                                 )
-                                .min_size(Vec2::new(64.0, 18.0))
+                                .min_size(Vec2::new(64.0, 17.0))
                             };
                             if ui
                                 .add(mode_btn)
@@ -1515,19 +1523,19 @@ fn draw_fx_racks_bar(
                 let reset_btn = if any_fx_active {
                     egui::Button::new(
                         RichText::new("RESET")
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .strong()
                             .color(Color32::BLACK),
                     )
                     .fill(COLOR_WARN)
-                    .min_size(Vec2::new(56.0, 28.0))
+                    .min_size(Vec2::new(54.0, 24.0))
                 } else {
                     egui::Button::new(
                         RichText::new("RESET")
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .color(TEXT_MUTED),
                     )
-                    .min_size(Vec2::new(56.0, 28.0))
+                    .min_size(Vec2::new(54.0, 24.0))
                 };
                 if ui
                     .add(reset_btn)
@@ -1547,7 +1555,7 @@ fn draw_fx_racks_bar(
             });
         });
 
-        // --- Row 2 (16 pt): Compact single-line live numeric readout directly underneath ---
+        // --- Row 2 (15 pt): Compact single-line live numeric readout directly underneath ---
         let hue_deg = (bus.get(param::MASTER_FX_HUE) * 360.0).round() as u32 % 360;
         let col_pct = (bus.get(param::MASTER_FX_COLORIZE) * 100.0).round() as u32;
         let vib_pct = ((bus.get(param::MASTER_FX_VIBRANCE) - 0.5) * 200.0).round() as i32;
@@ -1572,14 +1580,15 @@ fn draw_fx_racks_bar(
             .fill(BG_CARD)
             .stroke(Stroke::new(1.0, BORDER_SUBTLE))
             .corner_radius(CornerRadius::ZERO)
-            .inner_margin(Margin::symmetric(8, 1))
+            .inner_margin(Margin::symmetric(8, 2))
             .show(ui, |ui| {
                 ui.set_width((avail_w - 18.0).max(600.0));
+                ui.spacing_mut().interact_size.y = 13.0;
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 9.0;
                     ui.label(
                         RichText::new(format!("FX1[{fx1_r}]"))
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .color(if fx1_a || fx1_b || fx1_m {
                                 ACCENT_DECK_A
                             } else {
@@ -1588,22 +1597,22 @@ fn draw_fx_racks_bar(
                     );
                     ui.label(
                         RichText::new(format!("HUE {hue_deg:>3}°"))
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .color(if hue_deg > 0 { ACCENT_DECK_A } else { TEXT_SECONDARY }),
                     );
                     ui.label(
                         RichText::new(format!("COL {col_pct:>3}%"))
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .color(if col_pct > 0 { ACCENT_DECK_A } else { TEXT_SECONDARY }),
                     );
                     ui.label(
                         RichText::new(format!("VIB {vib_pct:+4}%"))
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .color(if vib_pct != 0 { ACCENT_DECK_A } else { TEXT_SECONDARY }),
                     );
                     ui.label(
                         RichText::new(inv_txt)
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .color(if inv_on { color_invert } else { TEXT_MUTED }),
                     );
 
@@ -1611,7 +1620,7 @@ fn draw_fx_racks_bar(
 
                     ui.label(
                         RichText::new(format!("FX2[{fx2_r}]"))
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .color(if fx2_a || fx2_b || fx2_m {
                                 ACCENT_DECK_B
                             } else {
@@ -1620,22 +1629,22 @@ fn draw_fx_racks_bar(
                     );
                     ui.label(
                         RichText::new(format!("TRL {trl_pct:>3}%"))
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .color(if trl_pct > 0 { ACCENT_DECK_B } else { TEXT_SECONDARY }),
                     );
                     ui.label(
                         RichText::new(format!("RGB {rgb_pct:>3}%"))
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .color(if rgb_pct > 0 { ACCENT_DECK_B } else { TEXT_SECONDARY }),
                     );
                     ui.label(
                         RichText::new(format!("EDG {edg_pct:>3}%"))
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .color(if edg_pct > 0 { ACCENT_DECK_B } else { TEXT_SECONDARY }),
                     );
                     ui.label(
                         RichText::new(hit_txt)
-                            .font(FontId::monospace(10.5))
+                            .font(FontId::monospace(10.0))
                             .color(if hit_on { ACCENT_DECK_B } else { TEXT_MUTED }),
                     );
                 });

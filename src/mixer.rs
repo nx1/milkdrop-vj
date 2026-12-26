@@ -412,20 +412,29 @@ void main() {
         uv.x = fract(uv.x + shift_x);
     }
 
-    // 2. Sample Deck A/B blend with optional FX2 RGB Prism radial aberration (+ HIT prism burst).
-    float prism_amt = clamp(u_rgb_prism, 0.0, 1.0) + hit_amt * 0.65;
+    // 2. Sample Deck A/B blend with optional FX2 RGB Prism optical dispersion (+ HIT prism burst).
+    float prism_amt = clamp(u_rgb_prism, 0.0, 1.0) + hit_amt * 0.75;
     vec3 color;
     if (prism_amt > 0.002) {
-        vec2 radial = (uv - 0.5) * (prism_amt * 0.038);
-        vec2 hit_split = vec2(hit_amt * 0.011, 0.0);
-        vec2 off = radial + hit_split;
-        vec2 uv_r = clamp(uv + off, 0.0, 1.0);
-        vec2 uv_b = clamp(uv - off, 0.0, 1.0);
-        color = vec3(
-            blend_decks(uv_r).r,
-            blend_decks(uv).g,
-            blend_decks(uv_b).b
-        );
+        // Strong radial outward dispersion combined with a diagonal prism shear so both
+        // centered and edge visuals separate cleanly into unmistakable R / G / B layers.
+        vec2 from_center = uv - 0.5;
+        vec2 prism_dir = from_center * 0.145 + vec2(0.036, 0.010);
+        vec2 off = prism_dir * prism_amt + vec2(hit_amt * 0.018, 0.0);
+        vec3 s_r = blend_decks(clamp(uv + off, 0.0, 1.0));
+        vec3 s_g = blend_decks(uv);
+        vec3 s_b = blend_decks(clamp(uv - off, 0.0, 1.0));
+        // Mild black-safe spectral dispersion so single-hue or monochrome presets still split
+        // into crisp red / green / blue optical fringes while #000000 stays exact black.
+        float leak = clamp(u_rgb_prism * 0.45 + hit_amt * 0.35, 0.0, 0.50);
+        float lum_r = dot(s_r, vec3(0.2126, 0.7152, 0.0722));
+        float lum_g = dot(s_g, vec3(0.2126, 0.7152, 0.0722));
+        float lum_b = dot(s_b, vec3(0.2126, 0.7152, 0.0722));
+        color = clamp(vec3(
+            mix(s_r.r, max(s_r.r, lum_r * 1.15), leak),
+            mix(s_g.g, max(s_g.g, lum_g * 1.05), leak * 0.7),
+            mix(s_b.b, max(s_b.b, lum_b * 1.15), leak)
+        ), 0.0, 1.0);
     } else {
         color = blend_decks(uv);
     }
