@@ -1,0 +1,531 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=3
+PSVERSION_WARP=0
+PSVERSION_COMP=3
+[preset00]
+fRating=5.000000
+fGammaAdj=1.000
+fDecay=0.900
+b1n=0.000
+b1x=1.000
+b1ed=0.000
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=0
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=0
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.000
+fWaveParam=0.000
+fModWaveAlphaStart=0.000
+fModWaveAlphaEnd=0.000
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.0000
+fShader=0.000
+zoom=1.00000
+rot=0.00000
+cx=0.500
+cy=0.500
+dx=0.00000
+dy=0.00000
+warp=0.00000
+sx=1.0000
+sy=1.0000
+wave_r=0.000
+wave_g=0.000
+wave_b=0.000
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=0.000
+nMotionVectorsY=0.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+wavecode_2_enabled=1
+wavecode_2_samples=480
+wavecode_2_sep=0
+wavecode_2_bSpectrum=0
+wavecode_2_bUseDots=1
+wavecode_2_bDrawThick=0
+wavecode_2_bAdditive=0
+wavecode_2_scaling=1.00000
+wavecode_2_smoothing=0.00000
+wavecode_2_r=0.000
+wavecode_2_g=0.000
+wavecode_2_b=0.000
+wavecode_2_a=0.000
+wave_2_per_frame1=reg00 = 0;
+wave_2_per_frame2=reg01 = 0;
+wave_2_per_point1=reg00 = reg00 + 0.5 * (value1 * value1 + value2 * value2);
+wave_2_per_point2=reg01 = reg01 + 1;
+wave_2_per_point3=x = 0.5; y = 0.5; a = 0;
+wavecode_3_enabled=1
+wavecode_3_samples=512
+wavecode_3_sep=0
+wavecode_3_bSpectrum=1
+wavecode_3_bUseDots=1
+wavecode_3_bDrawThick=0
+wavecode_3_bAdditive=0
+wavecode_3_scaling=1.00000
+wavecode_3_smoothing=0.00000
+wavecode_3_r=0.000
+wavecode_3_g=0.000
+wavecode_3_b=0.000
+wavecode_3_a=0.000
+wave_3_per_frame1=reg04 = 0;
+wave_3_per_frame2=reg05 = 0;
+wave_3_per_frame3=reg06 = 0;
+wave_3_per_frame4=reg07 = 0;
+wave_3_per_point1=idx = int(sample * 511.0 + 0.5);
+wave_3_per_point2=ig = gmegabuf(2000 + idx);
+wave_3_per_point3=e = 0.5 * (value1 * value1 + value2 * value2) * ig * ig;
+wave_3_per_point4=reg04 = reg04 + e * band(above(idx, 0), below(idx, 9));
+wave_3_per_point5=reg05 = reg05 + e * band(above(idx, 8), below(idx, 25));
+wave_3_per_point6=reg06 = reg06 + e * band(above(idx, 24), below(idx, 86));
+wave_3_per_point7=reg07 = reg07 + e * band(above(idx, 85), below(idx, 341));
+wave_3_per_point8=x = 0.5; y = 0.5; a = 0;
+per_frame_init_1=has_t = 0; prev_t = 0; t_elap = 0; pulse_ph = 0.0; opt_ph = 0.0; wl_ph = 0.0;
+per_frame_init_2=ema0 = 0.25; ema1 = 0.08; ema2 = 0.04; ema3 = 0.015;
+per_frame_init_3=sm0 = 0; sm1 = 0; sm2 = 0; sm3 = 0;
+per_frame_init_4=prev_e12 = 0; prev_e3 = 0;
+per_frame_init_5=beat_period = 0.46875; beat_phase = 0.0; last_onset_t = -1.0;
+per_frame_init_6=prev_fam = -1; prev_act = -1; prev_step8 = -1;
+per_frame_init_7=kick_env = 0.0; hat_env = 0.0; wash_env = 0.0;
+per_frame_init_8=wp0 = 99.0; wp1 = 99.0; wp2 = 99.0; wp3 = 99.0; wp4 = 99.0;
+per_frame_init_9=wv0 = 1.0; wv1 = 1.0; wv2 = 1.0; wv3 = 1.0; wv4 = 1.0;
+per_frame_init_10=wa0 = 0.0; wa1 = 0.0; wa2 = 0.0; wa3 = 0.0; wa4 = 0.0;
+per_frame_init_11=wr0 = 1; wr1 = 1; wr2 = 1; wr3 = 1; wr4 = 1;
+per_frame_init_12=strike_ax = 0; dir_flip = 1.0;
+per_frame_init_13=ph_ux = 0.14; ph_uy = 0.08; ph_ang = 0.0;
+per_frame_init_14=cam_drift = 0.0; rot_target = 0.0; rot_snap = 0.0; pan_x = 0.0; pan_y = 0.0;
+per_frame_init_15=a0 = 1.0; a1 = 0.0; a2 = 0.0; a3 = 0.0;
+per_frame_init_16=sub_vis = 0.05; tilt_sm = 0.04; scale_sm = 5.2; hsp_sm = 0.20; wk_sm = 1.25;
+per_frame_init_17=hue_drift = 0.0;
+per_frame_init_18=i = 0; loop(512, gmegabuf(2000 + i) = 0; i = i + 1;);
+per_frame_init_19=k = 1; loop(2, fr = (k - 1) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.00610 + (0.00602) * fr); k = k + 1;);
+per_frame_init_20=k = 2; loop(2, fr = (k - 2) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.01212 + (0.00548) * fr); k = k + 1;);
+per_frame_init_21=k = 3; loop(2, fr = (k - 3) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.01760 + (0.00688) * fr); k = k + 1;);
+per_frame_init_22=k = 4; loop(2, fr = (k - 4) / 1.0; gmegabuf(2000 + k) = 0.15498 / (0.02448 + (0.00726) * fr); k = k + 1;);
+per_frame_init_23=k = 5; loop(3, fr = (k - 5) / 2.0; gmegabuf(2000 + k) = 0.15498 / (0.03174 + (0.01494) * fr); k = k + 1;);
+per_frame_init_24=k = 7; loop(4, fr = (k - 7) / 3.0; gmegabuf(2000 + k) = 0.15498 / (0.04668 + (0.02130) * fr); k = k + 1;);
+per_frame_init_25=k = 10; loop(12, fr = (k - 10) / 11.0; gmegabuf(2000 + k) = 0.15498 / (0.06798 + (0.08700) * fr); k = k + 1;);
+per_frame_init_26=k = 21; loop(23, fr = (k - 21) / 22.0; gmegabuf(2000 + k) = 0.15498 / (0.15498 + (0.15946) * fr); k = k + 1;);
+per_frame_init_27=k = 43; loop(43, fr = (k - 43) / 42.0; gmegabuf(2000 + k) = 0.15498 / (0.31444 + (0.32722) * fr); k = k + 1;);
+per_frame_init_28=k = 85; loop(87, fr = (k - 85) / 86.0; gmegabuf(2000 + k) = 0.15498 / (0.64166 + (0.63760) * fr); k = k + 1;);
+per_frame_init_29=k = 171; loop(86, fr = (k - 171) / 85.0; gmegabuf(2000 + k) = 0.15498 / (1.27926 + (0.50634) * fr); k = k + 1;);
+per_frame_init_30=k = 256; loop(86, fr = (k - 256) / 85.0; gmegabuf(2000 + k) = 0.15498 / (1.78560 + (0.21418) * fr); k = k + 1;);
+per_frame_1=dt = if(has_t, max(0.0, min(0.05, time - prev_t)), 0.0);
+per_frame_2=prev_t = time; has_t = 1; t_elap = t_elap + dt;
+per_frame_3=time_rms = sqrt(reg00 / max(1, reg01));
+per_frame_4=is_active = above(time_rms, 0.00005);
+per_frame_5=e0 = sqrt(reg04); e1 = sqrt(reg05); e2 = sqrt(reg06); e3 = sqrt(reg07);
+per_frame_6=a_ema = min(0.25, dt * 0.45) * is_active;
+per_frame_7=ema0 = ema0 + a_ema * (max(0.005, e0) - ema0);
+per_frame_8=ema1 = ema1 + a_ema * (max(0.003, e1) - ema1);
+per_frame_9=ema2 = ema2 + a_ema * (max(0.002, e2) - ema2);
+per_frame_10=ema3 = ema3 + a_ema * (max(0.0008, e3) - ema3);
+per_frame_11=n0 = if(is_active, e0 / max(0.005, ema0), 0.0);
+per_frame_12=n1 = if(is_active, e1 / max(0.003, ema1), 0.0);
+per_frame_13=n2 = if(is_active, e2 / max(0.002, ema2), 0.0);
+per_frame_14=n3 = if(is_active, e3 / max(0.0008, ema3), 0.0);
+per_frame_15=r0 = max(0.0, min(1.0, (n0 - 0.40) * 0.80));
+per_frame_16=r1 = max(0.0, min(1.0, (n1 - 0.40) * 0.80));
+per_frame_17=r2 = max(0.0, min(1.0, (n2 - 0.40) * 0.80));
+per_frame_18=r3 = max(0.0, min(1.0, (n3 - 0.40) * 0.80));
+per_frame_19=atk = min(1.0, dt * 32.0); rel = min(1.0, dt * 6.5);
+per_frame_20=sm0 = sm0 + (r0 - sm0) * if(above(r0, sm0), atk, rel);
+per_frame_21=sm1 = sm1 + (r1 - sm1) * if(above(r1, sm1), atk, rel);
+per_frame_22=sm2 = sm2 + (r2 - sm2) * if(above(r2, sm2), atk, rel);
+per_frame_23=sm3 = sm3 + (r3 - sm3) * if(above(r3, sm3), atk, rel);
+per_frame_24=q1 = sm0; q2 = 0.5 * (sm1 + sm2); q3 = sm3;
+per_frame_25=since_onset = t_elap - last_onset_t;
+per_frame_26=is_kick = band(is_active, band(above(n0, 1.36), above(since_onset, 0.28)));
+per_frame_27=valid_ibi = band(above(since_onset, 0.375), below(since_onset, 0.652));
+per_frame_28=beat_period = if(band(is_kick, valid_ibi), beat_period * 0.82 + since_onset * 0.18, beat_period);
+per_frame_29=last_onset_t = if(is_kick, t_elap, last_onset_t);
+per_frame_30=beat_phase = beat_phase + dt / max(0.35, beat_period);
+per_frame_31=beat80 = beat_phase - int(beat_phase * 0.0125) * 80.0;
+per_frame_32=fam_idx = int(beat80 * 0.0625);
+per_frame_33=new_fam = band(above(prev_fam, -0.5), bnot(equal(fam_idx, prev_fam)));
+per_frame_34=prev_fam = fam_idx;
+per_frame_35=beat128 = beat_phase - int(beat_phase * 0.0078125) * 128.0;
+per_frame_36=act_idx = int(beat128 * 0.03125);
+per_frame_37=new_act = band(above(prev_act, -0.5), bnot(equal(act_idx, prev_act)));
+per_frame_38=prev_act = act_idx;
+per_frame_39=step8 = int(beat128 * 0.125);
+per_frame_40=new_step8 = band(above(prev_step8, -0.5), bnot(equal(step8, prev_step8)));
+per_frame_41=prev_step8 = step8;
+per_frame_42=kick_env = if(is_kick, 1.0, kick_env * exp(-dt * 6.5));
+per_frame_43=kick_env = if(is_active, kick_env, 0.0);
+per_frame_44=e12 = 0.5 * (n1 + n2);
+per_frame_45=snare_flux = max(0.0, e12 - prev_e12);
+per_frame_46=prev_e12 = e12;
+per_frame_47=is_snare = band(is_active, above(snare_flux, 0.21));
+per_frame_48=hat_flux = max(0.0, n3 - prev_e3);
+per_frame_49=prev_e3 = n3;
+per_frame_50=hat_env = if(band(is_active, above(hat_flux, 0.16)), min(1.0, hat_flux * 3.0), hat_env * exp(-dt * 14.0));
+per_frame_51=hat_env = if(is_active, hat_env, 0.0);
+per_frame_52=q25 = hat_env;
+per_frame_53=c_L = 17.5 + 7.5 * sm0;
+per_frame_54=wp0 = if(above(wa0, 0.02), wp0 + dt * c_L * wv0, 99.0);
+per_frame_55=wp1 = if(above(wa1, 0.02), wp1 + dt * c_L * wv1, 99.0);
+per_frame_56=wp2 = if(above(wa2, 0.02), wp2 + dt * c_L * wv2, 99.0);
+per_frame_57=wp3 = if(above(wa3, 0.02), wp3 + dt * c_L * wv3, 99.0);
+per_frame_58=wp4 = if(above(wa4, 0.02), wp4 + dt * c_L * wv4, 99.0);
+per_frame_59=wa0 = wa0 * exp(-dt * (0.95 + 1.4 * above(abs(wp0), 11.5)));
+per_frame_60=wa1 = wa1 * exp(-dt * (0.95 + 1.4 * above(abs(wp1), 11.5)));
+per_frame_61=wa2 = wa2 * exp(-dt * (0.95 + 1.4 * above(abs(wp2), 11.5)));
+per_frame_62=wa3 = wa3 * exp(-dt * (0.95 + 1.4 * above(abs(wp3), 11.5)));
+per_frame_63=wa4 = wa4 * exp(-dt * (0.95 + 1.4 * above(abs(wp4), 11.5)));
+per_frame_64=wa0 = if(above(abs(wp0), 14.5), 0.0, wa0);
+per_frame_65=wa1 = if(above(abs(wp1), 14.5), 0.0, wa1);
+per_frame_66=wa2 = if(above(abs(wp2), 14.5), 0.0, wa2);
+per_frame_67=wa3 = if(above(abs(wp3), 14.5), 0.0, wa3);
+per_frame_68=wa4 = if(above(abs(wp4), 14.5), 0.0, wa4);
+per_frame_69=wp0 = if(below(wa0, 0.02), 99.0, wp0);
+per_frame_70=wp1 = if(below(wa1, 0.02), 99.0, wp1);
+per_frame_71=wp2 = if(below(wa2, 0.02), 99.0, wp2);
+per_frame_72=wp3 = if(below(wa3, 0.02), 99.0, wp3);
+per_frame_73=wp4 = if(below(wa4, 0.02), 99.0, wp4);
+per_frame_74=n_ax = strike_ax + 2; n_ax = n_ax - int(n_ax * 0.2) * 5;
+per_frame_75=strike_ax = if(is_kick, n_ax, strike_ax);
+per_frame_76=dir_flip = if(is_kick, -dir_flip, dir_flip);
+per_frame_77=k0 = band(is_kick, equal(strike_ax, 0)); k1 = band(is_kick, equal(strike_ax, 1));
+per_frame_78=k2 = band(is_kick, equal(strike_ax, 2)); k3 = band(is_kick, equal(strike_ax, 3)); k4 = band(is_kick, equal(strike_ax, 4));
+per_frame_79=wp0 = if(k0, -10.5 * dir_flip, wp0); wv0 = if(k0, dir_flip, wv0); wa0 = if(k0, 1.0, wa0); wr0 = if(k0, 0, wr0);
+per_frame_80=wp1 = if(k1, -10.5 * dir_flip, wp1); wv1 = if(k1, dir_flip, wv1); wa1 = if(k1, 1.0, wa1); wr1 = if(k1, 0, wr1);
+per_frame_81=wp2 = if(k2, -10.5 * dir_flip, wp2); wv2 = if(k2, dir_flip, wv2); wa2 = if(k2, 1.0, wa2); wr2 = if(k2, 0, wr2);
+per_frame_82=wp3 = if(k3, -10.5 * dir_flip, wp3); wv3 = if(k3, dir_flip, wv3); wa3 = if(k3, 1.0, wa3); wr3 = if(k3, 0, wr3);
+per_frame_83=wp4 = if(k4, -10.5 * dir_flip, wp4); wv4 = if(k4, dir_flip, wv4); wa4 = if(k4, 1.0, wa4); wr4 = if(k4, 0, wr4);
+per_frame_84=cr0 = band(equal(wr0, 0), band(above(wa0, 0.35), below(abs(wp0), 1.35)));
+per_frame_85=cr1 = band(equal(wr1, 0), band(above(wa1, 0.35), below(abs(wp1), 1.35)));
+per_frame_86=cr2 = band(equal(wr2, 0), band(above(wa2, 0.35), below(abs(wp2), 1.35)));
+per_frame_87=cr3 = band(equal(wr3, 0), band(above(wa3, 0.35), below(abs(wp3), 1.35)));
+per_frame_88=cr4 = band(equal(wr4, 0), band(above(wa4, 0.35), below(abs(wp4), 1.35)));
+per_frame_89=wr0 = if(cr0, 1, wr0); wr1 = if(cr1, 1, wr1); wr2 = if(cr2, 1, wr2); wr3 = if(cr3, 1, wr3); wr4 = if(cr4, 1, wr4);
+per_frame_90=s_wa0 = wa0; s_wa1 = wa1; s_wa2 = wa2; s_wa3 = wa3; s_wa4 = wa4;
+per_frame_91=s_wv0 = wv0; s_wv1 = wv1; s_wv2 = wv2; s_wv3 = wv3; s_wv4 = wv4;
+per_frame_92=rf0 = band(cr3, below(s_wa0, 0.38)); rf1 = band(cr4, below(s_wa1, 0.38));
+per_frame_93=rf2 = band(cr0, below(s_wa2, 0.38)); rf3 = band(cr1, below(s_wa3, 0.38)); rf4 = band(cr2, below(s_wa4, 0.38));
+per_frame_94=wp0 = if(rf0, 0.0, wp0); wv0 = if(rf0, -s_wv3, wv0); wa0 = if(rf0, max(s_wa0, s_wa3 * 0.80), wa0); wr0 = if(rf0, 1, wr0);
+per_frame_95=wp1 = if(rf1, 0.0, wp1); wv1 = if(rf1, -s_wv4, wv1); wa1 = if(rf1, max(s_wa1, s_wa4 * 0.80), wa1); wr1 = if(rf1, 1, wr1);
+per_frame_96=wp2 = if(rf2, 0.0, wp2); wv2 = if(rf2, -s_wv0, wv2); wa2 = if(rf2, max(s_wa2, s_wa0 * 0.80), wa2); wr2 = if(rf2, 1, wr2);
+per_frame_97=wp3 = if(rf3, 0.0, wp3); wv3 = if(rf3, -s_wv1, wv3); wa3 = if(rf3, max(s_wa3, s_wa1 * 0.80), wa3); wr3 = if(rf3, 1, wr3);
+per_frame_98=wp4 = if(rf4, 0.0, wp4); wv4 = if(rf4, -s_wv2, wv4); wa4 = if(rf4, max(s_wa4, s_wa2 * 0.80), wa4); wr4 = if(rf4, 1, wr4);
+per_frame_99=sn_ax = strike_ax + 1; sn_ax = sn_ax - int(sn_ax * 0.2) * 5;
+per_frame_100=sn0 = band(is_snare, band(equal(sn_ax, 0), below(wa0, 0.42)));
+per_frame_101=sn1 = band(is_snare, band(equal(sn_ax, 1), below(wa1, 0.42)));
+per_frame_102=sn2 = band(is_snare, band(equal(sn_ax, 2), below(wa2, 0.42)));
+per_frame_103=sn3 = band(is_snare, band(equal(sn_ax, 3), below(wa3, 0.42)));
+per_frame_104=sn4 = band(is_snare, band(equal(sn_ax, 4), below(wa4, 0.42)));
+per_frame_105=wp0 = if(sn0, 9.8 * dir_flip, wp0); wv0 = if(sn0, -dir_flip, wv0); wa0 = if(sn0, 0.84, wa0); wr0 = if(sn0, 1, wr0);
+per_frame_106=wp1 = if(sn1, 9.8 * dir_flip, wp1); wv1 = if(sn1, -dir_flip, wv1); wa1 = if(sn1, 0.84, wa1); wr1 = if(sn1, 1, wr1);
+per_frame_107=wp2 = if(sn2, 9.8 * dir_flip, wp2); wv2 = if(sn2, -dir_flip, wv2); wa2 = if(sn2, 0.84, wa2); wr2 = if(sn2, 1, wr2);
+per_frame_108=wp3 = if(sn3, 9.8 * dir_flip, wp3); wv3 = if(sn3, -dir_flip, wv3); wa3 = if(sn3, 0.84, wa3); wr3 = if(sn3, 1, wr3);
+per_frame_109=wp4 = if(sn4, 9.8 * dir_flip, wp4); wv4 = if(sn4, -dir_flip, wv4); wa4 = if(sn4, 0.84, wa4); wr4 = if(sn4, 1, wr4);
+per_frame_110=wa0 = if(is_active, wa0, 0.0); wa1 = if(is_active, wa1, 0.0); wa2 = if(is_active, wa2, 0.0); wa3 = if(is_active, wa3, 0.0); wa4 = if(is_active, wa4, 0.0);
+per_frame_111=wp0 = if(is_active, wp0, 99.0); wp1 = if(is_active, wp1, 99.0); wp2 = if(is_active, wp2, 99.0); wp3 = if(is_active, wp3, 99.0); wp4 = if(is_active, wp4, 99.0);
+per_frame_112=wr0 = if(is_active, wr0, 1); wr1 = if(is_active, wr1, 1); wr2 = if(is_active, wr2, 1); wr3 = if(is_active, wr3, 1); wr4 = if(is_active, wr4, 1);
+per_frame_113=q9 = wp0; q10 = wp1; q11 = wp2; q12 = wp3; q13 = wp4;
+per_frame_114=q14 = wa0; q15 = wa1; q16 = wa2; q17 = wa3; q18 = wa4;
+per_frame_115=aa_act = min(1.0, dt * 1.1);
+per_frame_116=a0 = a0 + (equal(act_idx, 0) - a0) * aa_act;
+per_frame_117=a1 = a1 + (equal(act_idx, 1) - a1) * aa_act;
+per_frame_118=a2 = a2 + (equal(act_idx, 2) - a2) * aa_act;
+per_frame_119=a3 = a3 + (equal(act_idx, 3) - a3) * aa_act;
+per_frame_120=end_fade = max(0.0, min(1.0, (beat128 - 120.0) * 0.125));
+per_frame_121=inv_ef = 1.0 - end_fade;
+per_frame_122=t_sub   = (0.05 * a0 + 0.92 * a1 + 0.90 * a2 + 0.72 * a3) * inv_ef + 0.05 * end_fade;
+per_frame_123=t_tilt  = (0.04 * a0 + 0.16 * a1 + 0.40 * a2 + 0.24 * a3) * inv_ef + 0.04 * end_fade;
+per_frame_124=t_scale = (5.20 * a0 + 6.20 * a1 + 4.90 * a2 + 7.40 * a3) * inv_ef + 5.20 * end_fade;
+per_frame_125=t_hsp   = (0.19 * a0 + 0.27 * a1 + 0.35 * a2 + 0.28 * a3) * inv_ef + 0.19 * end_fade;
+per_frame_126=a_st = min(1.0, dt * 1.4);
+per_frame_127=sub_vis  = sub_vis  + (t_sub   - sub_vis)  * a_st;
+per_frame_128=tilt_sm  = tilt_sm  + (t_tilt  - tilt_sm)  * a_st;
+per_frame_129=scale_sm = scale_sm + (t_scale - scale_sm) * a_st;
+per_frame_130=hsp_sm   = hsp_sm   + (t_hsp   - hsp_sm)   * a_st;
+per_frame_131=wl_ph = wl_ph + dt * (0.34 + 0.24 * q2);
+per_frame_132=wl_ph = wl_ph - int(wl_ph * 0.0159154943) * 62.831853;
+per_frame_133=t_wk_base = (1.10 * a0 + 2.25 * a1 + 1.75 * a2 + 0.98 * a3) * inv_ef + 1.10 * end_fade;
+per_frame_134=t_wk = max(0.78, min(3.00, t_wk_base + 0.72 * sin(wl_ph) + 0.28 * cos(wl_ph * 1.618034) + 0.48 * (q3 - q1)));
+per_frame_135=wk_sm = wk_sm + (t_wk - wk_sm) * min(1.0, dt * 2.4);
+per_frame_136=hue_drift = hue_drift + dt * (0.020 * q2 + 0.026 * q3);
+per_frame_137=hue_raw = 0.24 + beat128 * 0.0078125 + hue_drift + 0.05 * (q3 - q1);
+per_frame_138=hue_base = hue_raw - int(hue_raw);
+per_frame_139=hue_base = if(below(hue_base, 0.0), hue_base + 1.0, hue_base);
+per_frame_140=q24 = tilt_sm;
+per_frame_141=q27 = sub_vis;
+per_frame_142=q28 = hue_base;
+per_frame_143=q29 = hsp_sm;
+per_frame_144=q30 = wk_sm;
+per_frame_145=wash_trig = max(new_act, 0.55 * new_fam);
+per_frame_146=wash_env = if(band(is_active, above(wash_trig, 0.0)), max(wash_env, wash_trig), wash_env * exp(-dt * 6.5));
+per_frame_147=wash_env = if(is_active, wash_env, 0.0);
+per_frame_148=q32 = wash_env;
+per_frame_149=ph_ang = ph_ang + dt * (0.23 + 0.18 * q2 + 0.14 * a3);
+per_frame_150=ph_spd = 0.14 + 0.38 * sm0 + 0.85 * kick_env + 0.32 * a3;
+per_frame_151=ph_ux = ph_ux + cos(ph_ang) * ph_spd * dt;
+per_frame_152=ph_uy = ph_uy + sin(ph_ang * 1.13) * ph_spd * dt;
+per_frame_153=q4 = 0.1 + ph_ux;
+per_frame_154=q5 = 0.1 - 0.80901699 * ph_ux + 0.58778525 * ph_uy;
+per_frame_155=q6 = 0.1 + 0.30901699 * ph_ux - 0.95105652 * ph_uy;
+per_frame_156=q7 = 0.1 + 0.30901699 * ph_ux + 0.95105652 * ph_uy;
+per_frame_157=q8 = 0.1 - 0.80901699 * ph_ux - 0.58778525 * ph_uy;
+per_frame_158=ang80 = beat80 * 0.078539816;
+per_frame_159=cam_drift = cam_drift + dt * (0.032 + 0.025 * q2);
+per_frame_160=rot_target = rot_target + if(band(is_active, new_step8), 0.62831853, 0.0);
+per_frame_161=rot_snap = rot_snap + (rot_target - rot_snap) * min(1.0, dt * 4.2);
+per_frame_162=cam_rot = cam_drift + rot_snap;
+per_frame_163=pan_x = pan_x + dt * (0.055 * cos(ang80));
+per_frame_164=pan_y = pan_y + dt * (0.055 * sin(ang80));
+per_frame_165=pulse_ph = pulse_ph + dt * (0.28 + 0.65 * q2 + 0.85 * kick_env);
+per_frame_166=pulse_ph = pulse_ph - int(pulse_ph * 0.01) * 100.0;
+per_frame_167=opt_ph = opt_ph + dt * (14.0 + 18.0 * sm3 + 22.0 * hat_env);
+per_frame_168=opt_ph = opt_ph - int(opt_ph * 0.0159154943) * 62.831853;
+per_frame_169=q19 = max(4.8, min(7.4, scale_sm + 0.50 * sin(ang80) - 0.22 * kick_env));
+per_frame_170=q20 = cos(cam_rot); q21 = sin(cam_rot);
+per_frame_171=q22 = pan_x; q23 = pan_y;
+per_frame_172=q26 = pulse_ph;
+per_frame_173=q31 = opt_ph;
+comp_1=`float3 jCol(float h)
+comp_2=`{
+comp_3=`    float3 c = 0.5 + 0.5 * cos(6.2831853 * (h + float3(0.00, 0.34, 0.68)));
+comp_4=`    return c * c;
+comp_5=`}
+comp_6=`shader_body
+comp_7=`{
+comp_8=`    float asp = texsize.x * texsize.w;
+comp_9=`    float2 scr = float2((uv.x - 0.5) * 2.0 * asp, (0.5 - uv.y) * 2.0);
+comp_10=`    // 1. Subtle architectural perspective tilt + hoisted rotation + scale
+comp_11=`    float pDen = max(0.50, 1.0 + q24 * scr.y * 0.72);
+comp_12=`    float invP = 1.0 / pDen;
+comp_13=`    float2 sp = scr * invP;
+comp_14=`    float2 pr = float2(sp.x * q20 - sp.y * q21, sp.x * q21 + sp.y * q20);
+comp_15=`    float2 dp = pr * q19;
+comp_16=`    float2 p = dp + float2(q22, q23);
+comp_17=`    float aa = max(0.010, q19 * texsize.w * 2.4 * invP);
+comp_18=`    float rosAmt = saturate(q24 * 2.5);
+comp_19=`    // 2. Project centered dp onto the 5 crystal normals e_k & pan-anchored p onto tangents ut_k
+comp_20=`    float x0 = dp.x;
+comp_21=`    float x1 = dp.x *  0.30901699 + dp.y *  0.95105652;
+comp_22=`    float x2 = dp.x * -0.80901699 + dp.y *  0.58778525;
+comp_23=`    float x3 = dp.x * -0.80901699 - dp.y *  0.58778525;
+comp_24=`    float x4 = dp.x *  0.30901699 - dp.y *  0.95105652;
+comp_25=`    float ut0 = p.y;
+comp_26=`    float ut1 = -0.95105652 * p.x + 0.30901699 * p.y;
+comp_27=`    float ut2 = -0.58778525 * p.x - 0.80901699 * p.y;
+comp_28=`    float ut3 =  0.58778525 * p.x - 0.80901699 * p.y;
+comp_29=`    float ut4 =  0.95105652 * p.x + 0.30901699 * p.y;
+comp_30=`    // 3. VARIABLE-THICKNESS 5-AXIS LONGITUDINAL PHONONS (NON-INVERTING AT ALL WAVELENGTHS!)
+comp_31=`    //    Per-axis golden-harmonic wavenumbers around q30 (0.85 thick .. 2.85 thin).
+comp_32=`    //    Amplitude = 0.56 / k_i => |du_i/dx_i| <= 0.56 < 1.0 ALWAYS!
+comp_33=`    float k0 = q30 * 0.80; float k1 = q30 * 1.22; float k2 = q30 * 0.94; float k3 = q30 * 1.42; float k4 = q30 * 1.06;
+comp_34=`    float dl0 = x0 - q9;  float ga0 = dl0 * (0.24 * k0); float env0 = exp(-ga0 * ga0) * q14;
+comp_35=`    float dl1 = x1 - q10; float ga1 = dl1 * (0.24 * k1); float env1 = exp(-ga1 * ga1) * q15;
+comp_36=`    float dl2 = x2 - q11; float ga2 = dl2 * (0.24 * k2); float env2 = exp(-ga2 * ga2) * q16;
+comp_37=`    float dl3 = x3 - q12; float ga3 = dl3 * (0.24 * k3); float env3 = exp(-ga3 * ga3) * q17;
+comp_38=`    float dl4 = x4 - q13; float ga4 = dl4 * (0.24 * k4); float env4 = exp(-ga4 * ga4) * q18;
+comp_39=`    float u0 = (0.56 / k0) * sin(dl0 * k0) * env0; float eps0 = cos(dl0 * k0) * env0;
+comp_40=`    float u1 = (0.56 / k1) * sin(dl1 * k1) * env1; float eps1 = cos(dl1 * k1) * env1;
+comp_41=`    float u2 = (0.56 / k2) * sin(dl2 * k2) * env2; float eps2 = cos(dl2 * k2) * env2;
+comp_42=`    float u3 = (0.56 / k3) * sin(dl3 * k3) * env3; float eps3 = cos(dl3 * k3) * env3;
+comp_43=`    float u4 = (0.56 / k4) * sin(dl4 * k4) * env4; float eps4 = cos(dl4 * k4) * env4;
+comp_44=`    // Taut flexural micro-vibration along each excited crystal line (optical phonon buzz)
+comp_45=`    float hBuzz = 0.018 * q25 * (0.35 + 0.65 * q3);
+comp_46=`    float flex0 = (0.038 * env0 + hBuzz) * sin(ut0 * 2.7 - q31 + 0.000000);
+comp_47=`    float flex1 = (0.038 * env1 + hBuzz) * sin(ut1 * 2.7 - q31 + 1.256637);
+comp_48=`    float flex2 = (0.038 * env2 + hBuzz) * sin(ut2 * 2.7 - q31 + 2.513274);
+comp_49=`    float flex3 = (0.038 * env3 + hBuzz) * sin(ut3 * 2.7 - q31 + 3.769911);
+comp_50=`    float flex4 = (0.038 * env4 + hBuzz) * sin(ut4 * 2.7 - q31 + 5.026548);
+comp_51=`    // 4. Primary de Bruijn pentagrid WITH variable-wavelength longitudinal waves built in
+comp_52=`    float s0 = p.x + q4 + u0 + flex0;
+comp_53=`    float s1 = p.x *  0.30901699 + p.y *  0.95105652 + q5 + u1 + flex1;
+comp_54=`    float s2 = p.x * -0.80901699 + p.y *  0.58778525 + q6 + u2 + flex2;
+comp_55=`    float s3 = p.x * -0.80901699 + p.y * -0.58778525 + q7 + u3 + flex3;
+comp_56=`    float s4 = p.x *  0.30901699 + p.y * -0.95105652 + q8 + u4 + flex4;
+comp_57=`    float n0 = floor(s0); float n1 = floor(s1); float n2 = floor(s2); float n3 = floor(s3); float n4 = floor(s4);
+comp_58=`    float f0 = s0 - n0; float f1 = s1 - n1; float f2 = s2 - n2; float f3 = s3 - n3; float f4 = s4 - n4;
+comp_59=`    float d0 = min(f0, 1.0 - f0); float d1 = min(f1, 1.0 - f1); float d2 = min(f2, 1.0 - f2);
+comp_60=`    float d3 = min(f3, 1.0 - f3); float d4 = min(f4, 1.0 - f4);
+comp_61=`    // Track 3 smallest distances dMin1 <= dMin2 <= dMin3
+comp_62=`    float dMin1 = 10.0; float dMin2 = 10.0; float dMin3 = 10.0;
+comp_63=`    float dTmp = d0;
+comp_64=`    if (dTmp < dMin1) { dMin3 = dMin2; dMin2 = dMin1; dMin1 = dTmp; } else if (dTmp < dMin2) { dMin3 = dMin2; dMin2 = dTmp; } else if (dTmp < dMin3) { dMin3 = dTmp; }
+comp_65=`    dTmp = d1;
+comp_66=`    if (dTmp < dMin1) { dMin3 = dMin2; dMin2 = dMin1; dMin1 = dTmp; } else if (dTmp < dMin2) { dMin3 = dMin2; dMin2 = dTmp; } else if (dTmp < dMin3) { dMin3 = dTmp; }
+comp_67=`    dTmp = d2;
+comp_68=`    if (dTmp < dMin1) { dMin3 = dMin2; dMin2 = dMin1; dMin1 = dTmp; } else if (dTmp < dMin2) { dMin3 = dMin2; dMin2 = dTmp; } else if (dTmp < dMin3) { dMin3 = dTmp; }
+comp_69=`    dTmp = d3;
+comp_70=`    if (dTmp < dMin1) { dMin3 = dMin2; dMin2 = dMin1; dMin1 = dTmp; } else if (dTmp < dMin2) { dMin3 = dMin2; dMin2 = dTmp; } else if (dTmp < dMin3) { dMin3 = dTmp; }
+comp_71=`    dTmp = d4;
+comp_72=`    if (dTmp < dMin1) { dMin3 = dMin2; dMin2 = dMin1; dMin1 = dTmp; } else if (dTmp < dMin2) { dMin3 = dMin2; dMin2 = dTmp; } else if (dTmp < dMin3) { dMin3 = dTmp; }
+comp_73=`    // 5. Mechanical strain tensor metrics
+comp_74=`    float st0 = abs(eps0); float st1 = abs(eps1); float st2 = abs(eps2); float st3 = abs(eps3); float st4 = abs(eps4);
+comp_75=`    float cp0 = max(0.0, eps0); float tn0 = max(0.0, -eps0);
+comp_76=`    float cp1 = max(0.0, eps1); float tn1 = max(0.0, -eps1);
+comp_77=`    float cp2 = max(0.0, eps2); float tn2 = max(0.0, -eps2);
+comp_78=`    float cp3 = max(0.0, eps3); float tn3 = max(0.0, -eps3);
+comp_79=`    float cp4 = max(0.0, eps4); float tn4 = max(0.0, -eps4);
+comp_80=`    float strSum = st0 + st1 + st2 + st3 + st4;
+comp_81=`    float strMax = max(max(st0, st1), max(max(st2, st3), st4));
+comp_82=`    float strCross = saturate((strSum - strMax) * strMax * 2.4);
+comp_83=`    float epsSum = eps0 + eps1 + eps2 + eps3 + eps4;
+comp_84=`    // 6. Per-axis Psytrance Blacklight Jewel Color Wheel (vivid emerald, ruby, cobalt, UV purple!)
+comp_85=`    float h0 = q28;
+comp_86=`    float h1 = q28 + q29;
+comp_87=`    float h2 = q28 + q29 * 2.0;
+comp_88=`    float h3 = q28 + q29 * 3.0;
+comp_89=`    float h4 = q28 + q29 * 4.0;
+comp_90=`    float3 cC0 = jCol(h0);        float3 cT0 = jCol(h0 + 0.34);
+comp_91=`    float3 cC1 = jCol(h1);        float3 cT1 = jCol(h1 + 0.34);
+comp_92=`    float3 cC2 = jCol(h2);        float3 cT2 = jCol(h2 + 0.34);
+comp_93=`    float3 cC3 = jCol(h3);        float3 cT3 = jCol(h3 + 0.34);
+comp_94=`    float3 cC4 = jCol(h4);        float3 cT4 = jCol(h4 + 0.34);
+comp_95=`    float3 crossCol = jCol(q28 + 0.50) * 0.72 + float3(0.28, 0.28, 0.32);
+comp_96=`    float3 sparkCol = jCol(q28 + 0.42) * 0.55 + float3(0.42, 0.44, 0.48);
+comp_97=`    float3 subTint  = jCol(q28 + 0.48) * 0.52;
+comp_98=`    // 7. Blacklight obsidian-center tiles with glowing cut-crystal jewel bevel rims!
+comp_99=`    float2 ep = float2(
+comp_100=`        n0 - 0.80901699 * n1 + 0.30901699 * n2 + 0.30901699 * n3 - 0.80901699 * n4,
+comp_101=`             0.58778525 * n1 - 0.95105652 * n2 + 0.95105652 * n3 - 0.58778525 * n4
+comp_102=`    );
+comp_103=`    float hDot = n0 * 1.13 + n1 * 2.71 + n2 * 4.19 + n3 * 5.87 + n4 * 7.31;
+comp_104=`    float tHash = frac(sin(hDot * 12.9898) * 43758.5453);
+comp_105=`    float parity = frac((n0 + n1 + n2 + n3 + n4) * 0.5) * 2.0;
+comp_106=`    float epLen = length(ep);
+comp_107=`    float2 epN = ep / max(0.001, epLen);
+comp_108=`    float facet = 0.5 + 0.5 * (epN.x * q20 + epN.y * q21);
+comp_109=`    float bevel = smoothstep(0.0, 0.12, dMin1);
+comp_110=`    float rimMask = smoothstep(0.0, 0.048, dMin1) * exp(-dMin1 * 11.5);
+comp_111=`    // True deep black obsidian centers so #000000 breathes through the crystal; crisp cut-crystal rims!
+comp_112=`    float3 restJewel = jCol(q28 + tHash * 0.30 + parity * 0.14);
+comp_113=`    float3 obsCore = restJewel * (0.016 + 0.026 * facet) * bevel;
+comp_114=`    float3 rimGlow = restJewel * (0.11 + 0.12 * facet) * rimMask;
+comp_115=`    // Michel-Levy photoelastic birefringence under live acoustic strain!
+comp_116=`    float3 birefCol = jCol(q28 + 0.22 + epsSum * 0.36 + tHash * 0.18);
+comp_117=`    float3 strainTile = birefCol * (0.46 * min(1.6, strSum) + 0.50 * strCross) * (0.14 * bevel + 1.05 * rimMask) * (0.55 + 0.45 * parity);
+comp_118=`    float3 col = (obsCore + rimGlow) * (0.78 + 0.22 * q1) + strainTile;
+comp_119=`    // 8. Sympathetically vibrating phi-inflated parallax sub-lattice (q27)
+comp_120=`    float invPSub = 1.0 / max(0.46, 1.0 + q24 * scr.y * 0.92);
+comp_121=`    float2 spSub = scr * invPSub;
+comp_122=`    float2 prSub = float2(spSub.x * q20 - spSub.y * q21, spSub.x * q21 + spSub.y * q20);
+comp_123=`    float2 pSub = prSub * (q19 * 0.61803399) + float2(q22, q23) * 0.61803399 + float2(0.37, -0.23);
+comp_124=`    float gs0 = 0.1 - 0.61803399 * (q4 - 0.1);
+comp_125=`    float gs1 = 0.1 - 0.61803399 * (q5 - 0.1);
+comp_126=`    float gs2 = 0.1 - 0.61803399 * (q6 - 0.1);
+comp_127=`    float gs3 = 0.1 - 0.61803399 * (q7 - 0.1);
+comp_128=`    float gs4 = 0.1 - 0.61803399 * (q8 - 0.1);
+comp_129=`    float ss0 = pSub.x + gs0 + u0 * 0.55;
+comp_130=`    float ss1 = pSub.x *  0.30901699 + pSub.y *  0.95105652 + gs1 + u1 * 0.55;
+comp_131=`    float ss2 = pSub.x * -0.80901699 + pSub.y *  0.58778525 + gs2 + u2 * 0.55;
+comp_132=`    float ss3 = pSub.x * -0.80901699 + pSub.y * -0.58778525 + gs3 + u3 * 0.55;
+comp_133=`    float ss4 = pSub.x *  0.30901699 + pSub.y * -0.95105652 + gs4 + u4 * 0.55;
+comp_134=`    float sf0 = frac(ss0); float sf1 = frac(ss1); float sf2 = frac(ss2); float sf3 = frac(ss3); float sf4 = frac(ss4);
+comp_135=`    float sd0 = min(sf0, 1.0 - sf0); float sd1 = min(sf1, 1.0 - sf1); float sd2 = min(sf2, 1.0 - sf2);
+comp_136=`    float sd3 = min(sf3, 1.0 - sf3); float sd4 = min(sf4, 1.0 - sf4);
+comp_137=`    float dsMin1 = 10.0; float dsMin2 = 10.0;
+comp_138=`    float dsTmp = sd0; if (dsTmp < dsMin1) { dsMin2 = dsMin1; dsMin1 = dsTmp; } else if (dsTmp < dsMin2) { dsMin2 = dsTmp; }
+comp_139=`    dsTmp = sd1; if (dsTmp < dsMin1) { dsMin2 = dsMin1; dsMin1 = dsTmp; } else if (dsTmp < dsMin2) { dsMin2 = dsTmp; }
+comp_140=`    dsTmp = sd2; if (dsTmp < dsMin1) { dsMin2 = dsMin1; dsMin1 = dsTmp; } else if (dsTmp < dsMin2) { dsMin2 = dsTmp; }
+comp_141=`    dsTmp = sd3; if (dsTmp < dsMin1) { dsMin2 = dsMin1; dsMin1 = dsTmp; } else if (dsTmp < dsMin2) { dsMin2 = dsTmp; }
+comp_142=`    dsTmp = sd4; if (dsTmp < dsMin1) { dsMin2 = dsMin1; dsMin1 = dsTmp; } else if (dsTmp < dsMin2) { dsMin2 = dsTmp; }
+comp_143=`    float subEdge = 1.0 - smoothstep(0.0, aa * 1.15, dsMin1);
+comp_144=`    float subPin = exp(-dsMin2 * 20.0) * exp(-dsMin1 * 20.0);
+comp_145=`    float subMask = smoothstep(0.015, 0.080, dMin1);
+comp_146=`    col += subTint * (subEdge * 1.15 + subPin * 1.45) * subMask * q27 * (0.48 + 0.35 * q1 + 0.48 * min(1.0, strSum));
+comp_147=`    // 9. Per-axis multi-hue strained crystal lines + variable beam thickness + prismatic RGB dispersion!
+comp_148=`    float ik0 = min(1.40, 1.50 / k0); float ik1 = min(1.40, 1.50 / k1); float ik2 = min(1.40, 1.50 / k2);
+comp_149=`    float ik3 = min(1.40, 1.50 / k3); float ik4 = min(1.40, 1.50 / k4);
+comp_150=`    float eBase = aa * (1.10 + 0.28 * q1);
+comp_151=`    float ew0 = eBase + aa * 0.85 * st0 * ik0; float ew1 = eBase + aa * 0.85 * st1 * ik1;
+comp_152=`    float ew2 = eBase + aa * 0.85 * st2 * ik2; float ew3 = eBase + aa * 0.85 * st3 * ik3; float ew4 = eBase + aa * 0.85 * st4 * ik4;
+comp_153=`    float l0 = 1.0 - smoothstep(0.0, ew0, d0); float l1 = 1.0 - smoothstep(0.0, ew1, d1);
+comp_154=`    float l2 = 1.0 - smoothstep(0.0, ew2, d2); float l3 = 1.0 - smoothstep(0.0, ew3, d3); float l4 = 1.0 - smoothstep(0.0, ew4, d4);
+comp_155=`    // Jewel-tinted resting crystal seams (never sleepy grey-brown!)
+comp_156=`    col += (cC0 * 0.28 + float3(0.09, 0.10, 0.14)) * l0 * (0.52 + 0.18 * q1);
+comp_157=`    col += (cC1 * 0.28 + float3(0.09, 0.10, 0.14)) * l1 * (0.52 + 0.18 * q1);
+comp_158=`    col += (cC2 * 0.28 + float3(0.09, 0.10, 0.14)) * l2 * (0.52 + 0.18 * q1);
+comp_159=`    col += (cC3 * 0.28 + float3(0.09, 0.10, 0.14)) * l3 * (0.52 + 0.18 * q1);
+comp_160=`    col += (cC4 * 0.28 + float3(0.09, 0.10, 0.14)) * l4 * (0.52 + 0.18 * q1);
+comp_161=`    // Per-axis signed longitudinal strain color + crisp tight glow sheath
+comp_162=`    float g0 = exp(-d0 * 20.0); float g1 = exp(-d1 * 20.0); float g2 = exp(-d2 * 20.0); float g3 = exp(-d3 * 20.0); float g4 = exp(-d4 * 20.0);
+comp_163=`    col += (cC0 * cp0 + cT0 * tn0) * (l0 * 1.65 + g0 * 0.24);
+comp_164=`    col += (cC1 * cp1 + cT1 * tn1) * (l1 * 1.65 + g1 * 0.24);
+comp_165=`    col += (cC2 * cp2 + cT2 * tn2) * (l2 * 1.65 + g2 * 0.24);
+comp_166=`    col += (cC3 * cp3 + cT3 * tn3) * (l3 * 1.65 + g3 * 0.24);
+comp_167=`    col += (cC4 * cp4 + cT4 * tn4) * (l4 * 1.65 + g4 * 0.24);
+comp_168=`    // Prismatic chromatic dispersion fringes along actively vibrating crystal lines (suksma colormuze trick!)
+comp_169=`    float l0R = 1.0 - smoothstep(0.0, ew0, abs(d0 - 0.015 * eps0)); float l0B = 1.0 - smoothstep(0.0, ew0, abs(d0 + 0.015 * eps0));
+comp_170=`    float l1R = 1.0 - smoothstep(0.0, ew1, abs(d1 - 0.015 * eps1)); float l1B = 1.0 - smoothstep(0.0, ew1, abs(d1 + 0.015 * eps1));
+comp_171=`    float l2R = 1.0 - smoothstep(0.0, ew2, abs(d2 - 0.015 * eps2)); float l2B = 1.0 - smoothstep(0.0, ew2, abs(d2 + 0.015 * eps2));
+comp_172=`    float l3R = 1.0 - smoothstep(0.0, ew3, abs(d3 - 0.015 * eps3)); float l3B = 1.0 - smoothstep(0.0, ew3, abs(d3 + 0.015 * eps3));
+comp_173=`    float l4R = 1.0 - smoothstep(0.0, ew4, abs(d4 - 0.015 * eps4)); float l4B = 1.0 - smoothstep(0.0, ew4, abs(d4 + 0.015 * eps4));
+comp_174=`    float3 prism = float3(l0R, l0, l0B) * st0 + float3(l1R, l1, l1B) * st1 + float3(l2R, l2, l2B) * st2 + float3(l3R, l3, l3B) * st3 + float3(l4R, l4, l4B) * st4;
+comp_175=`    col += prism * 0.30;
+comp_176=`    // 10. Bond-conducted jewel energy packets zipping along crystal lines
+comp_177=`    float pt0 = (frac(ut0 * 0.24 - q26 + 0.00) - 0.5) * 11.0;
+comp_178=`    float pt1 = (frac(ut1 * 0.24 - q26 + 0.20) - 0.5) * 11.0;
+comp_179=`    float pt2 = (frac(ut2 * 0.24 - q26 + 0.40) - 0.5) * 11.0;
+comp_180=`    float pt3 = (frac(ut3 * 0.24 - q26 + 0.60) - 0.5) * 11.0;
+comp_181=`    float pt4 = (frac(ut4 * 0.24 - q26 + 0.80) - 0.5) * 11.0;
+comp_182=`    float3 pktSum = cT0 * (g0 * exp(-pt0 * pt0) * (0.20 + env0 * 1.15))
+comp_183=`                  + cT1 * (g1 * exp(-pt1 * pt1) * (0.20 + env1 * 1.15))
+comp_184=`                  + cT2 * (g2 * exp(-pt2 * pt2) * (0.20 + env2 * 1.15))
+comp_185=`                  + cT3 * (g3 * exp(-pt3 * pt3) * (0.20 + env3 * 1.15))
+comp_186=`                  + cT4 * (g4 * exp(-pt4 * pt4) * (0.20 + env4 * 1.15));
+comp_187=`    col += pktSum * (0.42 + 0.42 * q2);
+comp_188=`    // 11. Individual vibrating vertices, mechanical phason-flip hexagons & 5-fold rosettes
+comp_189=`    float hexZone = exp(-dMin3 * 11.0) * exp(-dMin2 * 7.0);
+comp_190=`    float flipEdge = (1.0 - smoothstep(0.0, aa * 2.0, dMin1)) * exp(-dMin2 * 9.0);
+comp_191=`    float flipTile = hexZone * (0.28 + 0.72 * tHash) * (0.32 + 0.90 * min(1.4, strSum) + 0.85 * strCross);
+comp_192=`    col += lerp(cC0, crossCol, min(1.0, strCross * 0.85 + q25 * 0.35)) * flipTile * (0.50 + 0.42 * min(1.0, strSum));
+comp_193=`    float nodeSpark = exp(-dMin2 * 24.0) * exp(-dMin1 * 24.0);
+comp_194=`    float tripleSpark = exp(-dMin3 * 22.0) * nodeSpark;
+comp_195=`    col += sparkCol * nodeSpark * (0.18 + 0.52 * q25 + 0.22 * q3 + 0.72 * strCross + 0.32 * min(1.2, strSum));
+comp_196=`    col += lerp(cC2, crossCol, strCross) * (tripleSpark * (0.46 + 0.82 * q25 + 0.66 * min(1.4, strSum)) + flipEdge * (0.16 + 0.36 * q25));
+comp_197=`    // 5-fold Penrose rosette resonance rings at perpendicular-space symmetry centers (Acts 2-3)
+comp_198=`    float rosMask = exp(-epLen * 0.62);
+comp_199=`    float rHex = sqrt(dMin1 * dMin1 + dMin2 * dMin2);
+comp_200=`    float rsd1 = (rHex - 0.16) * 28.0;
+comp_201=`    float rsd2 = (rHex - 0.08) * 34.0;
+comp_202=`    float rosRing = exp(-rsd1 * rsd1) * exp(-dMin3 * 6.0) * rosMask;
+comp_203=`    float rosInner = exp(-rsd2 * rsd2) * exp(-dMin3 * 8.0) * rosMask;
+comp_204=`    col += lerp(cT1, sparkCol, 0.30) * (rosRing + rosInner * 0.65 * rosAmt) * (rosAmt * (0.48 + 0.58 * q25 + 0.42 * q2) + 0.34 * strCross);
+comp_205=`    // 12. Palette-matched restrained dark jewel handoff flash (strictly 0.0 in silence)
+comp_206=`    col += jCol(q28 + 0.25) * (0.065 * q32);
+comp_207=`    // 13. Pure #000000 void framing vignette + HUE-PRESERVING peak-channel filmic rolloff
+comp_208=`    //     Preserves 100% pure psytrance jewel saturation; hard-caps output <= ~223/255!
+comp_209=`    float r2 = dot(scr, scr);
+comp_210=`    float vig = 1.0 - smoothstep(0.68, 2.88, r2);
+comp_211=`    float3 cV = max(float3(0.0, 0.0, 0.0), col * vig);
+comp_212=`    float mx = max(cV.r, max(cV.g, cV.b));
+comp_213=`    float sc = (mx > 0.0001) ? ((mx / (0.65 + mx * 1.12)) * 0.98 / mx) : 0.0;
+comp_214=`    ret = cV * sc;
+comp_215=`}

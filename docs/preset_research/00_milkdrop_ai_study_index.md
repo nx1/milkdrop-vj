@@ -69,9 +69,9 @@
 | [02_beyond_the_box_what_is_possible.md](02_beyond_the_box_what_is_possible.md) | Reviewed-slice favorites data, per-author lifts, and 12 preset concepts (prioritized by risk). |
 | [03_ai_preset_generation_architecture.md](03_ai_preset_generation_architecture.md) | Preset 1–3 post-mortem, closed-loop Python verification design, planned building blocks, and linter rules. |
 | [04_action_plan_and_immediate_fixes.md](04_action_plan_and_immediate_fixes.md) | Build status (Stages 0–2 verified; Stage 3 & Trap #13 blockers tracked), Rust reference list, and Preset 3 spec. |
-| [05_unexplored_visual_concepts.md](05_unexplored_visual_concepts.md) | 19 original preset concepts across Space, Math, Physics, Neurochemistry, Psychology, and 3D Volumetric Fractals under the canonical artistic rules. |
+| [05_unexplored_visual_concepts.md](05_unexplored_visual_concepts.md) | 26 original preset concepts across Domains I–VII (Space, Math, Physics, Neurochemistry, Psychology, 3D Volumetric Fractals, and Condensed Matter / Criticality) under the canonical artistic rules. |
 | [06_classic_authoring_tutorials_distilled.md](06_classic_authoring_tutorials_distilled.md) | Reusable authoring rules, shader craft tricks, variable-pool invariants, and modern `libprojectM 4.1.8` watch-outs distilled from `tutorial_beginners.txt` & `tutorial_guiessworks.txt`. |
-| [preset_research_notes.md](preset_research_notes.md) | Running chronological lab log (Entries 1–27), old-to-new `nx1_` name map, and live verification records. |
+| [preset_research_notes.md](preset_research_notes.md) | Running chronological lab log (Entries 1–33), old-to-new `nx1_` name map, and live verification records. |
 
 ---
 

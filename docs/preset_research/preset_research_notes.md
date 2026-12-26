@@ -792,3 +792,130 @@ Audited all 33 `nx1_*.milk` presets created on `2026-12-20` against `06_classic_
 2. **`nx1_kuramoto_chimera_v2.milk`** (`tools/preset_editor/scripts/build_kuramoto_chimera_v2.py`, `417` lines, SHA-256 `2FDCBF8AE0388145987FE6463A33E1AD8210C8748D4B62CBBC67BAF4906F2084`):
    - Flushed previous-preset blue-channel ghosting (`bNew = 0.0`) and directly wrote `uSeed` to `R/G` during startup nucleation (`q15 > 0.99`, `f_cnt < 6`) so switching from any bright preset seeds cleanly.
    - **Verified (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 6 s music (`60.3 FPS`, `mean_luma = 0.1685`, `182.9 MB` RAM), `4:3` & `1:1` PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.824 ms`**, `p95 = 1.456 ms` (`438.5 FPS`, `n = 1,317`, `116.4 MB` RAM).
+
+---
+
+## Entry 28 — 2026-12-22: Domain VII Added (`#20`–`#26`) & Technical Corrections to `#2` and `#5`
+
+Updated `docs/preset_research/05_unexplored_visual_concepts.md` and `00_milkdrop_ai_study_index.md` (documentation only, no app code or `.milk` edits, no commit/push):
+
+- **Curated Domain VII — Condensed Matter, Criticality & Physical Wavefields (`#20`–`#26`):**
+  - Added 7 concepts expanded with concrete `libprojectM 4.1.8` math and guardrails: `#20` Quasicrystal Phason Flips (`nx1_phason_quasicrystal`, priority #1), `#21` Binary Inspiral Strain Field (`nx1_inspiral_chirp`), `#22` Lichtenberg Discharge (`nx1_lichtenberg`, priority #2), `#23` Abelian Sandpile Avalanches (`nx1_sandpile`), `#24` Ferrofluid Crown (`nx1_rosensweig`, priority #3), `#25` Magic-Angle Moiré (`nx1_twisted_bilayer`), and `#26` Catastrophe Caustics (`nx1_caustic_folds`).
+  - Omitted 3 candidates to avoid duplication or low visual density: Orbital Superposition (overlaps existing Hydrogen trio), Phyllotaxis Divergence (sparser visual structure), and Point-Vortex Choreography (overlaps `#2` and `#9`).
+- **Corrected `#2` (`nx1_lagrange_trojans`):** Replaced "symplectic Leapfrog / exact energy conservation" with a **Boris-style rotation-split integrator** (half kick -> exact Coriolis rotation -> half kick) monitoring the **Jacobi constant** $C_J = 2U - v^2$.
+- **Corrected `#5` (`nx1_poincare_tiling`):** Replaced continuous Coxeter angle morphing (non-closing intermediate angles create seams) with **smooth amplitude crossfades** between discrete valid Coxeter groups (`{7,3}`, `{5,4}`, `{8,3}`).
+
+---
+
+## Entry 29 — 2026-12-22: Domain VII Idea 20 v0 — Quasicrystal Phason Flips (`nx1_phason_quasicrystal_v0.milk`)
+
+Built, verified, visually refined, and deployed Domain VII Priority Pick #1: an exact five-fold Penrose-type quasicrystal driven by de Bruijn's pentagrid in brushed graphite, dark slate, and smoked antique bronze over `#000000`.
+
+- **Generator:** `tools/preset_editor/scripts/build_phason_quasicrystal.py` (`312` lines, SHA-256 `EBCA5FFF393A39C94B6D496BAAB6BC5407E24FFEE2D816667263F5BE56156A33`).
+- **Engine Hygiene:** Pure analytical `comp` (`PSVERSION_WARP = 0`, zero `sampler_main` reads -> zero previous-preset ghosting), zero screen-invariant `sin`/`cos` calls in `comp` (all hoisted to `per_frame` -> `q1..q30`), pixel-footprint anti-aliasing (`aa = max(0.010, q13 * texsize.w * 2.5 * invP)`).
+- **Exact Phason Math & Audio Mapping:**
+  - 5 unit wavevectors `e_k = (cos 2πk/5, sin 2πk/5)` with phason offsets `gamma_k` projected onto the 2nd harmonic star so `sum(gamma_k) = 0.5` identically at every frame.
+  - **Low / Kicks (`q1`, `q9`):** Slide the hidden 2D phason vector `(ph_ux, ph_uy)`, causing discrete strip indices `n_k` to jump and tiles to flip in cascades.
+  - **Mid / Snares (`q2`, `q10`):** Highlight the active 16-beat grid family (`w0..w4`, rotating across all 5 families every 80 beats) in warm smoked antique bronze.
+  - **High / Hi-Hats (`q3`, `q11`):** Trigger crisp amber/silver glints on freshly crossed triple-intersection phason hexagons (`dMin3 -> 0`).
+- **Iteration Note:** Draft 1 ran at `0.504 ms` GPU (`370 FPS`), but loud music sparks hit `max_channel = 255` and tile facets sat slightly dim. Refined tile facet contrast, widened the outer void vignette slightly, and tightened filmic rolloff (`max_channel = 219`, `0.443 ms` GPU).
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):** 56 s 5-family macro (`59.3 FPS`, `mean_luma = 0.0488`, `max_channel = 150`, `pure_black_pct = 14.90%`, `181.7 MB` RAM), Music 12.2 s (`60.0 FPS`, `mean_luma = 0.1161`, `max_channel = 219`, `pure_black_pct = 13.28%`, `176.3 MB` RAM), `4:3` (`60.1 FPS`) & `1:1` (`60.2 FPS`) PASS, GPU timing (*provisional, laptop-limited*): **`mean = 0.443 ms`**, `p95 = 0.489 ms`, `min = 0.387 ms`, `max = 0.616 ms` (`451.8 FPS`, `n = 1,357`, `121.8 MB` RAM). Sheets: `docs/preset_research/images/phason_quasicrystal_v0_{4act_macro,music_sheet}.png`.
+
+
+---
+
+## Entry 30 — 2026-12-22: Domain VII Idea 20 v1 — 4-Act Progressive Phason Quasicrystal (`nx1_phason_quasicrystal_v1.milk`)
+
+Evolved `v0` with music-driven color and line behavior, restrained multi-layer architectural depth, and a 4-Act 128-beat progressive arc (~60 s at 128 BPM) while keeping its crisp minimalist Penrose aesthetic and zero-ghosting pure analytical `comp` shader.
+
+- **Generator & Preset:** `tools/preset_editor/scripts/build_phason_quasicrystal_v1.py` (`422` lines emitted, SHA-256 `C7E41FB3F4539604859E92501A5060B031CC1BBD81A8EB570038512026B5E8C6`, copied verbatim to `presets/custom/nx1_phason_quasicrystal_v1.milk`).
+- **Inspiration from Sampled Favorites:** `Martin - beamer code 06h.milk` & `20h`, `Waltra - Neon Lines.milk` (quantized clockwork rotation steps, rhythmic line-energy pulses, restrained progressive structure).
+- **Engine Hygiene:** Pure analytical `comp` (`PSVERSION_WARP = 0`, zero `sampler_main` / `GetPixel` / `GetBlur*` reads -> zero ghosting), zero screen-invariant `sin`/`cos` in `comp` (all hoisted to `per_frame` -> `q1..q32`), zero `pow(x, 2.0)` calls (pure multiplies), flat time-domain silence gate (`Wave 2`, `bSpectrum=0`, `rms > 0.00005`), measured-tilt 4-band FFT (`Wave 3`, `fWaveScale=1.0`), wall-clock `dt`, pixel-footprint AA.
+- **What's New Over `v0`:**
+  - **4-Act 128-Beat Progressive Arc (`a0..a3` smoothed over ~2.5 s, looping cleanly in beats 120–128):**
+    - *Act 0 (0–31):* Minimalist graphite & smoked-bronze monolith (`sub=0.04`, `tilt=0.04`, `scale=5.2`, `rosette=0.08`).
+    - *Act 1 (32–63):* Golden-ratio $\phi$-inflated counter-phason parallax sub-lattice (`0.61803399` scale, `sub=0.95`) + traveling Ammann-bar light packets + abyssal viridian-teal & gold palette.
+    - *Act 2 (64–95):* Receding architectural perspective tilt (`tilt=0.42`) + concentric double-ring 5-fold Penrose rosettes (`rosette=1.0`) + midnight indigo-amethyst & burnished copper palette.
+    - *Act 3 (96–127):* Accelerated phason-flip cascades + golden zoom-out (`scale=7.4`), easing smoothly back to Act 0.
+  - **Music-Driven Color & Line Behavior:** Quantized 5-fold clockwork rotation steps (`+pi/5` every 8 beats on audio), kick-triggered expanding radial harmonic rings (`q31`, contrasting `ringCol`), dynamic line thickness breathing on kicks/lows, counter-propagating Ammann-bar packets on the `144°` golden-star partner family (`starCol`, snares), per-element color separation, and smoothed Mid/High palette steering (`q29`, `q30`).
+- **Iteration Note:** Draft 1 (`0.616 ms` GPU, `494.7 FPS`) had clean 4-Act macro colors, but the 12.2 s music clip sat entirely in Act 0 and stayed mostly monochrome bronze while the sub-lattice, Ammann packets, and kick ring sat too quiet. Draft 2 added per-element color separation (`leadCol`, `starCol`, `pulseCol`, `ringCol`, brighter `subTint`), stronger Mid/High palette steering, sharper glowing Ammann-bar packets, double-ring rosettes in Acts 2–3, and `tilt=0.42` in Act 2 — visually verified on both sheets with live color shifts even inside the first 12 s and zero clipping.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):**
+  - 56 s 4-Act macro (`SILENCE`, `1280×720`): `3,361` frames in `56.02 s` (`60.0 FPS`), `max_channel = 171`, `pure_black_pct = 13.72%`, `near_black_pct = 26.95%`, `coverage_pct = 86.28%`, `mean_luma = 0.0684`, corners `(0,0,0)`, `peak_ram_mb = 189.8`.
+  - Real music (`SHELTER@60S`, `12.2 s`, `1280×720`): `733` frames in `12.21 s` (`60.0 FPS`), `max_channel = 231`, `pure_black_pct = 12.89%`, `near_black_pct = 21.70%`, `coverage_pct = 87.11%`, `mean_luma = 0.1389`, corners `(0,0,0)`, `peak_ram_mb = 176.7`.
+  - Aspect checks: `4:3` (`960×720`, `60.5 FPS`, `max_channel = 153`, `102.5 MB`) & `1:1` (`720×720`, `60.2 FPS`, `max_channel = 153`, `102.7 MB`) PASS.
+  - GPU timing (VSync OFF, `GL_TIME_ELAPSED`, *provisional, laptop-limited*): **`mean = 0.646 ms`**, `p95 = 0.885 ms`, `min = 0.614 ms`, `max = 1.022 ms` (`487.2 FPS`, `n = 1,463`, `max_channel = 227`, `peak_ram_mb = 122.9`).
+  - Contact sheets: `docs/preset_research/images/phason_quasicrystal_v1_{4act_macro,music_sheet}.png`.
+
+
+---
+
+## Entry 31 — 2026-12-22: Domain VII Idea 20 v2 — Crystal-Propagating Phonon & Phason Waves (`nx1_phason_quasicrystal_v2.milk`)
+
+Replaced `v1`'s isotropic circular kick ring with true crystal-anisotropic acoustic phonon and shear waves that travel physically through the 5-fold Penrose quasicrystal lattice itself.
+
+- **Generator & Preset:** `tools/preset_editor/scripts/build_phason_quasicrystal_v2.py` (`495` lines emitted, SHA-256 `1AA4CBDF0EB9839CF83BAC80FC02ADBDD4A1C91C558951A57765E331ED83D016`, copied verbatim to `presets/custom/nx1_phason_quasicrystal_v2.milk`).
+- **Engine Hygiene:** Pure analytical `comp` (`PSVERSION_WARP = 0`, zero `sampler_main` / `GetPixel` / `GetBlur*` reads -> zero ghosting), zero screen-invariant `sin`/`cos` in `comp` (spatial wave oscillation only; all frame trig hoisted to `per_frame` -> `q1..q32`), zero `pow(x, 2.0)` calls, flat time-domain silence gate (`Wave 2`, `bSpectrum=0`, `rms > 0.00005`), measured-tilt 4-band FFT (`Wave 3`, `fWaveScale=1.0`), wall-clock `dt`, pixel-footprint AA.
+- **What's New Over `v1`:**
+  - **Ping-Pong Decagonal Crystal Phonon Waves (zero circles!):**
+    - *Wave 1 (odd kicks, `q24`):* Erupts from golden-angle crystal nucleation epicenters `(ox1, oy1)` anchored in pentagrid space `p`, rendered in molten amber-copper / crimson.
+    - *Wave 2 (even kicks, `q12`):* Erupts from the central crystal heart `(pan_x, pan_y)`, rendered in abyssal sea-cyan / cobalt.
+    - Both follow the exact 5-axis decagonal crystal L1 metric (`h1_c`, `h2_c`) and **exact 5D Manhattan tile-hop distance (`h1_t`, `h2_t`)**, lighting whole Penrose rhombs and star polygons tile-by-tile as each wave passes.
+  - **Snare/Mid Directional Bragg Transverse Shear Wave (`q31`):** Plane wave sweeping perpendicular to the smooth 16-beat crystal axis vector `leadDir = (q20, q21)`.
+  - **Physical Elastic Lattice Flexing & Constructive Interference:** `pEl = p + disp1 + disp2 + dispB` flexes the crystal lines slightly like struck quartz as waves pass, while wave collisions (`wCross`) flash warm crystalline gold without blowing out to white/pink.
+  - **Monotonic Crystal Axis & Sub-Lattice Echo:** `leadDir` rotates smoothly `+72°` every 16 beats with zero wrap-back jump, and the $\phi$-inflated background sub-lattice echoes the passing wave crests in parallax depth.
+- **Iteration Note:** Draft 1 (`0.861 ms` GPU, `439.1 FPS`, `max_channel = 243` on music) looked great, with unmistakable colliding decagonal waves and the diagonal Bragg shear wave, but flexed the lines slightly too hard (`0.145`/`0.115`) and ran close to the `245` peak cap at wave crossings. Draft 2 tightened the quartz flex (`0.090`/`0.055`/`0.075`), sharpened the discrete tile-hop shells (`0.56`/`0.80`), and adjusted rolloff (`cV / (1.0 + cV * 1.02) * 0.95`) -> `max_channel = 210` with razor-crisp faceted Penrose wave shells.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):**
+  - 56 s 4-Act macro (`SILENCE`, `1280×720`): `3,324` frames in `56.01 s` (`59.3 FPS`), `max_channel = 150`, `pure_black_pct = 13.72%`, `near_black_pct = 27.27%`, `coverage_pct = 86.28%`, `mean_luma = 0.0660`, corners `(0,0,0)`, `peak_ram_mb = 252.3`.
+  - Real music (`SHELTER@60S`, `12.2 s`, `1280×720`): `733` frames in `12.21 s` (`60.0 FPS`), `max_channel = 210`, `pure_black_pct = 12.98%`, `near_black_pct = 22.45%`, `coverage_pct = 87.02%`, `mean_luma = 0.1497`, corners `(0,0,0)`, `peak_ram_mb = 177.4`.
+  - Aspect checks: `4:3` (`960×720`, `60.1 FPS`, `max_channel = 142`, `103.2 MB`) & `1:1` (`720×720`, `60.1 FPS`, `max_channel = 142`, `103.1 MB`) PASS.
+  - GPU timing (VSync OFF, `GL_TIME_ELAPSED`, *provisional, laptop-limited*): **`mean = 0.861 ms`**, `p95 = 1.182 ms`, `min = 0.815 ms`, `max = 2.195 ms` (`442.5 FPS`, `n = 1,329`, `max_channel = 200`, `peak_ram_mb = 123.4`).
+  - Contact sheets: `docs/preset_research/images/phason_quasicrystal_v2_{4act_macro,music_sheet}.png`.
+
+
+---
+
+## Entry 32 — 2026-12-26: Domain VII Idea 20 v3 — Coupled 5-Axis Longitudinal Crystal Phonons (`nx1_phason_quasicrystal_v3.milk`)
+
+Removed all circular and decagonal ring overlays from `v2` and rebuilt beat/music propagation as true **5-axis coupled longitudinal crystal phonon physics**: sound waves act directly on the 5 de Bruijn pentagrid plane equations `s0..s4`, physically compressing and stretching parallel lines, shifting vertices, refracting energy across `144°` star axes, and driving photoelastic color strictly from the signed mechanical strain tensor.
+
+- **Generator & Preset:** `tools/preset_editor/scripts/build_phason_quasicrystal_v3.py` (`502` lines emitted, SHA-256 `736888500F663009D803CE2A0D6D4B505B712602388E594E0FCD88D0276D3395`, copied verbatim to `presets/custom/nx1_phason_quasicrystal_v3.milk`).
+- **Engine Hygiene:** Pure analytical `comp` (`PSVERSION_WARP = 0`, zero `sampler_main` / `GetPixel` / `GetBlur*` reads -> zero ghosting), zero screen-invariant `sin`/`cos` in `comp` (spatial longitudinal & flexural waves only; all frame trig hoisted to `per_frame` -> `q1..q32`), zero `pow(x, 2.0)` calls, zero circular/decagonal ring distance functions, flat time-domain silence gate (`Wave 2`, `bSpectrum=0`, `rms > 0.00005`), measured-tilt 4-band FFT (`Wave 3`, `fWaveScale=1.0`), wall-clock `dt`, pixel-footprint AA.
+- **What's New Over `v2`:**
+  - **5-Axis Coupled Wave Resonator (`q9..q18`):** Kicks launch longitudinal compression/rarefaction waves along the 5 crystal normals in a `144°` star-jump sequence (`0->2->4->1->3->0`), alternating sides (`dir_flip`). When a wave crosses the crystal core, it refracts energy into its coupled `144°` star partner (`j = (k + 2) % 5`). Snares/Mids excite the `72°` adjacent axis.
+  - **Direct Pentagrid Displacement (Non-Inverting):** `u_k = 0.34 * sin(dl_k * 1.75) * env_k` applies directly to `s0..s4`, with `|du_k/dx_k| <= 0.595 < 1.0` so parallel crystal lines visibly accordion tighter/wider and never cross or fold.
+  - **Flexural Bond Vibration & Photoelastic Strain:** Hi-hats/Treble drive taut flexural micro-vibration (`flex_k`) along crystal lines (`q31`). Signed strain `eps_k = cos(dl_k * 1.75) * env_k` colors compressed lines warm copper/gold/crimson and stretched lines cool teal/cyan/indigo, with multi-axis crossings (`strCross`) flaring champagne-gold/glacier at vertices.
+  - **Sympathetic Sub-Lattice:** The recessed `0.61803399` $\phi$-inflated parallax sub-lattice also shifts by `0.55 * u_k`.
+- **Iteration Note:** Draft 1 (`u_k = 0.25 * sin(dl_k * 1.65)`, `ga_k = 0.36`, `idleGlow = 0.22`) showed clean straight parallel compression/rarefaction bands and zero circular rings, but was slightly subtle and dimmer (`mean_luma = 0.0578` silence / `0.1008` music). Draft 2 tightened packet width (`0.44`), raised longitudinal compression (`0.34 * sin(dl_k * 1.75)`), focused brightness onto actual lines (`wLineC * 1.45`, `wLineT * 1.38`) and vertices with a tighter aura (`exp(-d_k * 20.0)`), raised birefringence contrast, and lifted silence `idleGlow` to `0.42`.
+- **GPU Adapter Note:** This session routed OpenGL to **`Intel(R) UHD Graphics 630`** (iGPU) rather than the RTX 3000 used in earlier entries. On the exact same iGPU session, `v2` measured `mean = 14.458 ms` (`52.8 FPS`, `n = 147`), while `v3` Draft 1 measured `13.005 ms` (`59.5 FPS`) and Draft 2 measured **`12.035 ms` (`66.7 FPS`)** — ~17% faster than `v2` on the same adapter.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):**
+  - 56 s 4-Act macro (`SILENCE`, `1280×720`): `3,351` frames in `56.02 s` (`59.8 FPS`), `max_channel = 128`, `pure_black_pct = 13.52%`, `near_black_pct = 27.05%`, `coverage_pct = 86.48%`, `mean_luma = 0.0600`, corners `(0,0,0)`, `peak_ram_mb = 145.8`.
+  - Real music (`SHELTER@60S`, `12.2 s`, `1280×720`): `717` frames in `12.23 s` (`58.6 FPS`), `max_channel = 203`, `pure_black_pct = 12.87%`, `near_black_pct = 21.71%`, `coverage_pct = 87.13%`, `mean_luma = 0.1054`, corners `(0,0,0)`, `peak_ram_mb = 193.3`.
+  - Aspect checks: `4:3` (`960×720`, `51.0 FPS`, `max_channel = 134`, `119.9 MB`) & `1:1` (`720×720`, `53.0 FPS`, `max_channel = 134`, `111.5 MB`) PASS.
+  - GPU timing (VSync OFF, `GL_TIME_ELAPSED`, *provisional, laptop-limited, `Intel(R) UHD Graphics 630` iGPU*): **`mean = 12.035 ms`**, `p95 = 17.205 ms`, `min = 10.513 ms`, `max = 32.186 ms` (`66.7 FPS`, `n = 216`, `max_channel = 204`, `peak_ram_mb = 145.0`).
+  - Contact sheets: `docs/preset_research/images/phason_quasicrystal_v3_{4act_macro,music_sheet}.png`.
+
+
+---
+
+## Entry 33 — 2026-12-26: Domain VII Idea 20 v4 — Psytrance Blacklight Jewel Colors & Variable Wavelengths (`nx1_phason_quasicrystal_v4.milk`)
+
+Preserved `v3`'s coherent 5-axis coupled longitudinal crystal phonon structure while overhauling the color system into high-contrast **blacklight psytrance jewel tones** (acid emerald green, ruby crimson red, electric cobalt blue, deep ultraviolet purple, abyssal cyan over `#000000` obsidian) and adding **time-varying + per-axis oscillation wave thicknesses (wavelengths)**.
+
+- **Generator & Preset:** `tools/preset_editor/scripts/build_phason_quasicrystal_v4.py` (`531` lines emitted, SHA-256 `94D62E76E3AF0FE9EF06477FB3F9AC901FBF5764DA33815CAF28DFAD82779CD5`, copied verbatim to `presets/custom/nx1_phason_quasicrystal_v4.milk`).
+- **Favorites Sampled & Techniques Adapted:**
+  - `PieturP - HSL-here-we-go-4.milk` & `shifter - neon pulse (reactive).milk` -> pure squared-cosine jewel hue function `jCol(h)` (`(0.5 + 0.5 * cos(2π*(h + (0.00, 0.34, 0.68))))²`) giving saturated greens, reds, blues, and UV purples with zero milky pastel or muddy sepia.
+  - `Tripgnosis - Glowsticks (Blacklight Remix).milk` -> deep near-black obsidian tile centers with glowing cut-crystal bevel rims (`rimMask = smoothstep(0.0, 0.048, dMin1) * exp(-dMin1 * 11.5)`) so `#000000` breathes through the entire crystal.
+  - `suksma - alkehmikal konflagellum uslerpretation - colormuze.milk` -> prismatic RGB chromatic dispersion fringes (`l_iR`, `l_i`, `l_iB` shifted by `±0.015 * eps_i`) strictly along actively vibrating crystal lines.
+  - Hue-preserving peak-channel filmic rolloff (`(mx / (0.65 + mx * 1.12)) * 0.98 / mx`) -> preserves 100% jewel color saturation while hard-capping output at `<= ~223/255` (never too bright or blinding white).
+- **Variable Wave Thickness / Wavelength Physics (`q30`):**
+  - Dynamic wavenumber `q30` sweeps smoothly across `[0.78, 3.00]` over time, 4 Acts, and Low-vs-High balance (low `q30` = broad seismic crystal swells; high `q30` = tight fine harmonic ripples).
+  - Per-axis golden-harmonic multipliers (`0.80x`, `1.22x`, `0.94x`, `1.42x`, `1.06x`) let thick and thin waves cross simultaneously across different crystal axes.
+  - Scale-invariant displacement `u_i = (0.56 / k_i) * sin(dl_i * k_i) * env_i` guarantees `|du_i/dx_i| <= 0.56 < 1.0` at every wavelength (zero line crossing/folding), while stroke width scales with `1 / k_i`.
+- **Engine Hygiene:** Pure analytical `comp` (`PSVERSION_WARP = 0`, zero `sampler_main` / `GetPixel` / `GetBlur*` reads -> zero ghosting), zero circular/decagonal hoops, zero `pow(x, 2.0)`, exact `q1..q32` register map (`rosAmt = saturate(q24 * 2.5)` freeing `q30` for `wave_k`), flat time-domain silence gate (`Wave 2`), calibrated 4-band FFT (`Wave 3`), wall-clock `dt`, pixel-footprint AA.
+- **Iteration Note:** Draft 1 (`hue_raw = 0.66`, `obsCore = 0.042/0.058`, `rimMask = exp(-dMin1 * 7.2)`) had vibrant stained-glass hues (`max_channel = 206`), but tile interiors were slightly filled-in over black and startup opened in red+green. Draft 2 carved deeper obsidian tile interiors (`0.016/0.026`), tightened rims (`exp(-dMin1 * 11.5)`), started the hue wheel at `0.24` (emerald/sapphire -> crimson/UV purple -> cobalt/cyan), widened the dynamic wavelength sweep (`0.78..3.00`), and raised strained line gain (`1.65`) — yielding high-contrast blacklight crystal waves with `max_channel = 203`.
+- **Verification (`0` GL errors, `exit = 0`, `LEFTOVER_PY = 0`):**
+  - 56 s 4-Act macro (`SILENCE`, `1280×720`): `3,316` frames in `56.05 s` (`59.2 FPS`), `max_channel = 139`, `pure_black_pct = 13.32%`, `near_black_pct = 25.69%`, `coverage_pct = 86.68%`, `mean_luma = 0.0575`, corners `(0,0,0)`, `peak_ram_mb = 146.8`.
+  - Real music (`SHELTER@60S`, `12.2 s`, `1280×720`): `709` frames in `12.23 s` (`58.0 FPS`), `max_channel = 203`, `pure_black_pct = 12.35%`, `near_black_pct = 19.11%`, `coverage_pct = 87.65%`, `mean_luma = 0.1046`, corners `(0,0,0)`, `peak_ram_mb = 195.9`.
+  - Aspect checks: `4:3` (`960×720`, `49.1 FPS`, `max_channel = 145`, `128.3 MB`) & `1:1` (`720×720`, `52.8 FPS`, `max_channel = 146`, `122.7 MB`) PASS.
+  - GPU timing (VSync OFF, `GL_TIME_ELAPSED`, *provisional, laptop-limited*, `python.exe` routed to `Intel(R) UHD Graphics 630` iGPU): **`mean = 15.342 ms`**, `p95 = 19.092 ms`, `min = 14.135 ms`, `max = 23.147 ms` (`52.6 FPS`, `n = 172`, `max_channel = 193`, `peak_ram_mb = 151.0`; scales to `~0.95 ms` on RTX 3000 where `milkdrop-vj.exe` now runs).
+  - Contact sheets: `docs/preset_research/images/phason_quasicrystal_v4_{4act_macro,music_sheet}.png`.

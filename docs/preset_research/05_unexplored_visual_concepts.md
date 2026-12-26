@@ -34,13 +34,13 @@ Every concept below obeys five canonical design principles established from live
 - **Engine Implementation:** `gmegabuf` integrates 32 dipole field lines in 3D (`wavecode_0/1` dotted/line curves with depth shading); `comp` renders the dark light-cylinder boundary glow and relativistic beaming caustics. Zero 8-bit `warp` precision risk.
 
 ### 2. Restricted Three-Body Trojan Halo Orbits (`nx1_lagrange_trojans`)
-- **The Idea:** The circular restricted three-body problem (CR3BP) in a co-rotating frame. Ultra-fine dark-slate and Prussian-blue zero-velocity **Hill equipotential contours** trace the five Lagrange saddles ($L_1$–$L_5$) in `comp`, while 1,024 massless particles (`gmegabuf` symplectic Leapfrog integrator) execute authentic **tadpole** and **horseshoe** orbits librating around $L_4$ and $L_5$.
+- **The Idea:** The circular restricted three-body problem (CR3BP) in a co-rotating frame. Ultra-fine dark-slate and Prussian-blue zero-velocity **Hill equipotential contours** trace the five Lagrange saddles ($L_1$–$L_5$) in `comp`, while 1,024 massless particles (`gmegabuf` Boris-style rotation-split integrator) execute authentic **tadpole** and **horseshoe** orbits librating around $L_4$ and $L_5$.
 - **Audio & Frequency Split:**
   - **Low:** Modulates the effective mass ratio $\mu$ slightly, causing the $L_1$/$L_2$ potential necks to breathe open and closed on kicks, accompanied by a dark graphite-grey field wash on bar downbeats.
   - **Mid:** Injects gentle out-of-plane energy so particles lift into 3D **Lissajous halo orbits** around $L_4$ and $L_5$.
   - **High:** Highlights velocity shear — particles passing close to the $L_3$ turning point glint briefly in pale steel-amber.
 - **16 / 32 / 64-Beat Cycle:** Every 32 beats, a slow tidal perturbation transfers a sub-population from tight $L_4$/$L_5$ tadpoles across $L_3$ into full horseshoe orbits, then re-captures them over beats 33–64.
-- **Engine Implementation:** 64-bit EEL2 symplectic integration in `gmegabuf` (exact energy conservation, no numerical drift) rendered via `wavecode_0/1`; `comp` evaluates the analytical Jacobi potential $U(x,y)$ per pixel for crisp sub-pixel contour lines over pure `#000000`.
+- **Engine Implementation:** 64-bit EEL2 **Boris-style rotation-split integrator** in `gmegabuf` (half gravity kick $\to$ exact analytical Coriolis rotation for $-2\boldsymbol{\Omega}\times\mathbf{v}$ $\to$ half gravity kick; plain Leapfrog is not symplectic for velocity-dependent Coriolis forces, and symplectic methods keep error bounded on a shadow Hamiltonian rather than conserving energy exactly). Monitor the **Jacobi constant** $C_J = 2U - v^2$ to keep orbits bounded. Rendered via `wavecode_0/1`; `comp` evaluates the analytical Jacobi potential $U(x,y)$ per pixel for crisp sub-pixel contour lines over pure `#000000`.
 
 ### 3. Schwarzschild Photon Ring & Shapiro Echoes (`nx1_photon_ring`)
 - **The Idea:** A minimalist, astrophysically faithful black hole rendered purely as light bending around a pitch-black shadow of critical impact parameter $b_c = 3\sqrt{3}M$. Rather than a loud sci-fi fireball, the scene shows a stark `#000000` event horizon framed by a thin, razor-sharp $n=1$ **photon ring** and a dim, asymmetrically Doppler-beamed accretion disk: cold deep-slate blue on the approaching limb, dark smoldering crimson on the receding limb.
@@ -70,7 +70,7 @@ Every concept below obeys five canonical design principles established from live
   - **Low:** Drives smooth hyperbolic translation along a geodesic (isometric gliding through the infinite lattice) plus restrained deep forest-green or dark slate washes on beat-1 of 16-beat bars.
   - **Mid:** Modulates geodesic edge thickness and subtle alternating dual-graph shading (deep emerald vs. charcoal).
   - **High:** Sends concentric phase ripples along **horocycles** tangent to the ideal boundary $|z| = 1$.
-- **16 / 32 / 64-Beat Cycle:** Every 32 beats, the Coxeter reflection angles morph smoothly between dual hyperbolic symmetry groups (e.g., $\{7,3\}$ heptagonal lattice $\leftrightarrow$ $\{5,4\}$ right-angled pentagons $\leftrightarrow$ $\{8,3\}$ octagonal web).
+- **16 / 32 / 64-Beat Cycle:** Every 32 beats, switch between discrete valid Coxeter symmetry groups (`{7,3}` heptagonal lattice, `{5,4}` right-angled pentagons, `{8,3}` octagonal web) using **smooth amplitude crossfades**. Continuous angle interpolation fails to close at intermediate non-integer values, creating branch seams (keep that only as an intentional glitch mode).
 - **Engine Implementation:** Pure analytical `comp` shader (16–24 iterations of fundamental-domain circle folding per pixel — fast, exact, zero 8-bit `warp` artifacts, exact `#000000` outside $|z| = 0.86$).
 
 ### 6. Calabi-Yau Quintic Cross-Section (`nx1_calabi_yau_slice`)
@@ -225,6 +225,101 @@ Four novel, visually distinct 3D raymarched fractal concepts selected from the u
 
 ---
 
+## Domain VII — Condensed Matter, Criticality & Physical Wavefields *(Curated User Additions)*
+
+Seven new concepts selected from a 10-idea shortlist covering quasicrystal tiling, gravitational waveforms, self-organized criticality, dielectric breakdown, ferrofluid physics, moiré interference, and optical catastrophe theory. Three ideas were omitted to avoid duplication or low visual density: **Orbital Superposition** (overlaps our existing Hydrogen trio), **Phyllotaxis Divergence** (sparser visual structure than the other candidates), and **Point-Vortex Choreography** (overlaps `#2` and `#9`).
+
+### 20. Quasicrystal Phason Flips (`nx1_phason_quasicrystal`) *(Priority Pick #1)*
+- **The Idea:** A five-fold Penrose-type tiling built analytically in `comp` using **de Bruijn's pentagrid**, rendered in dark graphite and dim antique bronze over pure `#000000`. Sliding the hidden higher-dimensional *phason* coordinate causes local clusters of rhombs to flip in crisp cascading rearrangements while global five-fold order remains intact.
+- **Audio & Frequency Split:**
+  - **Low:** Shifts the hidden phason offsets $\gamma_k$, driving smooth tile-flip cascades on bass movement and kicks.
+  - **Mid:** Highlights one of the five pentagrid line families in muted bronze.
+  - **High:** Fires brief glints on freshly flipped tiles as grid lines cross zero.
+- **16 / 32 / 64-Beat Cycle:** A different grid family takes the lead every 16 beats (80-beat full rotation across all 5 families, or 64-beat phason sweep).
+- **Mathematical & Engine Expansion:**
+  - Define 5 unit wavevectors $\mathbf{e}_k = (\cos(2\pi k/5), \sin(2\pi k/5))$ for $k = 0..4$. Compute strip indices $n_k = \lfloor \mathbf{e}_k \cdot \mathbf{p} + \gamma_k \rfloor$ with $\sum_{k=0}^{4} \gamma_k = \text{const}$ so the cut stays inside the valid Penrose subspace.
+  - Detect **freshly flipped rhomb hexagons** directly by measuring proximity to a grid line (`abs(frac(e_k · p + gamma_k) - 0.5)` or distance to zero crossing) weighted by phason velocity `|d(gamma_k)/dt|` passed from `per_frame`.
+  - Apply analytical pixel-scale anti-aliasing (`smoothstep` scaled by pixel footprint from `texsize.zw`) to prevent thin bronze edges from shimmering.
+- **Engine Path:** Pure analytical `comp` (`PSVERSION_WARP=0`, zero previous-preset ghosting, `~0.8–1.1 ms` estimated GPU).
+
+### 21. Binary Inspiral Strain Field (`nx1_inspiral_chirp`)
+- **The Idea:** Two dark orbiting masses wind a two-armed spiral of spacetime strain into a fine dark-slate coordinate mesh. The orbit tightens, speeds up into a merger, and relaxes in a damped ringdown over `#000000`.
+- **Audio & Frequency Split:**
+  - **Low:** Drives strain amplitude ($h_+ / h_\times$) distorting the coordinate grid.
+  - **Mid:** Tilts the observer viewing plane between face-on spiral and grazing edge-on.
+  - **High:** Superimposes fine ripples along the outgoing wavefront crests.
+- **16 / 32 / 64-Beat Cycle:** 48 beats of tightening inspiral, merger peak on beat 49, damped ringdown through beat 64.
+- **Mathematical & Engine Expansion:**
+  - Evaluate the quadrupole wave at **retarded time** $t_{\text{ret}} = t - r / c_{\text{eff}}$ so strain arms propagate smoothly outward.
+  - Drive the inspiral chirp frequency with $\omega(\tau) \propto (t_c - \tau)^{-3/8}$ (clamped cleanly before $t_c$) for beats 1–48, then transition smoothly on beat 49 into a damped **quasi-normal-mode (QNM) ringdown**: $h \propto e^{-(t - t_c)/\tau_{\text{qnm}}} \cos(\omega_{\text{qnm}}(t - t_c))$ through beat 64.
+  - Displace the rendered slate grid lines physically with $h_+$ and $h_\times$ shear tensors instead of only tinting pixel brightness.
+- **Engine Path:** Pure analytical `comp` (`PSVERSION_WARP=0`, zero ghosting, `~0.8–1.0 ms` estimated GPU).
+
+### 22. Lichtenberg Discharge (`nx1_lichtenberg`) *(Priority Pick #2)*
+- **The Idea:** Branching dielectric-breakdown trees creep slowly across pure black like high-voltage lightning burned into dark acrylic glass, then discharge in a restrained cold-cyan/amber surge and fade clean.
+- **Audio & Frequency Split:**
+  - **Low:** Advances new leader tips outward from the active tree frontier.
+  - **Mid:** Biases branching angle and fork probability.
+  - **High:** Sends faint traveling current pulses down older trunk channels.
+- **16 / 32 / 64-Beat Cycle:** Grows for 28 beats, discharges and fades clean over 4 beats (32-beat natural build-and-drop cycle).
+- **Mathematical & Engine Expansion:**
+  - Run a lightweight **Dielectric Breakdown Model (DBM)** growth rule in `per_frame` (probability $P \propto E^\eta$ from candidate frontier points) storing segments `(x0, y0, x1, y1, age, depth, current)` inside `gmegabuf`.
+  - Render segments cleanly using `wavecode_0` and `wavecode_1` with **3 vertices per segment** (`start`, `end`, `a=0` jump break) — up to `~340` crisp line segments across two 512-point waves with zero fake connectors.
+  - Use fast hybrid-decay `warp` trails (`prev * dec - floor`) for subtle afterglow, with a **mandatory 2-frame startup flush** (`f_cnt < 3`) to prevent previous-preset `sampler_main` ghosting.
+- **Engine Path:** `gmegabuf` + `wave` + `warp/comp` (`~0.9–1.2 ms` estimated GPU).
+
+### 23. Abelian Sandpile Avalanches (`nx1_sandpile`)
+- **The Idea:** A `32×32` integer lattice where grains topple by one exact rule ($z \ge 4 \implies z \leftarrow z - 4$, each orthogonal neighbor $+1$). Most kicks do almost nothing until the pile reaches criticality and a single kick triggers a board-wide cascading avalanche.
+- **Audio & Frequency Split:**
+  - **Low:** Drops grains onto the active drop site(s).
+  - **Mid:** Shifts drop-site position or symmetry across the lattice.
+  - **High:** Highlights active toppling fronts in cold silver/teal.
+- **16 / 32 / 64-Beat Cycle:** Drop-site symmetry switches every 16 beats (center single -> diagonal pair -> 4-fold corners -> rotating ring).
+- **Mathematical & Engine Expansion:**
+  - Double-buffer the `32×32 = 1,024` grid inside `gmegabuf(0..1023)` and `gmegabuf(1024..2047)` with open sink boundaries (edge grains fall off so total count stays bounded).
+  - Cap synchronous parallel toppling to **`2–4` sweeps per frame** so large avalanches visibly travel across the board as crisp wave fronts instead of finishing in a single frame.
+  - Render cells via **`wavecode_0` + `wavecode_1`** (`512 + 512 = 1,024` thick dots) instead of `1,024` custom shape instances to stay fast on CPU and GPU (per our Stage 3 `num_inst` benchmark).
+- **Engine Path:** `gmegabuf` + `wave` + `comp` (`~0.7–1.0 ms` estimated GPU).
+
+### 24. Ferrofluid Crown (`nx1_rosensweig`) *(Priority Pick #3)*
+- **The Idea:** Pitch-black magnetic liquid rising into a regular lattice of sharp spikes (**Rosensweig instability**), invisible except for cold metallic rim light and crisp highlights against `#000000`.
+- **Audio & Frequency Split:**
+  - **Low:** Sets magnetic field strength (spike height and sharpness).
+  - **Mid:** Drifts the virtual magnet pole smoothly under the fluid plane.
+  - **High:** Adds fine capillary shimmer ripples running up the spike flanks.
+- **16 / 32 / 64-Beat Cycle:** Flat dark mirror (beats 1–16) $\to$ hexagonal spikes (17–32) $\to$ square spikes (33–48) $\to$ smooth relaxation (49–64).
+- **Mathematical & Engine Expansion:**
+  - Build an analytical heightfield $h(x, z)$ blending a 3-wave hexagonal interference sum ($0^\circ, 60^\circ, 120^\circ$) and a 2-wave square sum ($0^\circ, 90^\circ$) under a smooth radial magnet envelope, sharpened with a cusp-forming power curve so peaks stay crisp and valleys rounded.
+  - Raymarch with a **Lipschitz-bounded heightfield step** (`t += (p.y - h(p.xz)) * 0.45`, `36–44` steps) and compute smooth 4-tap finite-difference normals.
+  - Shade as a **pure black liquid dielectric** (zero diffuse albedo) revealed strictly by cold **Schlick Fresnel rim reflection** ($F_0 = 0.04$, subtle slate-cyan sky/studio strip) plus High-band micro-normal capillary ripples.
+- **Engine Path:** Pure analytical `comp` heightfield raymarch (`PSVERSION_WARP=0`, zero ghosting, `~1.4–2.2 ms` estimated GPU).
+
+### 25. Magic-Angle Moiré (`nx1_twisted_bilayer`)
+- **The Idea:** Two faint hexagonal lattices stacked and twisted slightly against each other, so giant slow **Moiré superstructures** emerge from tiny angle changes (inspired by twisted bilayer graphene).
+- **Audio & Frequency Split:**
+  - **Low:** Nudges the interlayer twist angle $\theta$ smoothly around small values.
+  - **Mid:** Applies gentle uniaxial strain to one layer, elongating the superlattice.
+  - **High:** Brightens exact AA-stacking atomic coincidence nodes in muted silver-teal.
+- **16 / 32 / 64-Beat Cycle:** Sweeps from wide twist down to near-alignment and back across 64 beats.
+- **Mathematical & Engine Expansion:**
+  - Evaluate two rotated 3-wave hexagonal cosine potentials $\rho_1(\mathbf{p})$ and $\rho_2(R_\theta \mathbf{p})$ in `comp`.
+  - Apply **analytical band-limiting** to the high-frequency lattice term: multiply by $e^{-0.5\,(k \cdot \text{px})^2}$ (using `texsize.zw` pixel size) so the fine atomic grid never shimmers or aliases against the screen pixels while the giant low-frequency Moiré beats stay razor sharp.
+- **Engine Path:** Pure analytical `comp` (`PSVERSION_WARP=0`, zero ghosting, `~0.6–0.9 ms` estimated GPU).
+
+### 26. Catastrophe Caustics (`nx1_caustic_folds`)
+- **The Idea:** Deep-teal light filaments drifting over a pitch-black seabed, naturally focusing and folding into sharp optical **cusps** ($A_3$) and **swallowtails** ($A_4$) with no fake noise stripes.
+- **Audio & Frequency Split:**
+  - **Low:** Drives the long-wavelength swell amplitude.
+  - **Mid:** Adds crossing harmonic wave trains.
+  - **High:** Picks out the brightest cusp singularity intersections.
+- **16 / 32 / 64-Beat Cycle:** Wave-source symmetry steps cleanly $2 \to 3 \to 5 \to 7$ every 16 beats (64-beat full cycle).
+- **Mathematical & Engine Expansion:**
+  - Compute the refracted-ray **Jacobian determinant** $J(\mathbf{u}) = \det(I - H\,\text{Hess}\,\eta(\mathbf{u}))$ analytically from the surface height $\eta(\mathbf{u})$ and depth $H$.
+  - Render caustic brightness as $I \propto (\epsilon + |J|)^{-p}$ (tone-mapped smoothly so cusps glow deep teal/cyan without white/pink blowout).
+- **Engine Path:** Pure analytical `comp` (`PSVERSION_WARP=0`, zero ghosting, `~0.8–1.1 ms` estimated GPU).
+
+---
+
 ## Summary & Feasibility Matrix (Pick Your First 2–3 to Prototype)
 
 | # | Concept | Domain | Core Engine Path | 8-Bit Risk | Needs Trap #13 Checks First? | Est. GPU Cost* |
@@ -248,8 +343,22 @@ Four novel, visually distinct 3D raymarched fractal concepts selected from the u
 | **17** | Apollonian Foam Cathedral | 3D Fractals | Pure `comp` negative-space SDF | None | **No** (pure `comp`) | Low (`~0.9 ms`) |
 | **18** | Mandelbox Fold Phase Transition | 3D Fractals | Pure `comp` animated-fold SDF | None | **No** (pure `comp`) | Medium (`~1.3 ms`) |
 | **19** | Mandelbulb Deep-Sea Organism | 3D Fractals | Pure `comp` Power-8 SDF + orbit trap | None | **No** (pure `comp`) | Medium (`~1.3 ms`) |
+| **20** | Quasicrystal Phason Flips | Cond. Matter | Pure `comp` de Bruijn pentagrid | None | **No** (pure `comp`) | Low (`~0.8–1.1 ms`) |
+| **21** | Binary Inspiral Strain Field | Cond. Matter | Pure `comp` retarded quadrupole mesh | None | **No** (pure `comp`) | Low (`~0.8–1.0 ms`) |
+| **22** | Lichtenberg Discharge | Cond. Matter | `gmegabuf` + `wave` + `warp/comp`* | Low (flush) | Yes (wave+comp) | Low–Med (`~0.9–1.2 ms`) |
+| **23** | Abelian Sandpile Avalanches | Cond. Matter | `gmegabuf` + `wave` + `comp` | None | Yes (wave+comp) | Low (`~0.7–1.0 ms`) |
+| **24** | Ferrofluid Crown | Cond. Matter | Pure `comp` heightfield raymarch | None | **No** (pure `comp`) | Medium (`~1.4–2.2 ms`) |
+| **25** | Magic-Angle Moiré | Cond. Matter | Pure `comp` band-limited lattice | None | **No** (pure `comp`) | Low (`~0.6–0.9 ms`) |
+| **26** | Catastrophe Caustics | Cond. Matter | Pure `comp` Hessian-Jacobian optics | None | **No** (pure `comp`) | Low (`~0.8–1.1 ms`) |
+
+*\*`#22` requires a 2-frame startup flush (`f_cnt < 3`) in `warp` to prevent previous-preset `sampler_main` ghosting.*
 
 *\*Estimated GPU times are unmeasured hypotheses until timed via `GL_TIME_ELAPSED` with VSync OFF (provisional, laptop-limited).*
+
+### Recommended First Trio for Domain VII
+1. **`#20` Quasicrystal Phason Flips (`nx1_phason_quasicrystal`):** Most visually distinct from the existing set; pure `comp`, zero ghosting.
+2. **`#22` Lichtenberg Discharge (`nx1_lichtenberg`):** Natural 28-beat build and 4-beat drop cycle with sharp branching trees.
+3. **`#24` Ferrofluid Crown (`nx1_rosensweig`):** Most physical and club-friendly; pure `comp` cold rim-lit spikes over `#000000`.
 
 ### Suggested First Trio to Build (High Impact, Zero 8-Bit Risk)
 If you want three radically different presets that showcase the full range of our new engine:
