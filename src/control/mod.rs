@@ -19,8 +19,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-/// Current `mappings.json` schema version (`1` = legacy crossfader, `2` = per-deck level faders).
-pub const CURRENT_SCHEMA_VERSION: u32 = 2;
+/// Current `mappings.json` schema version:
+/// `1` = legacy crossfader, `2` = per-deck level faders, `3` = Stage 6B FX1/FX2 redesign.
+pub const CURRENT_SCHEMA_VERSION: u32 = 3;
 
 /// Canonical Control Bus parameter names shared by UI widgets, keyboard, and MIDI.
 pub mod param {
@@ -56,14 +57,18 @@ pub mod param {
     pub const MASTER_BEAT_AUTO: &str = "master.beat_auto";
     pub const MASTER_BEAT_STRENGTH: &str = "master.beat_strength";
 
-    // Milestone 3 (3C): Two Live GPU Effect Racks (FX1 Color/Geo + FX2 Performance/Punch)
-    // plus Traktor-style per-unit routing (Deck A, Deck B, or Master).
+    // Stage 6B: Two Symmetric GPU Effect Racks (FX1 Color & Light + FX2 Optics & Trails)
+    // plus independent simultaneous per-unit routing (Deck A, Deck B, and/or Master).
     pub const MASTER_FX_HUE: &str = "master.fx.hue";
-    pub const MASTER_FX_KALEIDOSCOPE: &str = "master.fx.kaleidoscope";
+    pub const MASTER_FX_COLORIZE: &str = "master.fx.colorize";
+    pub const MASTER_FX_VIBRANCE: &str = "master.fx.vibrance";
     pub const MASTER_FX_INVERT: &str = "master.fx.invert";
-    pub const MASTER_FX_STROBE: &str = "master.fx.strobe";
-    pub const MASTER_FX_FREEZE: &str = "master.fx.freeze";
-    pub const MASTER_FX_ZOOM_PUNCH: &str = "master.fx.zoom_punch";
+    pub const MASTER_FX_INVERT_DARK: &str = "master.fx.invert_dark";
+    pub const MASTER_FX_TRAILS: &str = "master.fx.trails";
+    pub const MASTER_FX_RGB_PRISM: &str = "master.fx.rgb_prism";
+    pub const MASTER_FX_EDGE: &str = "master.fx.edge";
+    pub const MASTER_FX_HIT: &str = "master.fx.hit";
+    pub const MASTER_FX_HIT_LATCH: &str = "master.fx.hit_latch";
     pub const MASTER_FX1_ROUTE_A: &str = "master.fx1.route_a";
     pub const MASTER_FX1_ROUTE_B: &str = "master.fx1.route_b";
     pub const MASTER_FX1_ROUTE_MASTER: &str = "master.fx1.route_master";
@@ -496,11 +501,11 @@ impl Default for MappingsConfig {
                     hard_cut: false,
                     force_on_air: false,
                 },
-                // Milestone 3 (3C): Momentary Master GPU FX (Z/X/C/V — release returns to 0.0).
+                // Stage 6B: Momentary GPU FX performance hits (Z = Glitch Slice Hit, X = Invert).
                 KeyboardMapping {
                     key: "Z".to_string(),
                     modifiers: vec![],
-                    target: param::MASTER_FX_STROBE.to_string(),
+                    target: param::MASTER_FX_HIT.to_string(),
                     mode: MappingMode::Momentary,
                     value: Some(1.0),
                     step: None,
@@ -512,28 +517,6 @@ impl Default for MappingsConfig {
                     key: "X".to_string(),
                     modifiers: vec![],
                     target: param::MASTER_FX_INVERT.to_string(),
-                    mode: MappingMode::Momentary,
-                    value: Some(1.0),
-                    step: None,
-                    steps: None,
-                    hard_cut: false,
-                    force_on_air: false,
-                },
-                KeyboardMapping {
-                    key: "C".to_string(),
-                    modifiers: vec![],
-                    target: param::MASTER_FX_KALEIDOSCOPE.to_string(),
-                    mode: MappingMode::Momentary,
-                    value: Some(0.67),
-                    step: None,
-                    steps: None,
-                    hard_cut: false,
-                    force_on_air: false,
-                },
-                KeyboardMapping {
-                    key: "V".to_string(),
-                    modifiers: vec![],
-                    target: param::MASTER_FX_FREEZE.to_string(),
                     mode: MappingMode::Momentary,
                     value: Some(1.0),
                     step: None,
@@ -660,11 +643,15 @@ pub fn target_display_name(target: &str) -> String {
         param::DECK_B_EQ_MID_KILL => "Deck B EQ: Mid Kill".to_string(),
         param::DECK_B_EQ_TREBLE_KILL => "Deck B EQ: Treble Kill".to_string(),
         param::MASTER_FX_HUE => "FX1: Hue Shift".to_string(),
-        param::MASTER_FX_KALEIDOSCOPE => "FX1: Kaleidoscope".to_string(),
+        param::MASTER_FX_COLORIZE => "FX1: Colorize".to_string(),
+        param::MASTER_FX_VIBRANCE => "FX1: Vibrance / Black Crush".to_string(),
         param::MASTER_FX_INVERT => "FX1: Color Invert".to_string(),
-        param::MASTER_FX_STROBE => "FX2: Strobe".to_string(),
-        param::MASTER_FX_FREEZE => "FX2: Freeze Frame".to_string(),
-        param::MASTER_FX_ZOOM_PUNCH => "FX2: Beat Zoom-Punch".to_string(),
+        param::MASTER_FX_INVERT_DARK => "FX1: Invert Black-Safe (BLK)".to_string(),
+        param::MASTER_FX_TRAILS => "FX2: Feedback Trails".to_string(),
+        param::MASTER_FX_RGB_PRISM => "FX2: RGB Prism".to_string(),
+        param::MASTER_FX_EDGE => "FX2: Blacklight Edge".to_string(),
+        param::MASTER_FX_HIT => "FX2: Glitch Slice Hit".to_string(),
+        param::MASTER_FX_HIT_LATCH => "FX2: Hit Mode (HLD/LAT)".to_string(),
         param::MASTER_FX1_ROUTE_A => "FX1 Route: Deck A".to_string(),
         param::MASTER_FX1_ROUTE_B => "FX1 Route: Deck B".to_string(),
         param::MASTER_FX1_ROUTE_MASTER => "FX1 Route: Master".to_string(),
@@ -816,17 +803,14 @@ impl KeyboardMapping {
             (param::MASTER_TAP_TEMPO, MappingMode::Trigger, _, _, _, _) => {
                 "Master: Tap Tempo".to_string()
             }
-            (param::MASTER_FX_STROBE, MappingMode::Momentary, _, _, _, _) => {
-                "FX2: Strobe (Hold)".to_string()
+            (param::MASTER_FX_HIT, MappingMode::Momentary, _, _, _, _) => {
+                "FX2: Glitch Slice Hit (Hold)".to_string()
             }
             (param::MASTER_FX_INVERT, MappingMode::Momentary, _, _, _, _) => {
                 "FX1: Color Invert (Hold)".to_string()
             }
-            (param::MASTER_FX_KALEIDOSCOPE, MappingMode::Momentary, _, _, _, _) => {
-                "FX1: Kaleidoscope (Hold)".to_string()
-            }
-            (param::MASTER_FX_FREEZE, MappingMode::Momentary, _, _, _, _) => {
-                "FX2: Freeze Frame (Hold)".to_string()
+            (param::MASTER_FX_INVERT_DARK, MappingMode::Toggle, _, _, _, _) => {
+                "FX1: Invert Black-Safe (BLK) Toggle".to_string()
             }
             (param::DECK_A_HOT_BANK_1, MappingMode::Trigger, _, _, _, _) => {
                 "Deck A: Hot-Preset Bank 1".to_string()
@@ -977,11 +961,16 @@ impl MappingsConfig {
             cc_cont(82, param::DECK_B_EQ_TREBLE),
             cc_cont(83, param::DECK_B_EQ_MID),
             cc_cont(84, param::DECK_B_EQ_BASS),
-            // Knob Row 1 (Knob Row 2 CC 29-36 reserved for Issue #1 per-deck RGB gain; Row 3 spare)
+            // Knob Row 1: FX1 (Hue, Colorize, Vibrance) + Input Trim + Beat Pulse Strength
             cc_cont(13, param::MASTER_FX_HUE),
-            cc_cont(14, param::MASTER_FX_KALEIDOSCOPE),
+            cc_cont(14, param::MASTER_FX_COLORIZE),
+            cc_cont(15, param::MASTER_FX_VIBRANCE),
             cc_cont(16, param::AUDIO_INPUT_GAIN),
             cc_cont(17, param::MASTER_BEAT_STRENGTH),
+            // Knob Row 2 (Cols 1-3): FX2 (Trails, RGB Prism, Blacklight Edge)
+            cc_cont(29, param::MASTER_FX_TRAILS),
+            cc_cont(30, param::MASTER_FX_RGB_PRISM),
+            cc_cont(31, param::MASTER_FX_EDGE),
             // Track Focus Pads (Row 1): Deck A Hot Banks 1-4 + Deck B Hot Banks 1-4
             note_btn(41, param::DECK_A_HOT_BANK_1, MappingMode::Trigger),
             note_btn(42, param::DECK_A_HOT_BANK_2, MappingMode::Trigger),
@@ -991,12 +980,12 @@ impl MappingsConfig {
             note_btn(58, param::DECK_B_HOT_BANK_2, MappingMode::Trigger),
             note_btn(59, param::DECK_B_HOT_BANK_3, MappingMode::Trigger),
             note_btn(60, param::DECK_B_HOT_BANK_4, MappingMode::Trigger),
-            // Track Control Pads (Row 2): EQ Kills (mirrored on Deck B) + FX2 Strobe/Freeze
+            // Track Control Pads (Row 2): EQ Kills (mirrored on Deck B) + FX2 Hit / FX1 BLK Toggle
             note_btn(73, param::DECK_A_EQ_BASS_KILL, MappingMode::Toggle),
             note_btn(74, param::DECK_A_EQ_MID_KILL, MappingMode::Toggle),
             note_btn(75, param::DECK_A_EQ_TREBLE_KILL, MappingMode::Toggle),
-            note_btn(76, param::MASTER_FX_STROBE, MappingMode::Momentary),
-            note_btn(89, param::MASTER_FX_FREEZE, MappingMode::Momentary),
+            note_btn(76, param::MASTER_FX_HIT, MappingMode::Momentary),
+            note_btn(89, param::MASTER_FX_INVERT_DARK, MappingMode::Toggle),
             note_btn(90, param::DECK_B_EQ_TREBLE_KILL, MappingMode::Toggle),
             note_btn(91, param::DECK_B_EQ_MID_KILL, MappingMode::Toggle),
             note_btn(92, param::DECK_B_EQ_BASS_KILL, MappingMode::Toggle),
@@ -1037,11 +1026,15 @@ impl MappingsConfig {
             (param::DECK_B_EQ_MID_KILL, MappingMode::Toggle, None),
             (param::DECK_B_EQ_TREBLE_KILL, MappingMode::Toggle, None),
             (param::MASTER_FX_HUE, MappingMode::Continuous, None),
-            (param::MASTER_FX_KALEIDOSCOPE, MappingMode::Continuous, None),
+            (param::MASTER_FX_COLORIZE, MappingMode::Continuous, None),
+            (param::MASTER_FX_VIBRANCE, MappingMode::Continuous, None),
             (param::MASTER_FX_INVERT, MappingMode::Momentary, None),
-            (param::MASTER_FX_STROBE, MappingMode::Momentary, None),
-            (param::MASTER_FX_FREEZE, MappingMode::Momentary, None),
-            (param::MASTER_FX_ZOOM_PUNCH, MappingMode::Toggle, None),
+            (param::MASTER_FX_INVERT_DARK, MappingMode::Toggle, None),
+            (param::MASTER_FX_TRAILS, MappingMode::Continuous, None),
+            (param::MASTER_FX_RGB_PRISM, MappingMode::Continuous, None),
+            (param::MASTER_FX_EDGE, MappingMode::Continuous, None),
+            (param::MASTER_FX_HIT, MappingMode::Momentary, None),
+            (param::MASTER_FX_HIT_LATCH, MappingMode::Toggle, None),
             (param::MASTER_FX1_ROUTE_A, MappingMode::Toggle, None),
             (param::MASTER_FX1_ROUTE_B, MappingMode::Toggle, None),
             (param::MASTER_FX1_ROUTE_MASTER, MappingMode::Toggle, None),
@@ -1322,12 +1315,147 @@ impl MappingsConfig {
             ));
         }
 
+        self.schema_version = 2;
+        notes
+    }
+
+    /// One-time migration from `schema_version 2` (Milestone 3 FX) to `schema_version 3`
+    /// (Stage 6B symmetric rotary FX1/FX2 redesign). Preserves every custom keyboard remap
+    /// and MIDI Learn binding, migrating retired Strobe/Freeze/Kaleidoscope/Zoom-Punch bindings
+    /// cleanly and adding new LCXL MK2 knob defaults only on unused CCs.
+    fn migrate_v2_to_v3(&mut self) -> Vec<String> {
+        const LEGACY_STROBE: &str = "master.fx.strobe";
+        const LEGACY_FREEZE: &str = "master.fx.freeze";
+        const LEGACY_KALEID: &str = "master.fx.kaleidoscope";
+        const LEGACY_ZOOM: &str = "master.fx.zoom_punch";
+        let mut notes = Vec::new();
+
+        // 1. Migrate keyboard bindings in-place while keeping every custom remap intact.
+        let mut new_kb = Vec::with_capacity(self.keyboard.len());
+        for mut kb in std::mem::take(&mut self.keyboard) {
+            match kb.target.as_str() {
+                LEGACY_STROBE => {
+                    let badge = kb.short_key_badge();
+                    kb.target = param::MASTER_FX_HIT.to_string();
+                    notes.push(format!(
+                        "Keyboard [{badge}]: migrated retired Strobe -> `master.fx.hit` (Glitch Slice Hit)"
+                    ));
+                    new_kb.push(kb);
+                }
+                LEGACY_FREEZE | LEGACY_KALEID | LEGACY_ZOOM => {
+                    let badge = kb.short_key_badge();
+                    notes.push(format!(
+                        "Keyboard [{badge}]: removed retired `{}` binding",
+                        kb.target
+                    ));
+                }
+                _ => new_kb.push(kb),
+            }
+        }
+        self.keyboard = new_kb;
+
+        // 2. Migrate MIDI bindings in-place without clobbering any custom MIDI Learn entries.
+        if self.upgrade_legacy_placeholder_midi() {
+            notes.push(format!(
+                "MIDI: upgraded legacy placeholder MIDI entries -> Launch Control XL MK2 v3 defaults ({} bindings)",
+                self.midi.len()
+            ));
+        } else {
+            let mut new_midi = Vec::with_capacity(self.midi.len() + 4);
+            for mut m in std::mem::take(&mut self.midi) {
+                match m.target.as_str() {
+                    LEGACY_KALEID => {
+                        let badge = m.short_badge();
+                        m.target = param::MASTER_FX_COLORIZE.to_string();
+                        notes.push(format!(
+                            "MIDI [{badge}]: migrated retired Kaleidoscope -> `master.fx.colorize`"
+                        ));
+                        new_midi.push(m);
+                    }
+                    LEGACY_STROBE => {
+                        let badge = m.short_badge();
+                        m.target = param::MASTER_FX_HIT.to_string();
+                        notes.push(format!(
+                            "MIDI [{badge}]: migrated retired Strobe -> `master.fx.hit`"
+                        ));
+                        new_midi.push(m);
+                    }
+                    LEGACY_FREEZE => {
+                        let badge = m.short_badge();
+                        m.target = param::MASTER_FX_INVERT_DARK.to_string();
+                        m.mode = MappingMode::Toggle;
+                        notes.push(format!(
+                            "MIDI [{badge}]: migrated retired Freeze -> `master.fx.invert_dark` (Toggle)"
+                        ));
+                        new_midi.push(m);
+                    }
+                    LEGACY_ZOOM => {
+                        let badge = m.short_badge();
+                        notes.push(format!(
+                            "MIDI [{badge}]: removed retired `master.fx.zoom_punch` binding"
+                        ));
+                    }
+                    _ => new_midi.push(m),
+                }
+            }
+            self.midi = new_midi;
+
+            // Add new LCXL MK2 v3 FX knobs on unused Ch 1 CCs (15, 29, 30, 31) only if free.
+            let lcxl_dev = self
+                .midi
+                .iter()
+                .find(|m| m.device.to_ascii_lowercase().contains("launch control"))
+                .map(|m| (m.device.clone(), m.channel));
+            if let Some((dev, ch)) = lcxl_dev {
+                for (cc, target) in [
+                    (15u8, param::MASTER_FX_VIBRANCE),
+                    (29u8, param::MASTER_FX_TRAILS),
+                    (30u8, param::MASTER_FX_RGB_PRISM),
+                    (31u8, param::MASTER_FX_EDGE),
+                ] {
+                    let has_target = self.midi.iter().any(|m| m.target == target);
+                    if !has_target {
+                        let cc_free = self.find_midi_matches(ch, "cc", cc).is_empty();
+                        if cc_free {
+                            self.midi.push(MidiMapping {
+                                device: dev.clone(),
+                                channel: ch,
+                                kind: "cc".to_string(),
+                                number: cc,
+                                target: target.to_string(),
+                                mode: MappingMode::Continuous,
+                                min: Some(0.0),
+                                max: Some(1.0),
+                                value: None,
+                                steps: None,
+                            });
+                            notes.push(format!(
+                                "MIDI [Ch{ch} CC {cc}]: added `{target}` (knob was unused)"
+                            ));
+                        } else {
+                            notes.push(format!(
+                                "MIDI: skipped auto-adding `{target}` on Ch{ch} CC {cc} because CC {cc} is already bound by your custom mapping"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Append any missing v3 default keyboard bindings (without overwriting user remaps).
+        let added = self.merge_missing_default_targets();
+        if added > 0 {
+            notes.push(format!(
+                "Keyboard: appended {added} new default v3 binding(s)"
+            ));
+        }
+
         self.schema_version = CURRENT_SCHEMA_VERSION;
         notes
     }
 
-    /// Loads `mappings.json` from `path`, or creates a default v2 file if it does not exist yet.
-    /// When upgrading from `schema_version 1` -> `2`, ALWAYS writes a timestamped backup
+    /// Loads `mappings.json` from `path`, or creates a default v3 file if it does not exist yet.
+    /// When upgrading from `schema_version 1` or `2` -> `3`, ALWAYS writes a timestamped backup
     /// (`mappings.json.bak-<YYYYMMDD-HHMMSS>`) first; if backup fails, aborts without modifying `path`.
     pub fn load_or_create_default(path: &Path) -> Result<MappingsLoadResult, String> {
         if path.exists() {
@@ -1337,15 +1465,20 @@ impl MappingsConfig {
                 .map_err(|e| format!("Failed to parse {}: {e}", path.display()))?;
 
             match cfg.schema_version {
-                1 => {
+                1 | 2 => {
+                    let from_ver = cfg.schema_version;
                     let backup_path = build_backup_path(path);
                     fs::copy(path, &backup_path).map_err(|e| {
                         format!(
-                            "Aborted v1->v2 mappings migration because backup {} could not be written: {e}",
+                            "Aborted v{from_ver}->v{CURRENT_SCHEMA_VERSION} mappings migration because backup {} could not be written: {e}",
                             backup_path.display()
                         )
                     })?;
-                    let migration_notes = cfg.migrate_v1_to_v2();
+                    let mut migration_notes = Vec::new();
+                    if from_ver == 1 {
+                        migration_notes.extend(cfg.migrate_v1_to_v2());
+                    }
+                    migration_notes.extend(cfg.migrate_v2_to_v3());
                     cfg.save(path)?;
                     Ok(MappingsLoadResult {
                         config: cfg,
@@ -1370,7 +1503,7 @@ impl MappingsConfig {
                     })
                 }
                 other => Err(format!(
-                    "Unsupported schema_version {other} in {} (expected 1 or {CURRENT_SCHEMA_VERSION})",
+                    "Unsupported schema_version {other} in {} (expected 1, 2, or {CURRENT_SCHEMA_VERSION})",
                     path.display()
                 )),
             }
@@ -1497,14 +1630,19 @@ impl ControlBus {
         // Milestone 3 (3B): Beat Pulse strength (0.75 = punchy default) & Auto-Pulse OFF.
         params.insert(param::MASTER_BEAT_AUTO.to_string(), 0.0);
         params.insert(param::MASTER_BEAT_STRENGTH.to_string(), 0.75);
-        // Milestone 3 (3C): Two GPU Effect Racks (all FX off at startup; Beat Zoom-Punch ON;
-        // both FX1 and FX2 routed to Master by default, switchable to Deck A / Deck B / Master).
+        // Stage 6B: Two Symmetric GPU Effect Racks (all active FX OFF at startup;
+        // Vibrance = 0.5 neutral, Invert Black-Safe = ON, Hit Mode = HLD momentary;
+        // both FX1 and FX2 routed to Master by default, independently toggleable for A/B/M).
         params.insert(param::MASTER_FX_HUE.to_string(), 0.0);
-        params.insert(param::MASTER_FX_KALEIDOSCOPE.to_string(), 0.0);
+        params.insert(param::MASTER_FX_COLORIZE.to_string(), 0.0);
+        params.insert(param::MASTER_FX_VIBRANCE.to_string(), 0.5);
         params.insert(param::MASTER_FX_INVERT.to_string(), 0.0);
-        params.insert(param::MASTER_FX_STROBE.to_string(), 0.0);
-        params.insert(param::MASTER_FX_FREEZE.to_string(), 0.0);
-        params.insert(param::MASTER_FX_ZOOM_PUNCH.to_string(), 1.0);
+        params.insert(param::MASTER_FX_INVERT_DARK.to_string(), 1.0);
+        params.insert(param::MASTER_FX_TRAILS.to_string(), 0.0);
+        params.insert(param::MASTER_FX_RGB_PRISM.to_string(), 0.0);
+        params.insert(param::MASTER_FX_EDGE.to_string(), 0.0);
+        params.insert(param::MASTER_FX_HIT.to_string(), 0.0);
+        params.insert(param::MASTER_FX_HIT_LATCH.to_string(), 0.0);
         params.insert(param::MASTER_FX1_ROUTE_A.to_string(), 0.0);
         params.insert(param::MASTER_FX1_ROUTE_B.to_string(), 0.0);
         params.insert(param::MASTER_FX1_ROUTE_MASTER.to_string(), 1.0);
@@ -1548,11 +1686,10 @@ impl ControlBus {
         next >= 0.5
     }
 
-    /// Traktor-style smart FX Unit routing toggle (`unit` = `1` or `2`, `slot` = `'A'`, `'B'`, or `'M'`).
+    /// Independent FX Unit routing toggle (`unit` = `1` or `2`, `slot` = `'A'`, `'B'`, or `'M'`).
     ///
-    /// - Turning **`M`** (Master) ON clears `A` and `B` so effects are never applied twice.
-    /// - Turning **`A`** or **`B`** ON clears `M` in a single click while allowing `A + B` together.
-    /// - Turning the last active target OFF cleanly bypasses that FX unit (dry).
+    /// `A`, `B`, and `M` are independently toggleable so any combination (`A`, `B`, `M`, `A+B`,
+    /// `A+M`, `B+M`, `A+B+M`, or `OFF`) can be engaged simultaneously.
     pub fn toggle_fx_route(&mut self, unit: u8, slot: char) {
         let (p_a, p_b, p_m) = if unit == 1 {
             (
@@ -1569,29 +1706,13 @@ impl ControlBus {
         };
         match slot {
             'A' => {
-                if self.get_bool(p_a) {
-                    self.set(p_a, 0.0);
-                } else {
-                    self.set(p_a, 1.0);
-                    self.set(p_m, 0.0);
-                }
+                self.toggle(p_a);
             }
             'B' => {
-                if self.get_bool(p_b) {
-                    self.set(p_b, 0.0);
-                } else {
-                    self.set(p_b, 1.0);
-                    self.set(p_m, 0.0);
-                }
+                self.toggle(p_b);
             }
             'M' => {
-                if self.get_bool(p_m) {
-                    self.set(p_m, 0.0);
-                } else {
-                    self.set(p_m, 1.0);
-                    self.set(p_a, 0.0);
-                    self.set(p_b, 0.0);
-                }
+                self.toggle(p_m);
             }
             _ => {}
         }
@@ -1843,33 +1964,34 @@ mod tests {
     }
 
     #[test]
-    fn traktor_fx_routing_switches_cleanly_between_master_and_decks() {
+    fn independent_fx_routing_allows_simultaneous_a_b_and_master() {
         let mut bus = ControlBus::new(MappingsConfig::default());
         // Default: both FX units routed to Master only.
         assert!(bus.get_bool(param::MASTER_FX1_ROUTE_MASTER));
         assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_A));
         assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_B));
 
-        // Clicking A switches off Master in 1 click.
+        // Clicking A engages A while keeping Master ON (simultaneous A + M).
         bus.toggle_fx_route(1, 'A');
         assert!(bus.get_bool(param::MASTER_FX1_ROUTE_A));
         assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_B));
-        assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_MASTER));
+        assert!(bus.get_bool(param::MASTER_FX1_ROUTE_MASTER));
 
-        // Clicking B allows A + B pre-fader routing simultaneously.
+        // Clicking B engages B too (simultaneous A + B + M).
         bus.toggle_fx_route(1, 'B');
+        assert!(bus.get_bool(param::MASTER_FX1_ROUTE_A));
+        assert!(bus.get_bool(param::MASTER_FX1_ROUTE_B));
+        assert!(bus.get_bool(param::MASTER_FX1_ROUTE_MASTER));
+
+        // Clicking M turns off only Master while keeping A + B active.
+        bus.toggle_fx_route(1, 'M');
         assert!(bus.get_bool(param::MASTER_FX1_ROUTE_A));
         assert!(bus.get_bool(param::MASTER_FX1_ROUTE_B));
         assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_MASTER));
 
-        // Clicking M switches back to Master and clears A & B so effects never double-apply.
-        bus.toggle_fx_route(1, 'M');
-        assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_A));
-        assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_B));
-        assert!(bus.get_bool(param::MASTER_FX1_ROUTE_MASTER));
-
-        // Clicking M again cleanly bypasses FX1 (all OFF / dry).
-        bus.toggle_fx_route(1, 'M');
+        // Turning off A and B bypasses FX1 cleanly (all OFF / dry).
+        bus.toggle_fx_route(1, 'A');
+        bus.toggle_fx_route(1, 'B');
         assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_A));
         assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_B));
         assert!(!bus.get_bool(param::MASTER_FX1_ROUTE_MASTER));
@@ -1878,7 +2000,7 @@ mod tests {
     #[test]
     fn launch_control_xl_defaults_match_verified_hardware_and_detect_conflicts() {
         let mut cfg = MappingsConfig::default();
-        assert_eq!(cfg.midi.len(), 36);
+        assert_eq!(cfg.midi.len(), 40);
 
         // Verify symmetric Launch Control XL MK2 faders on Ch 1:
         // Fader 4 (CC 80) = Deck A Level, Fader 5 (CC 81) = Deck B Level, Deck B EQ mirrored (CC 82/83/84).
@@ -1895,6 +2017,16 @@ mod tests {
         let deck_b_treble = cfg.find_midi_matches(1, "cc", 82);
         assert_eq!(deck_b_treble[0].target, param::DECK_B_EQ_TREBLE);
 
+        // Stage 6B FX1 knobs (CC 13-15) & FX2 knobs (CC 29-31) + Pad 4 (HIT) & Pad 5 (BLK)
+        assert_eq!(cfg.find_midi_matches(1, "cc", 13)[0].target, param::MASTER_FX_HUE);
+        assert_eq!(cfg.find_midi_matches(1, "cc", 14)[0].target, param::MASTER_FX_COLORIZE);
+        assert_eq!(cfg.find_midi_matches(1, "cc", 15)[0].target, param::MASTER_FX_VIBRANCE);
+        assert_eq!(cfg.find_midi_matches(1, "cc", 29)[0].target, param::MASTER_FX_TRAILS);
+        assert_eq!(cfg.find_midi_matches(1, "cc", 30)[0].target, param::MASTER_FX_RGB_PRISM);
+        assert_eq!(cfg.find_midi_matches(1, "cc", 31)[0].target, param::MASTER_FX_EDGE);
+        assert_eq!(cfg.find_midi_matches(1, "note", 76)[0].target, param::MASTER_FX_HIT);
+        assert_eq!(cfg.find_midi_matches(1, "note", 89)[0].target, param::MASTER_FX_INVERT_DARK);
+
         let force_mod = cfg.find_midi_matches(1, "note", 105);
         assert_eq!(force_mod[0].target, param::MIDI_MODIFIER_FORCE);
         assert_eq!(force_mod[0].mode, MappingMode::Momentary);
@@ -1904,8 +2036,8 @@ mod tests {
         assert_eq!(blend_arrow[0].mode, MappingMode::Cycle);
         assert_eq!(blend_arrow[0].steps, Some(BLEND_MODE_COUNT));
 
-        // Knob Row 2 (CC 29-36) must stay unmapped (reserved for Issue #1 RGB gain).
-        for cc in 29..=36 {
+        // Knob Row 2 cols 4-8 (CC 32-36) remain spare for future MIDI Learn.
+        for cc in 32..=36 {
             assert!(cfg.find_midi_matches(1, "cc", cc).is_empty());
         }
 
@@ -1931,7 +2063,7 @@ mod tests {
             }],
         };
         assert!(legacy.upgrade_legacy_placeholder_midi());
-        assert_eq!(legacy.midi.len(), 36);
+        assert_eq!(legacy.midi.len(), 40);
         assert!(!legacy.upgrade_legacy_placeholder_midi());
     }
 
@@ -2045,10 +2177,65 @@ mod tests {
         assert!(res.backup_path.expect("backup created").exists());
         // CC 80 migrated to deck_a.level.
         assert_eq!(res.config.find_midi_matches(1, "cc", 80)[0].target, param::DECK_A_LEVEL);
-        // Custom MIDI Learn bindings (CC 49, CC 81, Note 107) MUST survive untouched (CC 81 NOT clobbered!).
+        // Custom MIDI Learn bindings (CC 49, CC 81) survive untouched; retired Strobe on Note 107 migrates to FX2 Hit!
         assert_eq!(res.config.find_midi_matches(1, "cc", 49)[0].target, param::DECK_A_EQ_BASS);
         assert_eq!(res.config.find_midi_matches(1, "cc", 81)[0].target, param::MASTER_FX_HUE);
-        assert_eq!(res.config.find_midi_matches(1, "note", 107)[0].target, param::MASTER_FX_STROBE);
+        assert_eq!(res.config.find_midi_matches(1, "note", 107)[0].target, param::MASTER_FX_HIT);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migration_v2_to_v3_creates_backup_migrates_retired_fx_and_protects_custom_midi() {
+        let dir = temp_test_dir("v2_to_v3");
+        let path = dir.join("mappings.json");
+        let raw_v2 = r#"{
+  "schema_version": 2,
+  "keyboard": [
+    { "key": "G", "modifiers": [], "target": "master.fx.strobe", "mode": "momentary", "value": 1.0 },
+    { "key": "X", "modifiers": [], "target": "master.fx.invert", "mode": "momentary", "value": 1.0 },
+    { "key": "C", "modifiers": [], "target": "master.fx.kaleidoscope", "mode": "momentary", "value": 0.67 },
+    { "key": "V", "modifiers": [], "target": "master.fx.freeze", "mode": "momentary", "value": 1.0 }
+  ],
+  "midi": [
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 13, "target": "master.fx.hue", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 14, "target": "master.fx.kaleidoscope", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 15, "target": "audio.input_gain", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 76, "target": "master.fx.strobe", "mode": "momentary", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 89, "target": "master.fx.freeze", "mode": "momentary", "value": 1.0 }
+  ]
+}"#;
+        fs::write(&path, raw_v2).expect("write v2 fixture");
+
+        let res = MappingsConfig::load_or_create_default(&path).expect("migrate v2 -> v3");
+        assert_eq!(res.config.schema_version, CURRENT_SCHEMA_VERSION);
+        let bak = res.backup_path.expect("backup must be created");
+        assert!(bak.exists());
+        assert_eq!(fs::read_to_string(&bak).unwrap(), raw_v2);
+
+        // Custom keyboard remap G (was Strobe) -> FX2 Hit; C/V removed; X kept.
+        assert_eq!(res.config.hint_for_target(param::MASTER_FX_HIT, MappingMode::Momentary), "G");
+        assert_eq!(res.config.hint_for_target(param::MASTER_FX_INVERT, MappingMode::Momentary), "X");
+        assert!(res.config.find_keyboard_matches("C", false, false, false).is_empty());
+        assert!(res.config.find_keyboard_matches("V", false, false, false).is_empty());
+
+        // MIDI: CC 14 -> Colorize, Note 76 -> Hit, Note 89 -> Invert Dark Toggle.
+        assert_eq!(res.config.find_midi_matches(1, "cc", 14)[0].target, param::MASTER_FX_COLORIZE);
+        assert_eq!(res.config.find_midi_matches(1, "note", 76)[0].target, param::MASTER_FX_HIT);
+        assert_eq!(res.config.find_midi_matches(1, "note", 89)[0].target, param::MASTER_FX_INVERT_DARK);
+        assert_eq!(res.config.find_midi_matches(1, "note", 89)[0].mode, MappingMode::Toggle);
+
+        // Custom user MIDI Learn on CC 15 (audio.input_gain) MUST NOT be overwritten by Vibrance!
+        assert_eq!(res.config.find_midi_matches(1, "cc", 15)[0].target, param::AUDIO_INPUT_GAIN);
+        // Free Row 2 CCs (29, 30, 31) ARE populated cleanly with Trails, RGB Prism, Blacklight Edge!
+        assert_eq!(res.config.find_midi_matches(1, "cc", 29)[0].target, param::MASTER_FX_TRAILS);
+        assert_eq!(res.config.find_midi_matches(1, "cc", 30)[0].target, param::MASTER_FX_RGB_PRISM);
+        assert_eq!(res.config.find_midi_matches(1, "cc", 31)[0].target, param::MASTER_FX_EDGE);
+
+        // Second load must NOT re-migrate or create a second backup.
+        let res2 = MappingsConfig::load_or_create_default(&path).expect("reload v3");
+        assert!(res2.backup_path.is_none());
+        assert!(res2.migration_notes.is_empty());
 
         let _ = fs::remove_dir_all(&dir);
     }

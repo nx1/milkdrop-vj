@@ -388,7 +388,7 @@ The **Dell Precision 7740** has both an **Intel integrated GPU (iGPU)** and an *
 | **Two GPU Effect Racks (Hue, Kaleidoscope, Invert, Strobe, Freeze, Beat Zoom) + Traktor `A`/`B`/`M` Routing** | **Milestone 3 (`3C` / `3C+` — Complete)** | 3-pass `GpuMixer` with live Cue-deck FX previews and per-target Freeze FBOs. |
 | **Hot-Preset Banks (`1`–`8`)** | **Milestone 3 (`3D` — Complete)** | Persisted in `hot_banks.json` with Load Safety (`Ctrl`/`Shift` modifiers). |
 | **Playlist Scenes (Matched Deck A + Deck B Pairs)** | **Backlog (Design Pending Approval)** | Save known-good preset pairs (+ optional blend/FX) in `playlists.json`. |
-| **Redo FX Component (Redesign FX rack UI, controls, & effects set)** | **Backlog (Design TBD)** | Noted 2026-12-20 during `feat/nx1-terminal-ui` review; revisit in a future stage. |
+| **Stage 6: Redo FX Component (`6A` Standalone GUI Prototype → `6B` Full Integration)** | **Active Design (Pending Clarifications)** | Remove Strobe, Freeze, Beat Zoom-Punch, and Kaleidoscope; rotary-knob FX UI (`fx_gui_preview` first), upgraded FX1 Color & Light, new FX2 Optics & Trails (Section 19). |
 | **Audio Input Devices (Line-In / USB audio interface in existing dropdown + Gain / Clip)** | **Milestone 4 (`4A` — Next)** | Lists both Capture (`Input`) and Loopback (`Output (loopback)`) devices. |
 | **USB MIDI (`midir`) + MIDI Learn + Soft Takeover (Novation Launch Control XL)** | **Milestone 4 (`4B` — Next)** | Console probe tool first; LED feedback as a separate follow-up sub-stage. |
 | **Video Output (`VideoOutput` trait: Spout2 / Syphon / NDI for Resolume) & macOS Port** | **Later Milestone (Research Only)** | Deferred until Windows audio-input + MIDI milestones are complete. |
@@ -756,3 +756,38 @@ Three focused UI/workflow upgrades designed to make live performance faster and 
   1. **Explicit Generator (`--generate-thumbs`, defaults to Favorites only):** Runs a dedicated tiny `160×90` single-deck pass feeding ~25 frames of `TestAudioGenerator` per preset, skipping unloadable presets cleanly, and saving tiny compressed thumbnails into gitignored `thumbnails/`. Defaults to **Favorites only** (fast ~15–25 s for 320 Favorites; optional `--all` flag if ever wanted).
   2. **Zero-Cost Passive Capture:** While auditioning in `--browse` (or loading onto Deck A/B), once a preset has rendered for `~1.5 s` and has no cached thumbnail yet, grab one async `160×90` PBO snapshot and save it off-thread to `thumbnails/`.
   3. **Compact Lazy Browser Display:** Keep browser rows as compact as possible (**`34 pt` rows with `48×27` 16:9 thumbnails**), loaded off-thread only for visible rows via a bounded LRU GPU texture cache (`<= 256` textures, `< 16 MiB` VRAM, `0` GL errors), with a larger `256×144` hover preview tooltip.
+
+---
+
+## 19. Stage 6 — FX Component Redesign (`6A` Approved, `6B` Built)
+
+Replaces the Stage `3C` FX bar and shader effects with a symmetric rotary-knob FX console built in two phases (`6A` standalone GUI preview → `6B` full integration into `milkdrop-vj`).
+
+### 19.1 Final Approved Specification
+- **Removed cleanly (zero dead code left behind):**
+  - **Strobe** (`master.fx.strobe`), **Freeze** (`master.fx.freeze`, freeing its 3 full-res FBOs for Feedback Trails), **Beat Zoom-Punch** (`master.fx.zoom_punch`), and **Kaleidoscope** (`master.fx.kaleidoscope`).
+  - **No Audio/Beat link toggle** on the FX units for now (100% manual live control).
+- **Independent Simultaneous Routing (`A`, `B`, and `M`):**
+  - Per user sign-off on Stage `6A`, **`A`**, **`B`**, and **`M`** are independently toggleable on both `FX1` and `FX2` — clicking `A` or `B` does **not** disable `M`, and clicking `M` does **not** disable `A` or `B` (all 8 combinations supported, with zero schema changes to `playlists.json` Scenes).
+  - Hard startup safety preserved (`session.json` always forces all active FX OFF / neutral and Blackout OFF on startup; Emergency Blackout always wins as the final shader stage).
+- **Rotary Knobs Everywhere:**
+  - All 6 continuous FX parameters use circular rotary knobs matching the Stage `5A` EQ knobs (vertical drag up/down, `Shift` = fine, double-click to reset, `nx1` monochrome styling, MIDI Soft Takeover pickup ring + physical dot), with **`315°` wide sweep** (`6:45` to `5:15`) on standard knobs and **full continuous `360°` wrapping spin** (no hard stop) on **Hue**.
+  - Compact single-line numeric readout sits directly underneath the knobs inside the `78 pt` FX panel.
+- **FX1 — Color & Light (Cyan `#00E5FF` accent):**
+  1. **`HUE` (`0°–359°`, full `360°` wrap):** Chroma-preserving HSV hue rotation (eliminates RGB clipping muddiness from the old `rotate_hue()`).
+  2. **`COL` (`0%–100%`, `315°`):** Blacklight duotone colorize anchored on `HUE`, keeping `#000000` shadows pure black.
+  3. **`VIB` (`-100%..+100%`, `315°` bipolar, `0.5` neutral):** Left desaturates cleanly toward dark monochrome; right boosts vibrance and crushes murky grey backgrounds toward `#000000`.
+  4. **`INV [X]` + `BLK ON/OFF`:** When **`BLK ON`** (default), uses a smooth dark-void gate so `#000000` backgrounds stay black while visible structures invert cleanly; **`BLK OFF`** = classic full negative (`1 - rgb`).
+- **FX2 — Optics & Trails (Amber `#FFC400` accent, symmetric 3-knob + 1-button layout):**
+  1. **`TRL` (`0%–100%`, `315°`):** Feedback Trails reusing the 3 freed Freeze FBOs (`trail_a`, `trail_b`, `trail_master`, zero extra VRAM), with gentle zoom drift and safe hybrid decay to exact `#000000` (clamped below white so it never blows out).
+  2. **`RGB` (`0%–100%`, `315°`):** Radial chromatic aberration outward from screen center.
+  3. **`EDG` (`0%–100%`, `315°`):** Blacklight Edge Detection — glowing color contours over pure `#000000` (5-tap pass in the same fragment shader, zero extra FBOs).
+  4. **`HIT [Z]` + `MODE HLD/LAT`:** Dark-safe Glitch Slice + Prism Burst (animated horizontal scan-slice displacement + crisp RGB prism burst, zero white flashes). `MODE HLD` (default) = momentary while held; `MODE LAT` = click to latch.
+
+### 19.2 Two-Phase Build Record
+1. **Stage `6A` — Standalone FX GUI Prototype (`src/bin/fx_gui_preview.rs`, Approved):**
+   - Lightweight standalone `egui` binary reusing `src/egui_renderer.rs` (zero new `Cargo.toml` dependencies). User approved the visual design and knob behavior and requested keeping simultaneous `A`/`B`/`M` routing toggles.
+2. **Stage `6B` — Full Engine, UI & MIDI Integration (Built, awaiting live desktop review):**
+   - Implemented the new FX1/FX2 GLSL shader passes and FBO trail blits in `src/mixer.rs` (300/300 `--verify-blend-gpu` dry identity checks passed, `max_err=0.00196`, `0` GL errors).
+   - Updated `ControlBus`, independent `toggle_fx_route`, safe `mappings.json` `v2 → v3` migration (with mandatory timestamped backup `mappings.json.bak-<YYYYMMDD-HHMMSS>`), Launch Control XL MK2 defaults (`CC 13–15` FX1, `CC 29–31` FX2, `Note 76` Hit, `Note 89` BLK toggle, `40` MIDI bindings), and `src/midi/lcxl_leds.rs` Row 1/2/Pad LED feedback.
+   - Integrated the `78 pt` symmetric rotary FX bar + live readout strip into `src/ui.rs` (`browser_h=228.0 pt` at `1280×720 pt`), wired `src/main.rs` and `src/session.rs`, and verified `61/61` unit tests (`0` warnings) + `--preflight` + 5 s Release sanity run (`0` GL errors).

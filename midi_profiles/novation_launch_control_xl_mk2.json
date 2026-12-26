@@ -5,8 +5,8 @@
   "notes": [
     "Verified against hardware via midi_test.exe on User Template #1 (MIDI Channel 1).",
     "8 Faders are symmetric: Cols 1-3 Deck A EQ, Col 4 Deck A Level, Col 5 Deck B Level, Cols 6-8 mirrored Deck B EQ.",
-    "Knob Row 2 (CC 29-36) is reserved for future per-deck RGB gain (Issue #1).",
-    "Knob Row 3 (CC 49-56) and Knob Row 1 cols 3/6/7/8 (CC 15, 18-20) are left spare for MIDI Learn.",
+    "Knob Row 1: Cols 1-3 FX1 (Hue, Colorize, Vibrance), Col 4 Input Trim, Col 5 Beat Pulse Strength.",
+    "Knob Row 2: Cols 1-3 FX2 (Trails, RGB Prism, Blacklight Edge); Cols 4-8 and Row 3 spare for MIDI Learn.",
     "Hold Device (Note 105) + any Hot-Bank pad (Notes 41-44 or 57-60) to Force Load On-Air with normal smooth transition."
   ],
   "mappings": [
@@ -20,9 +20,14 @@
     { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 84, "target": "deck_b.eq.bass", "mode": "continuous", "min": 0.0, "max": 1.0 },
 
     { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 13, "target": "master.fx.hue", "mode": "continuous", "min": 0.0, "max": 1.0 },
-    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 14, "target": "master.fx.kaleidoscope", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 14, "target": "master.fx.colorize", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 15, "target": "master.fx.vibrance", "mode": "continuous", "min": 0.0, "max": 1.0 },
     { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 16, "target": "audio.input_gain", "mode": "continuous", "min": 0.0, "max": 1.0 },
     { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 17, "target": "master.beat_strength", "mode": "continuous", "min": 0.0, "max": 1.0 },
+
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 29, "target": "master.fx.trails", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 30, "target": "master.fx.rgb_prism", "mode": "continuous", "min": 0.0, "max": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "cc", "number": 31, "target": "master.fx.edge", "mode": "continuous", "min": 0.0, "max": 1.0 },
 
     { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 41, "target": "deck_a.hot_bank_1", "mode": "trigger", "value": 1.0 },
     { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 42, "target": "deck_a.hot_bank_2", "mode": "trigger", "value": 1.0 },
@@ -36,8 +41,8 @@
     { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 73, "target": "deck_a.eq.bass_kill", "mode": "toggle", "value": 1.0 },
     { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 74, "target": "deck_a.eq.mid_kill", "mode": "toggle", "value": 1.0 },
     { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 75, "target": "deck_a.eq.treble_kill", "mode": "toggle", "value": 1.0 },
-    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 76, "target": "master.fx.strobe", "mode": "momentary", "value": 1.0 },
-    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 89, "target": "master.fx.freeze", "mode": "momentary", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 76, "target": "master.fx.hit", "mode": "momentary", "value": 1.0 },
+    { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 89, "target": "master.fx.invert_dark", "mode": "toggle", "value": 1.0 },
     { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 90, "target": "deck_b.eq.treble_kill", "mode": "toggle", "value": 1.0 },
     { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 91, "target": "deck_b.eq.mid_kill", "mode": "toggle", "value": 1.0 },
     { "device": "Launch Control XL", "channel": 1, "kind": "note", "number": 92, "target": "deck_b.eq.bass_kill", "mode": "toggle", "value": 1.0 },

@@ -102,8 +102,8 @@ use crate::egui_renderer::EguiGlRenderer;
 use crate::gl_log::GlErrorLogger;
 use crate::metrics::{current_process_memory_mb, MemorySnapshotMb, TimingStats};
 use crate::mixer::{
-    compute_strobe_flash, step_blackout_alpha, BlendMode, DeckAirState, FxRoutingState,
-    FxUnitRoute, GpuMixer, MasterFxParams,
+    step_blackout_alpha, BlendMode, DeckAirState, FxRoutingState, FxUnitRoute, GpuMixer,
+    MasterFxParams,
 };
 use crate::projector::{
     enumerate_monitors, DisplayMonitorInfo, ProjectorTarget, ProjectorWindow,
@@ -391,7 +391,8 @@ impl ConsoleState {
         let load_res = MappingsConfig::load_or_create_default(mappings_path)?;
         if let Some(ref bak) = load_res.backup_path {
             let bak_msg = format!(
-                "[MAPPINGS] Migrated mappings.json v1 -> v2 (backup saved to {})",
+                "[MAPPINGS] Migrated mappings.json -> v{} (backup saved to {})",
+                load_res.config.schema_version,
                 bak.display()
             );
             println!("{bak_msg}");
@@ -2938,7 +2939,7 @@ impl ConsoleState {
         true
     }
 
-    /// Safely releases any momentary keyboard FX (`Z`/`X`/`C`/`V`) if the window loses focus
+    /// Safely releases any momentary keyboard FX (`Z`/`X`) if the window loses focus
     /// while a key is held down, without disturbing FX latched with the mouse.
     fn release_held_momentary_keys(&mut self) {
         for target in self.held_momentary_targets.drain(..) {
@@ -2946,7 +2947,7 @@ impl ConsoleState {
         }
     }
 
-    /// Safely releases any held momentary MIDI controls (Strobe/Freeze/Invert and Force modifier)
+    /// Safely releases any held momentary MIDI controls (Hit/Invert and Force modifier)
     /// when a MIDI controller is unplugged, disconnected, or the app shuts down.
     fn release_held_midi_controls(&mut self) {
         self.midi_force_held = false;
@@ -3764,23 +3765,17 @@ impl ConsoleState {
             .bus
             .get_discrete_index(param::MIXER_BLEND_MODE, BLEND_MODE_COUNT);
         let blend_mode = BlendMode::from_index(blend_idx);
-        let strobe_flash = compute_strobe_flash(
-            self.bus.get(param::MASTER_FX_STROBE),
-            self.start_time.elapsed().as_secs_f64(),
-            self.beat_pulse.bpm(),
-        );
-        let zoom_punch = if self.bus.get_bool(param::MASTER_FX_ZOOM_PUNCH) {
-            self.beat_pulse.ui_flash()
-        } else {
-            0.0
-        };
         let fx = MasterFxParams {
             hue_shift: self.bus.get(param::MASTER_FX_HUE),
-            kaleidoscope: self.bus.get(param::MASTER_FX_KALEIDOSCOPE),
+            colorize: self.bus.get(param::MASTER_FX_COLORIZE),
+            vibrance: self.bus.get(param::MASTER_FX_VIBRANCE),
             invert: self.bus.get(param::MASTER_FX_INVERT),
-            strobe_flash,
-            freeze: self.bus.get_bool(param::MASTER_FX_FREEZE),
-            zoom_punch,
+            invert_dark_safe: self.bus.get_bool(param::MASTER_FX_INVERT_DARK),
+            trails: self.bus.get(param::MASTER_FX_TRAILS),
+            rgb_prism: self.bus.get(param::MASTER_FX_RGB_PRISM),
+            edge: self.bus.get(param::MASTER_FX_EDGE),
+            hit: self.bus.get(param::MASTER_FX_HIT),
+            time_secs: self.start_time.elapsed().as_secs_f32(),
         };
         let routing = FxRoutingState {
             fx1: FxUnitRoute {
@@ -3988,11 +3983,18 @@ impl ConsoleState {
                     self.bus.get_bool(param::DECK_B_EQ_MID_KILL),
                     self.bus.get_bool(param::DECK_B_EQ_TREBLE_KILL),
                 ],
-                fx1_hue_active: self.bus.get(param::MASTER_FX_HUE) > 0.01,
-                fx1_kaleid_active: self.bus.get(param::MASTER_FX_KALEIDOSCOPE) >= 0.05,
+                fx1_hue_active: {
+                    let h = self.bus.get(param::MASTER_FX_HUE);
+                    h > 0.004 && h < 0.996
+                },
+                fx1_colorize_active: self.bus.get(param::MASTER_FX_COLORIZE) > 0.01,
+                fx1_vibrance_active: (self.bus.get(param::MASTER_FX_VIBRANCE) - 0.5).abs() > 0.015,
                 fx1_invert_active: self.bus.get_bool(param::MASTER_FX_INVERT),
-                fx2_strobe_active: self.bus.get(param::MASTER_FX_STROBE) >= 0.05,
-                fx2_freeze_active: self.bus.get_bool(param::MASTER_FX_FREEZE),
+                fx1_invert_dark_safe: self.bus.get_bool(param::MASTER_FX_INVERT_DARK),
+                fx2_trails_active: self.bus.get(param::MASTER_FX_TRAILS) > 0.01,
+                fx2_rgb_prism_active: self.bus.get(param::MASTER_FX_RGB_PRISM) > 0.01,
+                fx2_edge_active: self.bus.get(param::MASTER_FX_EDGE) > 0.01,
+                fx2_hit_active: self.bus.get_bool(param::MASTER_FX_HIT),
                 audio_trim_modified: (self.bus.get(param::AUDIO_INPUT_GAIN) - 0.5).abs() > 0.02,
                 audio_clip_or_over: ui_state.audio_raw_clip || ui_state.audio_post_over,
                 blackout_on: blackout_on,

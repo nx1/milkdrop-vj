@@ -364,6 +364,8 @@ pub struct UiInteractionState {
     pub top_bar_actions: Vec<TopBarAction>,
     /// Set when the user clicks `x` next to the Tap Tempo BPM pill to clear BPM/Auto-Pulse.
     pub request_clear_tempo: bool,
+    /// True while the user is holding the mouse button down on `FX2 HIT [Z]` in momentary `HLD` mode.
+    pub fx_hit_mouse_held: bool,
     /// Temporary inline warning/notice shown in the Status Strip (e.g. Load Safety messages).
     toast: Option<(String, Instant)>,
     /// Measured logical-point layout snapshot captured each frame for real-run layout verification.
@@ -741,17 +743,17 @@ pub fn draw_console_ui(
             });
         });
 
-    // 3b. LIVE GPU EFFECT RACKS BAR (Stage 3C: FX1 Color/Geo + FX2 Performance/Punch) — 34 pt.
+    // 3b. LIVE GPU EFFECT RACKS BAR (Stage 6B: Symmetric Rotary FX1 Color & Light + FX2 Optics & Trails) — 78 pt.
     egui::Panel::top("fx_racks_bar")
-        .exact_size(34.0)
+        .exact_size(78.0)
         .frame(
             Frame::new()
-                .fill(BG_CARD)
+                .fill(BG_PANEL)
                 .inner_margin(Margin::symmetric(12, 4))
                 .stroke(Stroke::new(1.0, BORDER_SUBTLE)),
         )
         .show(ui, |ui| {
-            draw_fx_racks_bar(ui, bus, state.beat_bpm, state.soft_takeover);
+            draw_fx_racks_bar(ui, bus, state.soft_takeover, shift_held, interact);
         });
 
     // 4. CONDITIONAL 30 pt AMBER TYPING BANNER — shown ONLY while Search box has focus.
@@ -835,74 +837,160 @@ pub fn draw_console_ui(
     );
 }
 
-/// Draws compact Traktor-style `[A] [B] [M]` routing pills for FX Unit 1 or FX Unit 2.
-fn draw_fx_route_pills(ui: &mut egui::Ui, bus: &mut ControlBus, unit: u8) {
-    let (p_a, p_b, p_m, unit_desc) = if unit == 1 {
+/// Sweep geometry for Stage 6B FX rotary knobs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FxKnobSweep {
+    /// Wide `315°` (`1.75 * PI`) sweep from `~6:45` to `~5:15` (sweeps cleanly past 5 & 7 o'clock).
+    Wide315,
+    /// Full continuous `360°` (`TAU`) wrapping spin starting at `12 o'clock` (`0°`), ideal for Hue.
+    Full360Wrap,
+}
+
+/// How the active value arc is drawn around a Stage 6B FX rotary knob.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FxKnobArcMode {
+    Unipolar,
+    Bipolar,
+    CyclicFromNoon,
+}
+
+/// Converts a normalized FX knob value (`0.0..=1.0`) to screen-space angle in radians.
+pub(crate) fn fx_knob_norm_to_angle_rad(norm: f32, sweep: FxKnobSweep) -> f32 {
+    match sweep {
+        FxKnobSweep::Wide315 => {
+            let clamped = norm.clamp(0.0, 1.0);
+            -std::f32::consts::FRAC_PI_2 + (clamped - 0.5) * (1.75 * std::f32::consts::PI)
+        }
+        FxKnobSweep::Full360Wrap => {
+            let wrapped = norm.rem_euclid(1.0);
+            -std::f32::consts::FRAC_PI_2 + wrapped * std::f32::consts::TAU
+        }
+    }
+}
+
+/// Applies vertical drag (`delta_y < 0` = drag up = increase, `delta_y > 0` = drag down = decrease).
+pub(crate) fn apply_fx_knob_drag(
+    current: f32,
+    delta_y: f32,
+    fine: bool,
+    sweep: FxKnobSweep,
+) -> f32 {
+    let px_full_scale = if fine { 440.0 } else { 150.0 };
+    let raw = current - delta_y / px_full_scale;
+    match sweep {
+        FxKnobSweep::Wide315 => raw.clamp(0.0, 1.0),
+        FxKnobSweep::Full360Wrap => raw.rem_euclid(1.0),
+    }
+}
+
+fn format_fx_route_summary(deck_a: bool, deck_b: bool, master: bool) -> String {
+    let mut parts = Vec::with_capacity(3);
+    if deck_a {
+        parts.push("A");
+    }
+    if deck_b {
+        parts.push("B");
+    }
+    if master {
+        parts.push("M");
+    }
+    if parts.is_empty() {
+        "OFF".to_string()
+    } else {
+        parts.join("+")
+    }
+}
+
+/// Draws compact stacked `FX1`/`FX2` header + independently toggleable `[A] [B] [M]` routing pills.
+fn draw_fx_route_block(
+    ui: &mut egui::Ui,
+    bus: &mut ControlBus,
+    unit: u8,
+    accent: Color32,
+) {
+    let (title, p_a, p_b, p_m, unit_desc) = if unit == 1 {
         (
+            "FX1",
             param::MASTER_FX1_ROUTE_A,
             param::MASTER_FX1_ROUTE_B,
             param::MASTER_FX1_ROUTE_MASTER,
-            "FX1 (Color/Geo)",
+            "FX1 (Color & Light)",
         )
     } else {
         (
+            "FX2",
             param::MASTER_FX2_ROUTE_A,
             param::MASTER_FX2_ROUTE_B,
             param::MASTER_FX2_ROUTE_MASTER,
-            "FX2 (Performance)",
+            "FX2 (Optics & Trails)",
         )
     };
     let on_a = bus.get_bool(p_a);
     let on_b = bus.get_bool(p_b);
     let on_m = bus.get_bool(p_m);
+    let any_on = on_a || on_b || on_m;
 
-    ui.scope(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        for (slot, active, fill, tip) in [
-            (
-                'A',
-                on_a,
-                ACCENT_DECK_A,
-                format!("Assign {unit_desc} to Deck A (pre-fader; visible in Deck A preview even in CUE)"),
-            ),
-            (
-                'B',
-                on_b,
-                ACCENT_DECK_B,
-                format!("Assign {unit_desc} to Deck B (pre-fader; visible in Deck B preview even in CUE)"),
-            ),
-            (
-                'M',
-                on_m,
-                COLOR_OK,
-                format!("Assign {unit_desc} to Master Output (post-mix)"),
-            ),
-        ] {
-            let btn = if active {
-                egui::Button::new(
-                    RichText::new(slot.to_string())
-                        .font(FontId::monospace(11.5))
-                        .strong()
-                        .color(Color32::BLACK),
-                )
-                .fill(fill)
-                .min_size(Vec2::new(20.0, 20.0))
-            } else {
-                egui::Button::new(
-                    RichText::new(slot.to_string())
-                        .font(FontId::monospace(11.5))
-                        .color(TEXT_MUTED),
-                )
-                .min_size(Vec2::new(20.0, 20.0))
-            };
-            if ui.add(btn).on_hover_text(tip).clicked() {
-                bus.toggle_fx_route(unit, slot);
-            }
-        }
-    });
+    ui.allocate_ui_with_layout(
+        Vec2::new(68.0, 48.0),
+        Layout::top_down(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(2.0, 4.0);
+            ui.label(
+                RichText::new(title)
+                    .font(FontId::monospace(12.0))
+                    .strong()
+                    .color(if any_on { accent } else { TEXT_MUTED }),
+            )
+            .on_hover_text(format!(
+                "{unit_desc}: A, B, and M can be toggled independently and simultaneously."
+            ));
+
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for (slot, active, tip) in [
+                    (
+                        'A',
+                        on_a,
+                        format!("Toggle {unit_desc} on Deck A (pre-fader; can combine with B and/or Master)"),
+                    ),
+                    (
+                        'B',
+                        on_b,
+                        format!("Toggle {unit_desc} on Deck B (pre-fader; can combine with A and/or Master)"),
+                    ),
+                    (
+                        'M',
+                        on_m,
+                        format!("Toggle {unit_desc} on Master Output (post-mix; can combine with A and/or B)"),
+                    ),
+                ] {
+                    let btn = if active {
+                        egui::Button::new(
+                            RichText::new(slot.to_string())
+                                .font(FontId::monospace(10.5))
+                                .strong()
+                                .color(Color32::BLACK),
+                        )
+                        .fill(accent)
+                        .min_size(Vec2::new(19.0, 19.0))
+                    } else {
+                        egui::Button::new(
+                            RichText::new(slot.to_string())
+                                .font(FontId::monospace(10.5))
+                                .color(TEXT_MUTED),
+                        )
+                        .min_size(Vec2::new(19.0, 19.0))
+                    };
+                    if ui.add(btn).on_hover_text(tip).clicked() {
+                        bus.toggle_fx_route(unit, slot);
+                    }
+                }
+            });
+        },
+    );
 }
 
-/// Draws compact Traktor-style `1` `2` FX Unit assign toggles inside a Deck or Master header.
+/// Draws compact `FX1` / `FX2` assign toggles inside a Deck or Master header (simultaneous A/B/M).
 fn draw_header_fx_assign_buttons(
     ui: &mut egui::Ui,
     bus: &mut ControlBus,
@@ -921,8 +1009,8 @@ fn draw_header_fx_assign_buttons(
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for (unit, param_name, unit_name) in [
-            (2_u8, p2, "FX2 (Strobe/Freeze/Zoom)"),
-            (1_u8, p1, "FX1 (Hue/Kaleid/Invert)"),
+            (2_u8, p2, "FX2 (Optics & Trails)"),
+            (1_u8, p1, "FX1 (Color & Light)"),
         ] {
             let active = bus.get_bool(param_name);
             let btn = if active {
@@ -942,7 +1030,7 @@ fn draw_header_fx_assign_buttons(
             };
             if ui
                 .add(btn)
-                .on_hover_text(format!("Toggle {unit_name} on {slot_label}"))
+                .on_hover_text(format!("Toggle {unit_name} on {slot_label} (independent of other routes)"))
                 .clicked()
             {
                 bus.toggle_fx_route(unit, slot);
@@ -951,282 +1039,607 @@ fn draw_header_fx_assign_buttons(
     });
 }
 
-/// Compact 34 pt horizontal bar for Milestone 3 Stage `3C` GPU Effect Racks (`FX1` + `FX2`).
+/// Draws one Stage 6B FX rotary knob (`32 pt` dial + label underneath) with MIDI Soft Takeover cue.
+#[allow(clippy::too_many_arguments)]
+fn draw_fx_knob(
+    ui: &mut egui::Ui,
+    label: &str,
+    param_name: &str,
+    default_val: f32,
+    sweep: FxKnobSweep,
+    arc_mode: FxKnobArcMode,
+    accent: Color32,
+    value_text: &str,
+    tooltip: &str,
+    bus: &mut ControlBus,
+    soft_takeover: &SoftTakeoverState,
+    shift_held: bool,
+) {
+    let knob_d = 32.0_f32;
+    let col_w = 54.0_f32;
+    let val = bus.get(param_name);
+
+    ui.allocate_ui_with_layout(
+        Vec2::new(col_w, 48.0),
+        Layout::top_down(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+
+            let (knob_rect, resp) =
+                ui.allocate_exact_size(Vec2::splat(knob_d), egui::Sense::click_and_drag());
+
+            if resp.double_clicked() {
+                bus.set(param_name, default_val);
+            } else if resp.dragged() {
+                let dy = resp.drag_delta().y;
+                if dy.abs() > 0.0 {
+                    let next = apply_fx_knob_drag(val, dy, shift_held, sweep);
+                    bus.set(param_name, next);
+                }
+            }
+
+            let cur_val = bus.get(param_name);
+            let center = knob_rect.center();
+            let outer_r = knob_d * 0.5 - 1.0;
+            let arc_r = outer_r - 1.5;
+            let cap_r = outer_r - 4.0;
+            let painter = ui.painter();
+
+            // Outer recessed black bezel.
+            painter.circle_filled(center, outer_r, Color32::BLACK);
+            painter.circle_stroke(center, outer_r, Stroke::new(1.0, BORDER_SUBTLE));
+
+            // Subtle background track arc showing travel range.
+            let track_stroke = Stroke::new(1.6, Color32::from_rgb(36, 36, 36));
+            match sweep {
+                FxKnobSweep::Wide315 => {
+                    let a0 = fx_knob_norm_to_angle_rad(0.0, sweep);
+                    let a1 = fx_knob_norm_to_angle_rad(1.0, sweep);
+                    let steps = 28usize;
+                    let mut pts = Vec::with_capacity(steps + 1);
+                    for i in 0..=steps {
+                        let t = i as f32 / steps as f32;
+                        let a = a0 + (a1 - a0) * t;
+                        pts.push(egui::pos2(center.x + arc_r * a.cos(), center.y + arc_r * a.sin()));
+                    }
+                    painter.add(egui::Shape::line(pts, track_stroke));
+                }
+                FxKnobSweep::Full360Wrap => {
+                    painter.circle_stroke(center, arc_r, track_stroke);
+                }
+            }
+
+            // Crisp reference tick at 12 o'clock for bipolar & 360° wrapping knobs.
+            if matches!(arc_mode, FxKnobArcMode::Bipolar | FxKnobArcMode::CyclicFromNoon) {
+                painter.line_segment(
+                    [
+                        egui::pos2(center.x, center.y - outer_r - 1.0),
+                        egui::pos2(center.x, center.y - outer_r + 2.5),
+                    ],
+                    Stroke::new(1.2, BORDER_STRONG),
+                );
+            }
+
+            // Active value arc.
+            let cur_angle = fx_knob_norm_to_angle_rad(cur_val, sweep);
+            let is_moved = match arc_mode {
+                FxKnobArcMode::Unipolar => cur_val > 0.008,
+                FxKnobArcMode::Bipolar => (cur_val - 0.5).abs() > 0.012,
+                FxKnobArcMode::CyclicFromNoon => cur_val > 0.004 && cur_val < 0.996,
+            };
+
+            if is_moved {
+                let start_angle = match arc_mode {
+                    FxKnobArcMode::Unipolar => fx_knob_norm_to_angle_rad(0.0, sweep),
+                    FxKnobArcMode::Bipolar => -std::f32::consts::FRAC_PI_2,
+                    FxKnobArcMode::CyclicFromNoon => -std::f32::consts::FRAC_PI_2,
+                };
+                let steps = 28usize;
+                let mut pts = Vec::with_capacity(steps + 1);
+                for i in 0..=steps {
+                    let t = i as f32 / steps as f32;
+                    let a = start_angle + (cur_angle - start_angle) * t;
+                    pts.push(egui::pos2(center.x + arc_r * a.cos(), center.y + arc_r * a.sin()));
+                }
+                painter.add(egui::Shape::line(pts, Stroke::new(2.5, accent)));
+            }
+
+            // Inner matte dark-grey knob cap.
+            let cap_fill = if resp.dragged() {
+                Color32::from_rgb(52, 52, 52)
+            } else if resp.hovered() {
+                Color32::from_rgb(34, 34, 34)
+            } else {
+                Color32::from_rgb(16, 16, 16)
+            };
+            painter.circle_filled(center, cap_r, cap_fill);
+            painter.circle_stroke(center, cap_r, Stroke::new(1.0, BORDER_STRONG));
+
+            // Crisp radial pointer notch.
+            let notch_col = if is_moved { accent } else { TEXT_SECONDARY };
+            let notch_inner = cap_r * 0.28;
+            let notch_outer = cap_r - 1.2;
+            painter.line_segment(
+                [
+                    egui::pos2(
+                        center.x + notch_inner * cur_angle.cos(),
+                        center.y + notch_inner * cur_angle.sin(),
+                    ),
+                    egui::pos2(
+                        center.x + notch_outer * cur_angle.cos(),
+                        center.y + notch_outer * cur_angle.sin(),
+                    ),
+                ],
+                Stroke::new(2.2, notch_col),
+            );
+
+            // Soft Takeover (MIDI Pickup) cue: amber outer ring + physical MIDI position dot.
+            if let Some(hint) =
+                soft_takeover.hint_for_target(param_name, cur_val, Duration::from_secs(3))
+            {
+                let phys_a = fx_knob_norm_to_angle_rad(hint.physical_norm, sweep);
+                painter.circle_stroke(center, outer_r + 1.0, Stroke::new(1.4, COLOR_WARN));
+                let dot_pos = egui::pos2(
+                    center.x + arc_r * phys_a.cos(),
+                    center.y + arc_r * phys_a.sin(),
+                );
+                painter.circle_filled(dot_pos, 2.8, COLOR_WARN);
+            }
+
+            resp.on_hover_text(format!(
+                "{tooltip}\nCurrent: {value_text}\nDrag up/down (Shift = fine) | Double-click to reset."
+            ));
+
+            ui.label(
+                RichText::new(label)
+                    .font(FontId::monospace(10.5))
+                    .color(if is_moved { TEXT_PRIMARY } else { TEXT_MUTED }),
+            );
+        },
+    );
+}
+
+/// Stage `6B` compact 78 pt symmetric rotary-knob GPU Effect Racks bar (`FX1` + `FX2`)
+/// plus live single-line numeric readout directly underneath.
 fn draw_fx_racks_bar(
     ui: &mut egui::Ui,
     bus: &mut ControlBus,
-    beat_bpm: Option<f64>,
     soft_takeover: &SoftTakeoverState,
+    shift_held: bool,
+    interact: &mut UiInteractionState,
 ) {
-    let hint_kaleid = bus
-        .mappings
-        .hint_for_target(param::MASTER_FX_KALEIDOSCOPE, MappingMode::Momentary);
     let hint_invert = bus
         .mappings
         .hint_for_target(param::MASTER_FX_INVERT, MappingMode::Momentary);
-    let hint_strobe = bus
+    let hint_hit = bus
         .mappings
-        .hint_for_target(param::MASTER_FX_STROBE, MappingMode::Momentary);
-    let hint_freeze = bus
-        .mappings
-        .hint_for_target(param::MASTER_FX_FREEZE, MappingMode::Momentary);
+        .hint_for_target(param::MASTER_FX_HIT, MappingMode::Momentary);
 
-    let fx1_routed = bus.get_bool(param::MASTER_FX1_ROUTE_A)
-        || bus.get_bool(param::MASTER_FX1_ROUTE_B)
-        || bus.get_bool(param::MASTER_FX1_ROUTE_MASTER);
-    let fx2_routed = bus.get_bool(param::MASTER_FX2_ROUTE_A)
-        || bus.get_bool(param::MASTER_FX2_ROUTE_B)
-        || bus.get_bool(param::MASTER_FX2_ROUTE_MASTER);
+    let fx1_a = bus.get_bool(param::MASTER_FX1_ROUTE_A);
+    let fx1_b = bus.get_bool(param::MASTER_FX1_ROUTE_B);
+    let fx1_m = bus.get_bool(param::MASTER_FX1_ROUTE_MASTER);
+    let fx2_a = bus.get_bool(param::MASTER_FX2_ROUTE_A);
+    let fx2_b = bus.get_bool(param::MASTER_FX2_ROUTE_B);
+    let fx2_m = bus.get_bool(param::MASTER_FX2_ROUTE_MASTER);
 
-    ui.horizontal_centered(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+    let color_invert = Color32::from_rgb(220, 0, 180);
 
-        // --- FX1: Color & Geometry ---
-        ui.label(
-            RichText::new("FX1")
-                .font(FontId::monospace(12.5))
-                .strong()
-                .color(if fx1_routed { ACCENT_DECK_A } else { TEXT_MUTED }),
-        )
-        .on_hover_text("FX Unit 1 (Color & Geometry): assign to Deck A, Deck B, or Master");
-        draw_fx_route_pills(ui, bus, 1);
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
 
-        let mut hue = bus.get(param::MASTER_FX_HUE);
-        let hue_deg = (hue * 360.0).round() as u32;
-        ui.label(
-            RichText::new(format!("Hue {hue_deg:>3}°"))
-                .font(FontId::monospace(12.0))
-                .color(if hue > 0.01 { ACCENT_DECK_A } else { TEXT_MUTED }),
-        );
-        ui.spacing_mut().slider_width = 70.0;
-        let hue_resp = ui
-            .add(egui::Slider::new(&mut hue, 0.0..=1.0).show_value(false))
-            .on_hover_text(
-                "Hue Shift (0°-360°, luminance-preserving YIQ rotation).\nDouble-click slider to reset to 0°.",
+        // --- Row 1 (50 pt): Symmetric FX1 (3 knobs + INV/BLK) | FX2 (3 knobs + HIT/MODE) | RESET ---
+        let avail_w = ui.available_width();
+        let reset_reserve = 66.0;
+        let half_w = ((avail_w - reset_reserve - 20.0) * 0.5).max(330.0);
+
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+
+            // --- LEFT HALF: FX1 (Color & Light) ---
+            ui.allocate_ui_with_layout(
+                Vec2::new(half_w, 48.0),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+
+                    draw_fx_route_block(ui, bus, 1, ACCENT_DECK_A);
+
+                    let hue_val = bus.get(param::MASTER_FX_HUE);
+                    let hue_deg = (hue_val * 360.0).round() as u32 % 360;
+                    draw_fx_knob(
+                        ui,
+                        "HUE",
+                        param::MASTER_FX_HUE,
+                        0.0,
+                        FxKnobSweep::Full360Wrap,
+                        FxKnobArcMode::CyclicFromNoon,
+                        ACCENT_DECK_A,
+                        &format!("{hue_deg:>3}°"),
+                        "Hue Shift (0°-359°, chroma-preserving HSV rotation, full continuous 360° spin)",
+                        bus,
+                        soft_takeover,
+                        shift_held,
+                    );
+
+                    let col_val = bus.get(param::MASTER_FX_COLORIZE);
+                    let col_pct = (col_val * 100.0).round() as u32;
+                    draw_fx_knob(
+                        ui,
+                        "COL",
+                        param::MASTER_FX_COLORIZE,
+                        0.0,
+                        FxKnobSweep::Wide315,
+                        FxKnobArcMode::Unipolar,
+                        ACCENT_DECK_A,
+                        &format!("{col_pct:>3}%"),
+                        "Colorize (0%-100% blacklight duotone anchored on Hue; #000000 shadows stay black)",
+                        bus,
+                        soft_takeover,
+                        shift_held,
+                    );
+
+                    let vib_val = bus.get(param::MASTER_FX_VIBRANCE);
+                    let vib_pct = ((vib_val - 0.5) * 200.0).round() as i32;
+                    draw_fx_knob(
+                        ui,
+                        "VIB",
+                        param::MASTER_FX_VIBRANCE,
+                        0.5,
+                        FxKnobSweep::Wide315,
+                        FxKnobArcMode::Bipolar,
+                        ACCENT_DECK_A,
+                        &format!("{vib_pct:+4}%"),
+                        "Vibrance / Black Crush (-100% dark mono | 0% neutral | +100% vivid + black-level crush)",
+                        bus,
+                        soft_takeover,
+                        shift_held,
+                    );
+
+                    // INV [X] + BLK ON/OFF stack
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(66.0, 48.0),
+                        Layout::top_down(Align::Center),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.y = 4.0;
+                            let inv_on = bus.get_bool(param::MASTER_FX_INVERT);
+                            let inv_lbl = format!("INV [{hint_invert}]");
+                            let inv_btn = if inv_on {
+                                egui::Button::new(
+                                    RichText::new(inv_lbl)
+                                        .font(FontId::monospace(10.5))
+                                        .strong()
+                                        .color(Color32::WHITE),
+                                )
+                                .fill(color_invert)
+                                .min_size(Vec2::new(64.0, 22.0))
+                            } else {
+                                egui::Button::new(
+                                    RichText::new(inv_lbl)
+                                        .font(FontId::monospace(10.5))
+                                        .color(TEXT_PRIMARY),
+                                )
+                                .min_size(Vec2::new(64.0, 22.0))
+                            };
+                            if ui
+                                .add(inv_btn)
+                                .on_hover_text(format!(
+                                    "Color Invert. Click to latch, or hold [{hint_invert}] for momentary."
+                                ))
+                                .clicked()
+                            {
+                                bus.toggle(param::MASTER_FX_INVERT);
+                            }
+
+                            let dark_on = bus.get_bool(param::MASTER_FX_INVERT_DARK);
+                            let dark_btn = if dark_on {
+                                egui::Button::new(
+                                    RichText::new("BLK ON")
+                                        .font(FontId::monospace(9.5))
+                                        .strong()
+                                        .color(Color32::BLACK),
+                                )
+                                .fill(ACCENT_DECK_A)
+                                .min_size(Vec2::new(64.0, 18.0))
+                            } else {
+                                egui::Button::new(
+                                    RichText::new("BLK OFF")
+                                        .font(FontId::monospace(9.5))
+                                        .color(TEXT_MUTED),
+                                )
+                                .min_size(Vec2::new(64.0, 18.0))
+                            };
+                            if ui
+                                .add(dark_btn)
+                                .on_hover_text(
+                                    "Black-Safe Invert: ON keeps #000000 void dark while inverting visible shapes; OFF = classic full negative.",
+                                )
+                                .clicked()
+                            {
+                                bus.toggle(param::MASTER_FX_INVERT_DARK);
+                            }
+                        },
+                    );
+                },
             );
-        draw_slider_pickup_overlay(ui, &hue_resp, soft_takeover, param::MASTER_FX_HUE, hue, 0.0, 1.0);
-        if slider_double_clicked(ui, &hue_resp) {
-            bus.set(param::MASTER_FX_HUE, 0.0);
-        } else if hue_resp.changed() {
-            bus.set(param::MASTER_FX_HUE, hue);
-        }
 
-        let mut kaleid = bus.get(param::MASTER_FX_KALEIDOSCOPE);
-        let kaleid_active = kaleid >= 0.05;
-        let kaleid_mode = if kaleid < 0.05 {
-            "Off"
-        } else if kaleid < 0.28 {
-            "Mirror 2x"
-        } else if kaleid < 0.55 {
-            "4-way"
-        } else if kaleid < 0.82 {
-            "6-way"
-        } else {
-            "8-way"
-        };
-        let kaleid_btn = if kaleid_active {
-            egui::Button::new(
-                RichText::new(format!("Kaleid [{hint_kaleid}]"))
-                    .font(FontId::monospace(12.0))
-                    .strong()
-                    .color(Color32::BLACK),
-            )
-            .fill(ACCENT_DECK_A)
-        } else {
-            egui::Button::new(
-                RichText::new(format!("Kaleid [{hint_kaleid}]"))
-                    .font(FontId::monospace(12.0))
-                    .color(TEXT_PRIMARY),
-            )
-        };
-        if ui
-            .add(kaleid_btn)
-            .on_hover_text(format!(
-                "Mirror / Kaleidoscope ({kaleid_mode}). Click to latch 6-way, or hold [{hint_kaleid}] for momentary."
-            ))
-            .clicked()
-        {
-            bus.set(
-                param::MASTER_FX_KALEIDOSCOPE,
-                if kaleid_active { 0.0 } else { 0.67 },
+            ui.separator();
+
+            // --- RIGHT HALF: FX2 (Optics & Trails — exact 3-knob + 1-button symmetry) ---
+            ui.allocate_ui_with_layout(
+                Vec2::new(half_w, 48.0),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+
+                    draw_fx_route_block(ui, bus, 2, ACCENT_DECK_B);
+
+                    let trl_val = bus.get(param::MASTER_FX_TRAILS);
+                    let trl_pct = (trl_val * 100.0).round() as u32;
+                    draw_fx_knob(
+                        ui,
+                        "TRL",
+                        param::MASTER_FX_TRAILS,
+                        0.0,
+                        FxKnobSweep::Wide315,
+                        FxKnobArcMode::Unipolar,
+                        ACCENT_DECK_B,
+                        &format!("{trl_pct:>3}%"),
+                        "Feedback Trails (0%-100%, smooth decaying ghost trails over #000000)",
+                        bus,
+                        soft_takeover,
+                        shift_held,
+                    );
+
+                    let rgb_val = bus.get(param::MASTER_FX_RGB_PRISM);
+                    let rgb_pct = (rgb_val * 100.0).round() as u32;
+                    draw_fx_knob(
+                        ui,
+                        "RGB",
+                        param::MASTER_FX_RGB_PRISM,
+                        0.0,
+                        FxKnobSweep::Wide315,
+                        FxKnobArcMode::Unipolar,
+                        ACCENT_DECK_B,
+                        &format!("{rgb_pct:>3}%"),
+                        "RGB Prism (0%-100% radial chromatic aberration outward from screen center)",
+                        bus,
+                        soft_takeover,
+                        shift_held,
+                    );
+
+                    let edg_val = bus.get(param::MASTER_FX_EDGE);
+                    let edg_pct = (edg_val * 100.0).round() as u32;
+                    draw_fx_knob(
+                        ui,
+                        "EDG",
+                        param::MASTER_FX_EDGE,
+                        0.0,
+                        FxKnobSweep::Wide315,
+                        FxKnobArcMode::Unipolar,
+                        ACCENT_DECK_B,
+                        &format!("{edg_pct:>3}%"),
+                        "Blacklight Edge (0%-100% glowing color contour detection over #000000)",
+                        bus,
+                        soft_takeover,
+                        shift_held,
+                    );
+
+                    // HIT [Z] + MODE HLD/LAT stack
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(66.0, 48.0),
+                        Layout::top_down(Align::Center),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.y = 4.0;
+                            let hit_on = bus.get_bool(param::MASTER_FX_HIT);
+                            let hit_latch = bus.get_bool(param::MASTER_FX_HIT_LATCH);
+                            let hit_lbl = format!("HIT [{hint_hit}]");
+                            let hit_btn = if hit_on {
+                                egui::Button::new(
+                                    RichText::new(hit_lbl)
+                                        .font(FontId::monospace(10.5))
+                                        .strong()
+                                        .color(Color32::BLACK),
+                                )
+                                .fill(ACCENT_DECK_B)
+                                .min_size(Vec2::new(64.0, 22.0))
+                            } else {
+                                egui::Button::new(
+                                    RichText::new(hit_lbl)
+                                        .font(FontId::monospace(10.5))
+                                        .color(TEXT_PRIMARY),
+                                )
+                                .min_size(Vec2::new(64.0, 22.0))
+                            };
+                            let hit_resp = ui.add(hit_btn).on_hover_text(format!(
+                                "Glitch Slice + Prism Burst (dark-safe, zero white flash). Hold [{hint_hit}], or click ({}).",
+                                if hit_latch { "latch mode" } else { "hold mode" }
+                            ));
+                            if hit_latch {
+                                interact.fx_hit_mouse_held = false;
+                                if hit_resp.clicked() {
+                                    bus.toggle(param::MASTER_FX_HIT);
+                                }
+                            } else if hit_resp.is_pointer_button_down_on() {
+                                interact.fx_hit_mouse_held = true;
+                                bus.set(param::MASTER_FX_HIT, 1.0);
+                            } else if interact.fx_hit_mouse_held {
+                                interact.fx_hit_mouse_held = false;
+                                bus.set(param::MASTER_FX_HIT, 0.0);
+                            }
+
+                            let mode_lbl = if hit_latch { "MODE LAT" } else { "MODE HLD" };
+                            let mode_btn = if hit_latch {
+                                egui::Button::new(
+                                    RichText::new(mode_lbl)
+                                        .font(FontId::monospace(9.5))
+                                        .strong()
+                                        .color(Color32::BLACK),
+                                )
+                                .fill(ACCENT_DECK_B)
+                                .min_size(Vec2::new(64.0, 18.0))
+                            } else {
+                                egui::Button::new(
+                                    RichText::new(mode_lbl)
+                                        .font(FontId::monospace(9.5))
+                                        .color(TEXT_MUTED),
+                                )
+                                .min_size(Vec2::new(64.0, 18.0))
+                            };
+                            if ui
+                                .add(mode_btn)
+                                .on_hover_text(
+                                    "Switch HIT button click behavior: HLD (momentary while held) vs LAT (click to latch).",
+                                )
+                                .clicked()
+                            {
+                                bus.toggle(param::MASTER_FX_HIT_LATCH);
+                                bus.set(param::MASTER_FX_HIT, 0.0);
+                                interact.fx_hit_mouse_held = false;
+                            }
+                        },
+                    );
+                },
             );
-            kaleid = bus.get(param::MASTER_FX_KALEIDOSCOPE);
-        }
-        ui.spacing_mut().slider_width = 58.0;
-        let kaleid_resp = ui
-            .add(egui::Slider::new(&mut kaleid, 0.0..=1.0).show_value(false))
-            .on_hover_text(format!(
-                "Kaleidoscope symmetry: {kaleid_mode} (Off -> Mirror -> 4x -> 6x -> 8x).\nDouble-click slider to turn Off."
-            ));
-        draw_slider_pickup_overlay(
-            ui,
-            &kaleid_resp,
-            soft_takeover,
-            param::MASTER_FX_KALEIDOSCOPE,
-            kaleid,
-            0.0,
-            1.0,
-        );
-        if slider_double_clicked(ui, &kaleid_resp) {
-            bus.set(param::MASTER_FX_KALEIDOSCOPE, 0.0);
-        } else if kaleid_resp.changed() {
-            bus.set(param::MASTER_FX_KALEIDOSCOPE, kaleid);
-        }
 
-        let invert_on = bus.get_bool(param::MASTER_FX_INVERT);
-        let invert_btn = if invert_on {
-            egui::Button::new(
-                RichText::new(format!("Invert [{hint_invert}]"))
-                    .font(FontId::monospace(12.0))
-                    .strong()
-                    .color(Color32::WHITE),
-            )
-            .fill(Color32::from_rgb(220, 0, 180))
-        } else {
-            egui::Button::new(
-                RichText::new(format!("Invert [{hint_invert}]"))
-                    .font(FontId::monospace(12.0))
-                    .color(TEXT_PRIMARY),
-            )
-        };
-        if ui
-            .add(invert_btn)
-            .on_hover_text(format!(
-                "Instant Color Invert. Click to latch, or hold [{hint_invert}] for a momentary flash."
-            ))
-            .clicked()
-        {
-            bus.toggle(param::MASTER_FX_INVERT);
-        }
-
-        ui.separator();
-
-        // --- FX2: Performance & Punch ---
-        ui.label(
-            RichText::new("FX2")
-                .font(FontId::monospace(12.5))
-                .strong()
-                .color(if fx2_routed { ACCENT_DECK_B } else { TEXT_MUTED }),
-        )
-        .on_hover_text("FX Unit 2 (Performance & Punch): assign to Deck A, Deck B, or Master");
-        draw_fx_route_pills(ui, bus, 2);
-
-        let strobe_on = bus.get_bool(param::MASTER_FX_STROBE);
-        let strobe_rate_desc = match beat_bpm {
-            Some(bpm) => format!("synced to {bpm:.1} BPM (16th notes)"),
-            None => "12 Hz (tap BPM with [T] to sync)".to_string(),
-        };
-        let strobe_btn = if strobe_on {
-            egui::Button::new(
-                RichText::new(format!("Strobe [{hint_strobe}]"))
-                    .font(FontId::monospace(12.0))
-                    .strong()
-                    .color(Color32::BLACK),
-            )
-            .fill(COLOR_WARN)
-        } else {
-            egui::Button::new(
-                RichText::new(format!("Strobe [{hint_strobe}]"))
-                    .font(FontId::monospace(12.0))
-                    .color(TEXT_PRIMARY),
-            )
-        };
-        if ui
-            .add(strobe_btn)
-            .on_hover_text(format!(
-                "Live Strobe ({strobe_rate_desc}). Hold [{hint_strobe}] for momentary burst, or click to latch."
-            ))
-            .clicked()
-        {
-            bus.toggle(param::MASTER_FX_STROBE);
-        }
-
-        let freeze_on = bus.get_bool(param::MASTER_FX_FREEZE);
-        let freeze_btn = if freeze_on {
-            egui::Button::new(
-                RichText::new(format!("Freeze [{hint_freeze}]"))
-                    .font(FontId::monospace(12.0))
-                    .strong()
-                    .color(Color32::BLACK),
-            )
-            .fill(ACCENT_DECK_A)
-        } else {
-            egui::Button::new(
-                RichText::new(format!("Freeze [{hint_freeze}]"))
-                    .font(FontId::monospace(12.0))
-                    .color(TEXT_PRIMARY),
-            )
-        };
-        if ui
-            .add(freeze_btn)
-            .on_hover_text(format!(
-                "Frame Freeze: holds the clean Deck A/B frame while FX1, Strobe, and Blackout stay live.\nHold [{hint_freeze}] for momentary freeze, or click to latch."
-            ))
-            .clicked()
-        {
-            bus.toggle(param::MASTER_FX_FREEZE);
-        }
-
-        let zoom_on = bus.get_bool(param::MASTER_FX_ZOOM_PUNCH);
-        let zoom_btn = if zoom_on {
-            egui::Button::new(
-                RichText::new("Beat Zoom: ON")
-                    .font(FontId::monospace(12.0))
-                    .strong()
-                    .color(Color32::BLACK),
-            )
-            .fill(COLOR_OK)
-        } else {
-            egui::Button::new(
-                RichText::new("Beat Zoom: OFF")
-                    .font(FontId::monospace(12.0))
-                    .color(TEXT_MUTED),
-            )
-        };
-        if ui
-            .add(zoom_btn)
-            .on_hover_text(
-                "Beat Zoom-Punch: adds a crisp GPU center zoom kick whenever you press Beat [Space] or Auto-Pulse fires.",
-            )
-            .clicked()
-        {
-            bus.toggle(param::MASTER_FX_ZOOM_PUNCH);
-        }
-
-        // Right-aligned one-click Reset FX button.
-        let any_fx_active = bus.get(param::MASTER_FX_HUE) > 0.01
-            || bus.get(param::MASTER_FX_KALEIDOSCOPE) > 0.01
-            || bus.get_bool(param::MASTER_FX_INVERT)
-            || bus.get_bool(param::MASTER_FX_STROBE)
-            || bus.get_bool(param::MASTER_FX_FREEZE);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let reset_btn = if any_fx_active {
-                egui::Button::new(
-                    RichText::new("Reset FX")
-                        .font(FontId::monospace(12.0))
-                        .strong()
-                        .color(Color32::BLACK),
-                )
-                .fill(COLOR_WARN)
-            } else {
-                egui::Button::new(
-                    RichText::new("Reset FX")
-                        .font(FontId::monospace(12.0))
-                        .color(TEXT_MUTED),
-                )
-            };
-            if ui
-                .add(reset_btn)
-                .on_hover_text("Turn off Hue, Kaleidoscope, Invert, Strobe, and Freeze immediately")
-                .clicked()
-            {
-                bus.set(param::MASTER_FX_HUE, 0.0);
-                bus.set(param::MASTER_FX_KALEIDOSCOPE, 0.0);
-                bus.set(param::MASTER_FX_INVERT, 0.0);
-                bus.set(param::MASTER_FX_STROBE, 0.0);
-                bus.set(param::MASTER_FX_FREEZE, 0.0);
-            }
+            // Right-aligned compact RESET FX button.
+            let hue_now = bus.get(param::MASTER_FX_HUE);
+            let any_fx_active = (hue_now > 0.004 && hue_now < 0.996)
+                || bus.get(param::MASTER_FX_COLORIZE) > 0.01
+                || (bus.get(param::MASTER_FX_VIBRANCE) - 0.5).abs() > 0.015
+                || bus.get_bool(param::MASTER_FX_INVERT)
+                || bus.get(param::MASTER_FX_TRAILS) > 0.01
+                || bus.get(param::MASTER_FX_RGB_PRISM) > 0.01
+                || bus.get(param::MASTER_FX_EDGE) > 0.01
+                || bus.get_bool(param::MASTER_FX_HIT);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let reset_btn = if any_fx_active {
+                    egui::Button::new(
+                        RichText::new("RESET")
+                            .font(FontId::monospace(10.5))
+                            .strong()
+                            .color(Color32::BLACK),
+                    )
+                    .fill(COLOR_WARN)
+                    .min_size(Vec2::new(56.0, 28.0))
+                } else {
+                    egui::Button::new(
+                        RichText::new("RESET")
+                            .font(FontId::monospace(10.5))
+                            .color(TEXT_MUTED),
+                    )
+                    .min_size(Vec2::new(56.0, 28.0))
+                };
+                if ui
+                    .add(reset_btn)
+                    .on_hover_text("Reset all FX1 and FX2 knobs & buttons to neutral/off immediately")
+                    .clicked()
+                {
+                    bus.set(param::MASTER_FX_HUE, 0.0);
+                    bus.set(param::MASTER_FX_COLORIZE, 0.0);
+                    bus.set(param::MASTER_FX_VIBRANCE, 0.5);
+                    bus.set(param::MASTER_FX_INVERT, 0.0);
+                    bus.set(param::MASTER_FX_TRAILS, 0.0);
+                    bus.set(param::MASTER_FX_RGB_PRISM, 0.0);
+                    bus.set(param::MASTER_FX_EDGE, 0.0);
+                    bus.set(param::MASTER_FX_HIT, 0.0);
+                    interact.fx_hit_mouse_held = false;
+                }
+            });
         });
+
+        // --- Row 2 (16 pt): Compact single-line live numeric readout directly underneath ---
+        let hue_deg = (bus.get(param::MASTER_FX_HUE) * 360.0).round() as u32 % 360;
+        let col_pct = (bus.get(param::MASTER_FX_COLORIZE) * 100.0).round() as u32;
+        let vib_pct = ((bus.get(param::MASTER_FX_VIBRANCE) - 0.5) * 200.0).round() as i32;
+        let inv_on = bus.get_bool(param::MASTER_FX_INVERT);
+        let dark_on = bus.get_bool(param::MASTER_FX_INVERT_DARK);
+        let trl_pct = (bus.get(param::MASTER_FX_TRAILS) * 100.0).round() as u32;
+        let rgb_pct = (bus.get(param::MASTER_FX_RGB_PRISM) * 100.0).round() as u32;
+        let edg_pct = (bus.get(param::MASTER_FX_EDGE) * 100.0).round() as u32;
+        let hit_on = bus.get_bool(param::MASTER_FX_HIT);
+
+        let fx1_r = format_fx_route_summary(fx1_a, fx1_b, fx1_m);
+        let fx2_r = format_fx_route_summary(fx2_a, fx2_b, fx2_m);
+        let inv_txt = match (inv_on, dark_on) {
+            (true, true) => "INV ON(BLK)",
+            (true, false) => "INV ON(NEG)",
+            (false, true) => "INV OFF(BLK)",
+            (false, false) => "INV OFF(NEG)",
+        };
+        let hit_txt = if hit_on { "HIT ON" } else { "HIT OFF" };
+
+        Frame::new()
+            .fill(BG_CARD)
+            .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+            .corner_radius(CornerRadius::ZERO)
+            .inner_margin(Margin::symmetric(8, 1))
+            .show(ui, |ui| {
+                ui.set_width((avail_w - 18.0).max(600.0));
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 9.0;
+                    ui.label(
+                        RichText::new(format!("FX1[{fx1_r}]"))
+                            .font(FontId::monospace(10.5))
+                            .color(if fx1_a || fx1_b || fx1_m {
+                                ACCENT_DECK_A
+                            } else {
+                                TEXT_MUTED
+                            }),
+                    );
+                    ui.label(
+                        RichText::new(format!("HUE {hue_deg:>3}°"))
+                            .font(FontId::monospace(10.5))
+                            .color(if hue_deg > 0 { ACCENT_DECK_A } else { TEXT_SECONDARY }),
+                    );
+                    ui.label(
+                        RichText::new(format!("COL {col_pct:>3}%"))
+                            .font(FontId::monospace(10.5))
+                            .color(if col_pct > 0 { ACCENT_DECK_A } else { TEXT_SECONDARY }),
+                    );
+                    ui.label(
+                        RichText::new(format!("VIB {vib_pct:+4}%"))
+                            .font(FontId::monospace(10.5))
+                            .color(if vib_pct != 0 { ACCENT_DECK_A } else { TEXT_SECONDARY }),
+                    );
+                    ui.label(
+                        RichText::new(inv_txt)
+                            .font(FontId::monospace(10.5))
+                            .color(if inv_on { color_invert } else { TEXT_MUTED }),
+                    );
+
+                    ui.separator();
+
+                    ui.label(
+                        RichText::new(format!("FX2[{fx2_r}]"))
+                            .font(FontId::monospace(10.5))
+                            .color(if fx2_a || fx2_b || fx2_m {
+                                ACCENT_DECK_B
+                            } else {
+                                TEXT_MUTED
+                            }),
+                    );
+                    ui.label(
+                        RichText::new(format!("TRL {trl_pct:>3}%"))
+                            .font(FontId::monospace(10.5))
+                            .color(if trl_pct > 0 { ACCENT_DECK_B } else { TEXT_SECONDARY }),
+                    );
+                    ui.label(
+                        RichText::new(format!("RGB {rgb_pct:>3}%"))
+                            .font(FontId::monospace(10.5))
+                            .color(if rgb_pct > 0 { ACCENT_DECK_B } else { TEXT_SECONDARY }),
+                    );
+                    ui.label(
+                        RichText::new(format!("EDG {edg_pct:>3}%"))
+                            .font(FontId::monospace(10.5))
+                            .color(if edg_pct > 0 { ACCENT_DECK_B } else { TEXT_SECONDARY }),
+                    );
+                    ui.label(
+                        RichText::new(hit_txt)
+                            .font(FontId::monospace(10.5))
+                            .color(if hit_on { ACCENT_DECK_B } else { TEXT_MUTED }),
+                    );
+                });
+            });
     });
 }
 
@@ -6311,6 +6724,24 @@ mod tests {
         assert_eq!(interact.drop_actions.len(), 1);
         assert!(interact.drop_actions[0].is_deck_a);
         assert_eq!(interact.drop_actions[0].rel_path, "library/test.milk");
+    }
+
+    #[test]
+    fn stage6b_fx_knobs_wrap_360_and_clamp_315_cleanly() {
+        // Hue wraps seamlessly past 360° and below 0°.
+        let wrapped_up = apply_fx_knob_drag(0.95, -30.0, false, FxKnobSweep::Full360Wrap);
+        assert!((wrapped_up - 0.15).abs() < 1e-4, "expected wrap to ~0.15, got {wrapped_up}");
+        let wrapped_dn = apply_fx_knob_drag(0.05, 30.0, false, FxKnobSweep::Full360Wrap);
+        assert!((wrapped_dn - 0.85).abs() < 1e-4, "expected wrap to ~0.85, got {wrapped_dn}");
+
+        // Wide 315° sweep clamps cleanly at 0.0 and 1.0.
+        assert_eq!(apply_fx_knob_drag(0.95, -50.0, false, FxKnobSweep::Wide315), 1.0);
+        assert_eq!(apply_fx_knob_drag(0.05, 50.0, false, FxKnobSweep::Wide315), 0.0);
+
+        // Noon angle is -PI/2 for both bipolar center (0.5) and cyclic 0°.
+        let noon = -std::f32::consts::FRAC_PI_2;
+        assert!((fx_knob_norm_to_angle_rad(0.5, FxKnobSweep::Wide315) - noon).abs() < 1e-5);
+        assert!((fx_knob_norm_to_angle_rad(0.0, FxKnobSweep::Full360Wrap) - noon).abs() < 1e-5);
     }
 }
 

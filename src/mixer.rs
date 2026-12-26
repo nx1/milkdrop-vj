@@ -1,20 +1,25 @@
 //! GPU Mixer FBO, 5 Blend Modes, Smooth Emergency Blackout, and Two Live GPU Effect Racks
-//! (Milestone 2 Stage `2A-2` + Milestone 3 Stage `3C`).
+//! (Milestone 2 Stage `2A-2`, Milestone 3 Stage `3C`, redesigned in Stage `6B`).
 //!
 //! Renders Deck A's and Deck B's shared `GL_TEXTURE_2D` outputs through a single OpenGL 3.3 Core
 //! fragment shader into an off-screen `master_texture` (attached to `master_fbo`).
 //!
-//! Two Live GPU Effect Racks applied cleanly in the same zero-allocation pass:
-//! - **FX1 (Color & Geometry):**
-//!   - **Hue Shift (`0.0..=1.0` -> `0..360°`):** YIQ-space hue rotation (preserves luminance!).
-//!   - **Mirror / Kaleidoscope (`0.0..=1.0`):** Polar coordinate symmetry folding (2x Mirror -> 8x Kaleid).
-//!   - **Invert (`0.0..=1.0`):** Instant photo-negative color inversion.
-//! - **FX2 (Performance & Punch):**
-//!   - **Strobe (`0.0..=1.0`):** Crisp beat-synced (or 12 Hz default) strobe flash.
-//!   - **Freeze (`bool`):** Captures the live Deck A/B blend into a dedicated `freeze_texture` on the
-//!     rising edge so FX1/Strobe/Blackout can still be performed live on top of the frozen frame!
-//!   - **Beat Zoom-Punch (`0.0..=1.0`):** Subtle center-anchored zoom kick synchronized with `Space` /
-//!     Tap Tempo Auto-Pulse so even audio-insensitive MilkDrop presets hit hard on the beat.
+//! Two Live GPU Effect Racks applied cleanly in the same zero-allocation pass (each independently
+//! routable to any combination of Deck A, Deck B, and Master):
+//! - **FX1 (Color & Light):**
+//!   - **Hue Shift (`0.0..=1.0` -> `0..360°`):** Chroma-preserving HSV hue rotation (continuous wrap).
+//!   - **Colorize (`0.0..=1.0`):** Blacklight duotone anchored on `Hue`, keeping `#000000` shadows black.
+//!   - **Vibrance / Black Crush (`0.0..=1.0`, `0.5` neutral):** Left desaturates to dark monochrome;
+//!     right boosts vibrance and crushes murky grey backgrounds down to pure `#000000`.
+//!   - **Invert (`0.0..=1.0`) + Black-Safe (`BLK ON/OFF`):** Keeps `#000000` void dark when `BLK ON`,
+//!     or classic full negative (`1 - rgb`) when `BLK OFF`.
+//! - **FX2 (Optics & Trails):**
+//!   - **Feedback Trails (`0.0..=1.0`):** Smooth decaying trails reusing the 3 dedicated per-target
+//!     history FBOs (`trail_a`, `trail_b`, `trail_master`), with safe hybrid decay to exact black.
+//!   - **RGB Prism (`0.0..=1.0`):** Radial chromatic aberration outward from screen center.
+//!   - **Blacklight Edge (`0.0..=1.0`):** Glowing color contour detection over pure `#000000`.
+//!   - **Glitch Slice Hit (`0.0..=1.0`):** Dark-safe horizontal scan-slice displacement + prism burst
+//!     (zero white flashes).
 
 use std::sync::Arc;
 
@@ -190,20 +195,48 @@ pub fn blend_decks_cpu(
 }
 
 /// Live parameters for the two GPU Effect Racks (`FX1` + `FX2`) passed into `GpuMixer::render()`.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 pub struct MasterFxParams {
-    /// Hue rotation (`0.0..=1.0` -> `0..360°`).
+    // FX1 — Color & Light
+    /// Continuous chroma-preserving hue rotation (`0.0..=1.0` -> `0..360°`).
     pub hue_shift: f32,
-    /// Mirror / Kaleidoscope amount (`0.0` = off, `> 0.0` = 2x..8x radial symmetry).
-    pub kaleidoscope: f32,
+    /// Blacklight duotone colorize blend (`0.0..=1.0`), anchored on `hue_shift`.
+    pub colorize: f32,
+    /// Bipolar Vibrance / Black Crush (`0.0..=1.0`, `0.5` = neutral unity).
+    pub vibrance: f32,
     /// Color inversion blend (`0.0..=1.0`).
     pub invert: f32,
-    /// Instant strobe flash state (`0.0` = off, `0.0..=1.0` flash intensity, or negative for black gate).
-    pub strobe_flash: f32,
-    /// True while Frame Freeze is active (freezes target frame while FX1/Strobe/Blackout stay live).
-    pub freeze: bool,
-    /// Instant center zoom-punch amount (`0.0..=1.0`, driven by Beat Pulse flash).
-    pub zoom_punch: f32,
+    /// When `true` (`BLK ON`), keeps `#000000` void dark while inverting visible structures.
+    pub invert_dark_safe: bool,
+
+    // FX2 — Optics & Trails
+    /// Feedback trails amount (`0.0..=1.0`, safe hybrid decay to exact black).
+    pub trails: f32,
+    /// Radial RGB chromatic aberration from screen center (`0.0..=1.0`).
+    pub rgb_prism: f32,
+    /// Blacklight glowing edge contour detection over `#000000` (`0.0..=1.0`).
+    pub edge: f32,
+    /// Dark-safe Glitch Slice + Prism Burst punch (`0.0..=1.0`).
+    pub hit: f32,
+    /// Elapsed monotonic seconds used to animate Glitch Slice scan bands.
+    pub time_secs: f32,
+}
+
+impl Default for MasterFxParams {
+    fn default() -> Self {
+        Self {
+            hue_shift: 0.0,
+            colorize: 0.0,
+            vibrance: 0.5,
+            invert: 0.0,
+            invert_dark_safe: true,
+            trails: 0.0,
+            rgb_prism: 0.0,
+            edge: 0.0,
+            hit: 0.0,
+            time_secs: 0.0,
+        }
+    }
 }
 
 impl MasterFxParams {
@@ -211,16 +244,24 @@ impl MasterFxParams {
     pub fn filter_for_target(self, fx1_active: bool, fx2_active: bool) -> Self {
         Self {
             hue_shift: if fx1_active { self.hue_shift } else { 0.0 },
-            kaleidoscope: if fx1_active { self.kaleidoscope } else { 0.0 },
+            colorize: if fx1_active { self.colorize } else { 0.0 },
+            vibrance: if fx1_active { self.vibrance } else { 0.5 },
             invert: if fx1_active { self.invert } else { 0.0 },
-            strobe_flash: if fx2_active { self.strobe_flash } else { 0.0 },
-            freeze: if fx2_active { self.freeze } else { false },
-            zoom_punch: if fx2_active { self.zoom_punch } else { 0.0 },
+            invert_dark_safe: if fx1_active {
+                self.invert_dark_safe
+            } else {
+                true
+            },
+            trails: if fx2_active { self.trails } else { 0.0 },
+            rgb_prism: if fx2_active { self.rgb_prism } else { 0.0 },
+            edge: if fx2_active { self.edge } else { 0.0 },
+            hit: if fx2_active { self.hit } else { 0.0 },
+            time_secs: self.time_secs,
         }
     }
 }
 
-/// Traktor-style routing targets for a single GPU Effect Unit (`A`, `B`, or `Master`).
+/// Independent routing targets for a single GPU Effect Unit (`A`, `B`, and/or `Master` simultaneously).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FxUnitRoute {
     pub deck_a: bool,
@@ -238,30 +279,11 @@ impl Default for FxUnitRoute {
     }
 }
 
-/// Complete live routing state for FX Unit 1 (Color/Geo) and FX Unit 2 (Performance/Punch).
+/// Complete live routing state for FX Unit 1 (Color & Light) and FX Unit 2 (Optics & Trails).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FxRoutingState {
     pub fx1: FxUnitRoute,
     pub fx2: FxUnitRoute,
-}
-
-/// Computes the instantaneous strobe flash value (`+1.0` bright flash / `-0.75` dark gate)
-/// synced to `bpm` (16th-note pulse) or `12 Hz` when no Tap Tempo BPM is set.
-pub fn compute_strobe_flash(strobe_amount: f32, elapsed_secs: f64, bpm: Option<f64>) -> f32 {
-    let amt = strobe_amount.clamp(0.0, 1.0);
-    if amt < 0.05 {
-        return 0.0;
-    }
-    // 4 flashes per beat (16th notes) when BPM is tapped, else 12 Hz classic club strobe.
-    let hz = bpm
-        .map(|b| (b / 60.0 * 4.0).clamp(4.0, 18.0))
-        .unwrap_or(12.0);
-    let phase = (elapsed_secs * hz).fract();
-    if phase < 0.35 {
-        amt
-    } else {
-        -0.85 * amt
-    }
 }
 
 /// Duration (in seconds) for the smooth Emergency Blackout fade-to-black and fade-in.
@@ -297,56 +319,48 @@ out vec4 f_color;
 
 uniform sampler2D u_tex_a;
 uniform sampler2D u_tex_b;
-uniform sampler2D u_tex_freeze;
+uniform sampler2D u_tex_trail;
 uniform float u_level_a;
 uniform float u_level_b;
 uniform int u_blend_mode;
 uniform float u_blackout_alpha;
+uniform vec2 u_texel_size;
 
-// Stage 3C Two GPU Effect Racks uniforms
-uniform float u_hue_shift;     // 0.0..1.0 -> 0..2*PI radians
-uniform float u_kaleidoscope;  // 0.0 = off; >0.0 = 2..8 radial symmetry segments
-uniform float u_invert;        // 0.0..1.0
-uniform float u_strobe_flash;  // >0 white flash, <0 black gate, 0 off
-uniform int u_freeze_active;   // 1 = sample frozen frame instead of live Deck A/B blend
-uniform float u_zoom_punch;    // 0.0..1.0 subtle center zoom on beat hit
+// Stage 6B FX1 (Color & Light) uniforms
+uniform float u_hue_shift;        // 0.0..1.0 -> 0..360 deg continuous wrap
+uniform float u_colorize;         // 0.0..1.0 -> blacklight duotone anchored on Hue
+uniform float u_vibrance;         // 0.0..1.0 -> 0.5 neutral; <0.5 dark mono; >0.5 vivid + black crush
+uniform float u_invert;           // 0.0..1.0
+uniform int u_invert_dark_safe;   // 1 = keep #000000 void dark; 0 = classic 1 - rgb
 
-const float PI = 3.14159265359;
-const float TAU = 6.28318530718;
+// Stage 6B FX2 (Optics & Trails) uniforms
+uniform float u_trails;           // 0.0..1.0 feedback trails intensity
+uniform int u_trail_active;       // 1 = previous trail frame is valid
+uniform float u_rgb_prism;        // 0.0..1.0 radial chromatic aberration
+uniform float u_edge;             // 0.0..1.0 blacklight edge contour detection
+uniform float u_hit;              // 0.0..1.0 dark-safe Glitch Slice + Prism Burst
+uniform float u_time_secs;        // elapsed seconds for Glitch Slice bands
 
-// Luminance-preserving YIQ hue rotation (smooth 360-degree wrap with zero RGB banding).
-vec3 rotate_hue(vec3 c, float turns) {
-    float angle = turns * TAU;
-    float cosA = cos(angle);
-    float sinA = sin(angle);
-    vec3 k = vec3(0.57735026919); // 1 / sqrt(3)
-    return clamp(
-        c * cosA + cross(k, c) * sinA + k * dot(k, c) * (1.0 - cosA),
-        0.0,
-        1.0
-    );
+// Branchless RGB <-> HSV conversion (exact [0,1] chroma-preserving hue wrap, zero clipping).
+vec3 rgb2hsv(vec3 c) {
+    vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+    vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+    vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+    float d = q.x - min(q.w, q.y);
+    float e = 1.0e-10;
+    return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
 }
 
-// Mirror / Kaleidoscope UV folding around screen center.
-vec2 apply_kaleidoscope_uv(vec2 uv, float amount) {
-    if (amount <= 0.01) {
-        return uv;
-    }
-    vec2 p = uv - 0.5;
-    if (amount < 0.28) {
-        // Clean horizontal mirror mode at low slider values.
-        p.x = abs(p.x);
-        return clamp(p + 0.5, 0.0, 1.0);
-    }
-    // 4, 6, or 8 symmetric kaleidoscope wedges.
-    float segs = (amount < 0.55) ? 4.0 : ((amount < 0.82) ? 6.0 : 8.0);
-    float r = length(p);
-    float a = atan(p.y, p.x);
-    float sector = TAU / segs;
-    a = mod(a, sector);
-    a = abs(a - sector * 0.5);
-    vec2 folded = vec2(cos(a), sin(a)) * r + 0.5;
-    return clamp(folded, 0.0, 1.0);
+vec3 hsv2rgb(vec3 c) {
+    vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+
+float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 vec3 blend_decks(vec2 uv) {
@@ -382,35 +396,120 @@ vec3 blend_decks(vec2 uv) {
 }
 
 void main() {
-    // 1. Apply Beat Zoom-Punch + FX1 Kaleidoscope/Mirror UV transform.
     vec2 uv = v_uv;
-    if (u_zoom_punch > 0.001) {
-        float zoom = 1.0 - clamp(u_zoom_punch, 0.0, 1.0) * 0.08;
-        uv = (uv - 0.5) * zoom + 0.5;
+
+    // 1. FX2 Glitch Slice HIT UV displacement (dark-safe horizontal scan bands, zero white flash).
+    float hit_amt = clamp(u_hit, 0.0, 1.0);
+    if (hit_amt > 0.002) {
+        float tick = floor(u_time_secs * 15.0);
+        float coarse_band = floor(uv.y * 14.0);
+        float fine_band = floor(uv.y * 44.0);
+        float h1 = hash12(vec2(coarse_band, tick));
+        float h2 = hash12(vec2(fine_band + 71.0, tick * 1.7));
+        float slice_gate = step(0.42, h1);
+        float fine_gate = step(0.76, h2);
+        float shift_x = ((h1 - 0.5) * 0.11 * slice_gate + (h2 - 0.5) * 0.055 * fine_gate) * hit_amt;
+        uv.x = fract(uv.x + shift_x);
     }
-    uv = apply_kaleidoscope_uv(uv, u_kaleidoscope);
 
-    // 2. Sample either the frozen snapshot (FX2 Freeze) or live Deck A/B blend.
-    vec3 color = (u_freeze_active == 1)
-        ? texture(u_tex_freeze, uv).rgb
-        : blend_decks(uv);
+    // 2. Sample Deck A/B blend with optional FX2 RGB Prism radial aberration (+ HIT prism burst).
+    float prism_amt = clamp(u_rgb_prism, 0.0, 1.0) + hit_amt * 0.65;
+    vec3 color;
+    if (prism_amt > 0.002) {
+        vec2 radial = (uv - 0.5) * (prism_amt * 0.038);
+        vec2 hit_split = vec2(hit_amt * 0.011, 0.0);
+        vec2 off = radial + hit_split;
+        vec2 uv_r = clamp(uv + off, 0.0, 1.0);
+        vec2 uv_b = clamp(uv - off, 0.0, 1.0);
+        color = vec3(
+            blend_decks(uv_r).r,
+            blend_decks(uv).g,
+            blend_decks(uv_b).b
+        );
+    } else {
+        color = blend_decks(uv);
+    }
 
-    // 3. FX1 Color transforms: Hue Shift + Color Invert.
+    // 3. FX2 Blacklight Edge Detection (5-tap glowing contours over pure #000000).
+    float edge_amt = clamp(u_edge, 0.0, 1.0);
+    if (edge_amt > 0.002) {
+        vec2 dx = vec2(u_texel_size.x * 1.5, 0.0);
+        vec2 dy = vec2(0.0, u_texel_size.y * 1.5);
+        vec3 cL = blend_decks(clamp(uv - dx, 0.0, 1.0));
+        vec3 cR = blend_decks(clamp(uv + dx, 0.0, 1.0));
+        vec3 cD = blend_decks(clamp(uv - dy, 0.0, 1.0));
+        vec3 cU = blend_decks(clamp(uv + dy, 0.0, 1.0));
+        vec3 grad = abs(cR - cL) + abs(cU - cD);
+        // Preserve vivid neon hue along edges while keeping flat/black areas exact #000000.
+        vec3 edge_col = clamp(grad * 2.15, 0.0, 1.0);
+        float edge_luma = dot(edge_col, vec3(0.2126, 0.7152, 0.0722));
+        edge_col = clamp(mix(vec3(edge_luma), edge_col, 1.35), 0.0, 1.0);
+        color = mix(color, edge_col, edge_amt);
+    }
+
+    // 4. FX1 Hue Shift (chroma-preserving HSV rotation; exact no-op at 0/360 deg).
     if (u_hue_shift > 0.002 && u_hue_shift < 0.998) {
-        color = rotate_hue(color, u_hue_shift);
-    }
-    if (u_invert > 0.001) {
-        color = mix(color, 1.0 - color, clamp(u_invert, 0.0, 1.0));
-    }
-
-    // 4. FX2 Strobe flash / dark gate.
-    if (u_strobe_flash > 0.001) {
-        color = mix(color, vec3(1.0), clamp(u_strobe_flash * 0.85, 0.0, 0.92));
-    } else if (u_strobe_flash < -0.001) {
-        color *= clamp(1.0 + u_strobe_flash, 0.0, 1.0);
+        vec3 hsv = rgb2hsv(color);
+        hsv.x = fract(hsv.x + u_hue_shift);
+        color = hsv2rgb(hsv);
     }
 
-    // 5. Emergency Blackout always wins cleanly as the final stage.
+    // 5. FX1 Colorize (blacklight duotone anchored on Hue; pure #000000 shadows preserved).
+    float col_amt = clamp(u_colorize, 0.0, 1.0);
+    if (col_amt > 0.002) {
+        float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
+        float peak = max(color.r, max(color.g, color.b));
+        float shadow_gate = smoothstep(0.015, 0.10, peak);
+        float base_h = fract(u_hue_shift + 0.52); // Cyan-blue anchor at Hue=0, sweeps full wheel with Hue
+        vec3 mid_tint = hsv2rgb(vec3(base_h, 0.92, 0.90));
+        vec3 hi_tint = hsv2rgb(vec3(fract(base_h - 0.10), 0.68, 1.0));
+        vec3 duotone = mix(mid_tint * clamp(lum * 1.45, 0.0, 1.0), hi_tint * clamp(lum * 1.15, 0.0, 1.0), smoothstep(0.40, 0.92, lum));
+        color = mix(color, clamp(duotone * shadow_gate, 0.0, 1.0), col_amt);
+    }
+
+    // 6. FX1 Bipolar Vibrance & Black Crush (0.5 = exact neutral no-op).
+    float vib_signed = (clamp(u_vibrance, 0.0, 1.0) - 0.5) * 2.0;
+    if (abs(vib_signed) > 0.004) {
+        float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
+        if (vib_signed < 0.0) {
+            // Left of noon: desaturate cleanly toward dark monochrome.
+            color = mix(color, vec3(lum), -vib_signed);
+        } else {
+            // Right of noon: intelligent vibrance boost + black-level crush toward #000000.
+            float mx = max(color.r, max(color.g, color.b));
+            float mn = min(color.r, min(color.g, color.b));
+            float sat = mx - mn;
+            float boost = 1.0 + vib_signed * 1.20 * (1.0 - sat * 0.60);
+            color = clamp(mix(vec3(lum), color, boost), 0.0, 1.0);
+            float black_floor = vib_signed * 0.14;
+            color = clamp((color - black_floor) / max(1.0 - black_floor, 0.001), 0.0, 1.0);
+        }
+    }
+
+    // 7. FX1 Invert (BLK ON keeps #000000 background black; BLK OFF = classic full negative).
+    float inv_amt = clamp(u_invert, 0.0, 1.0);
+    if (inv_amt > 0.002) {
+        vec3 neg = 1.0 - color;
+        if (u_invert_dark_safe == 1) {
+            float peak = max(color.r, max(color.g, color.b));
+            float void_mask = smoothstep(0.025, 0.18, peak);
+            color = mix(color, neg * void_mask, inv_amt);
+        } else {
+            color = mix(color, neg, inv_amt);
+        }
+    }
+
+    // 8. FX2 Feedback Trails (reuses freed Freeze FBOs; safe hybrid decay to exact #000000).
+    float trl_amt = clamp(u_trails, 0.0, 1.0);
+    if (trl_amt > 0.005 && u_trail_active == 1) {
+        vec2 trail_uv = (v_uv - 0.5) * (1.0 - 0.005 * trl_amt) + 0.5;
+        float decay = mix(0.38, 0.935, trl_amt);
+        vec3 prev = max(texture(u_tex_trail, clamp(trail_uv, 0.0, 1.0)).rgb - vec3(0.004), vec3(0.0)) * decay;
+        vec3 trailed = min(max(color, prev) + color * prev * 0.10, vec3(0.96));
+        color = mix(color, trailed, smoothstep(0.0, 0.08, trl_amt));
+    }
+
+    // 9. Emergency Blackout always wins cleanly as the final stage.
     color *= (1.0 - clamp(u_blackout_alpha, 0.0, 1.0));
     f_color = vec4(color, 1.0);
 }
@@ -499,7 +598,7 @@ impl FboTarget {
 }
 
 /// Off-screen OpenGL 3.3 Core GPU mixer producing per-deck post-FX textures (`deck_a_texture`,
-/// `deck_b_texture`) and `master_texture` with Traktor-style FX1/FX2 routing + per-target Freeze FBOs.
+/// `deck_b_texture`) and `master_texture` with independent FX1/FX2 routing + per-target Trail FBOs.
 pub struct GpuMixer {
     gl: Arc<glow::Context>,
     width: u32,
@@ -509,29 +608,35 @@ pub struct GpuMixer {
     deck_a_target: FboTarget,
     deck_b_target: FboTarget,
     master_target: FboTarget,
-    freeze_a_target: FboTarget,
-    freeze_b_target: FboTarget,
-    freeze_master_target: FboTarget,
-    was_frozen_a: bool,
-    was_frozen_b: bool,
-    was_frozen_master: bool,
+    trail_a_target: FboTarget,
+    trail_b_target: FboTarget,
+    trail_master_target: FboTarget,
+    trail_valid_a: bool,
+    trail_valid_b: bool,
+    trail_valid_master: bool,
     u_tex_a: Option<glow::NativeUniformLocation>,
     u_tex_b: Option<glow::NativeUniformLocation>,
-    u_tex_freeze: Option<glow::NativeUniformLocation>,
+    u_tex_trail: Option<glow::NativeUniformLocation>,
     u_level_a: Option<glow::NativeUniformLocation>,
     u_level_b: Option<glow::NativeUniformLocation>,
     u_blend_mode: Option<glow::NativeUniformLocation>,
     u_blackout_alpha: Option<glow::NativeUniformLocation>,
+    u_texel_size: Option<glow::NativeUniformLocation>,
     u_hue_shift: Option<glow::NativeUniformLocation>,
-    u_kaleidoscope: Option<glow::NativeUniformLocation>,
+    u_colorize: Option<glow::NativeUniformLocation>,
+    u_vibrance: Option<glow::NativeUniformLocation>,
     u_invert: Option<glow::NativeUniformLocation>,
-    u_strobe_flash: Option<glow::NativeUniformLocation>,
-    u_freeze_active: Option<glow::NativeUniformLocation>,
-    u_zoom_punch: Option<glow::NativeUniformLocation>,
+    u_invert_dark_safe: Option<glow::NativeUniformLocation>,
+    u_trails: Option<glow::NativeUniformLocation>,
+    u_trail_active: Option<glow::NativeUniformLocation>,
+    u_rgb_prism: Option<glow::NativeUniformLocation>,
+    u_edge: Option<glow::NativeUniformLocation>,
+    u_hit: Option<glow::NativeUniformLocation>,
+    u_time_secs: Option<glow::NativeUniformLocation>,
 }
 
 impl GpuMixer {
-    /// Compiles the mixer + FX shader and allocates per-deck, Master, and Freeze FBOs
+    /// Compiles the mixer + FX shader and allocates per-deck, Master, and Feedback Trail FBOs
     /// on the currently active main OpenGL context.
     pub fn new(gl: Arc<glow::Context>, width: u32, height: u32) -> Result<Self, String> {
         unsafe {
@@ -579,23 +684,29 @@ impl GpuMixer {
             let deck_a_target = make(&mut created, "Deck A FX")?;
             let deck_b_target = make(&mut created, "Deck B FX")?;
             let master_target = make(&mut created, "Master Mixer")?;
-            let freeze_a_target = make(&mut created, "Deck A Freeze")?;
-            let freeze_b_target = make(&mut created, "Deck B Freeze")?;
-            let freeze_master_target = make(&mut created, "Master Freeze")?;
+            let trail_a_target = make(&mut created, "Deck A Trail")?;
+            let trail_b_target = make(&mut created, "Deck B Trail")?;
+            let trail_master_target = make(&mut created, "Master Trail")?;
 
             let u_tex_a = gl.get_uniform_location(program, "u_tex_a");
             let u_tex_b = gl.get_uniform_location(program, "u_tex_b");
-            let u_tex_freeze = gl.get_uniform_location(program, "u_tex_freeze");
+            let u_tex_trail = gl.get_uniform_location(program, "u_tex_trail");
             let u_level_a = gl.get_uniform_location(program, "u_level_a");
             let u_level_b = gl.get_uniform_location(program, "u_level_b");
             let u_blend_mode = gl.get_uniform_location(program, "u_blend_mode");
             let u_blackout_alpha = gl.get_uniform_location(program, "u_blackout_alpha");
+            let u_texel_size = gl.get_uniform_location(program, "u_texel_size");
             let u_hue_shift = gl.get_uniform_location(program, "u_hue_shift");
-            let u_kaleidoscope = gl.get_uniform_location(program, "u_kaleidoscope");
+            let u_colorize = gl.get_uniform_location(program, "u_colorize");
+            let u_vibrance = gl.get_uniform_location(program, "u_vibrance");
             let u_invert = gl.get_uniform_location(program, "u_invert");
-            let u_strobe_flash = gl.get_uniform_location(program, "u_strobe_flash");
-            let u_freeze_active = gl.get_uniform_location(program, "u_freeze_active");
-            let u_zoom_punch = gl.get_uniform_location(program, "u_zoom_punch");
+            let u_invert_dark_safe = gl.get_uniform_location(program, "u_invert_dark_safe");
+            let u_trails = gl.get_uniform_location(program, "u_trails");
+            let u_trail_active = gl.get_uniform_location(program, "u_trail_active");
+            let u_rgb_prism = gl.get_uniform_location(program, "u_rgb_prism");
+            let u_edge = gl.get_uniform_location(program, "u_edge");
+            let u_hit = gl.get_uniform_location(program, "u_hit");
+            let u_time_secs = gl.get_uniform_location(program, "u_time_secs");
 
             Ok(Self {
                 gl,
@@ -606,25 +717,31 @@ impl GpuMixer {
                 deck_a_target,
                 deck_b_target,
                 master_target,
-                freeze_a_target,
-                freeze_b_target,
-                freeze_master_target,
-                was_frozen_a: false,
-                was_frozen_b: false,
-                was_frozen_master: false,
+                trail_a_target,
+                trail_b_target,
+                trail_master_target,
+                trail_valid_a: false,
+                trail_valid_b: false,
+                trail_valid_master: false,
                 u_tex_a,
                 u_tex_b,
-                u_tex_freeze,
+                u_tex_trail,
                 u_level_a,
                 u_level_b,
                 u_blend_mode,
                 u_blackout_alpha,
+                u_texel_size,
                 u_hue_shift,
-                u_kaleidoscope,
+                u_colorize,
+                u_vibrance,
                 u_invert,
-                u_strobe_flash,
-                u_freeze_active,
-                u_zoom_punch,
+                u_invert_dark_safe,
+                u_trails,
+                u_trail_active,
+                u_rgb_prism,
+                u_edge,
+                u_hit,
+                u_time_secs,
             })
         }
     }
@@ -644,7 +761,7 @@ impl GpuMixer {
         self.master_target.tex
     }
 
-    /// Resizes all mixer, deck-FX, and freeze textures in-place when toggling deck resolution (`2A-5`),
+    /// Resizes all mixer, deck-FX, and trail textures in-place when toggling deck resolution (`2A-5`),
     /// preserving all GL texture handles so `egui` texture IDs stay valid without reallocation.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(), String> {
         if self.width == width && self.height == height {
@@ -652,17 +769,17 @@ impl GpuMixer {
         }
         self.width = width;
         self.height = height;
-        self.was_frozen_a = false;
-        self.was_frozen_b = false;
-        self.was_frozen_master = false;
+        self.trail_valid_a = false;
+        self.trail_valid_b = false;
+        self.trail_valid_master = false;
         unsafe {
             for (target, label) in [
                 (self.deck_a_target, "Deck A FX"),
                 (self.deck_b_target, "Deck B FX"),
                 (self.master_target, "Master Mixer"),
-                (self.freeze_a_target, "Deck A Freeze"),
-                (self.freeze_b_target, "Deck B Freeze"),
-                (self.freeze_master_target, "Master Freeze"),
+                (self.trail_a_target, "Deck A Trail"),
+                (self.trail_b_target, "Deck B Trail"),
+                (self.trail_master_target, "Master Trail"),
             ] {
                 target.resize(&self.gl, width, height, label)?;
             }
@@ -670,9 +787,28 @@ impl GpuMixer {
         Ok(())
     }
 
-    /// Applies Traktor-style per-deck FX1/FX2 (`deck_a_target`, `deck_b_target`), then blends them
+    unsafe fn blit_fbo(&self, src_fbo: glow::NativeFramebuffer, dst_fbo: glow::NativeFramebuffer) {
+        self.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(src_fbo));
+        self.gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(dst_fbo));
+        self.gl.blit_framebuffer(
+            0,
+            0,
+            self.width as i32,
+            self.height as i32,
+            0,
+            0,
+            self.width as i32,
+            self.height as i32,
+            glow::COLOR_BUFFER_BIT,
+            glow::NEAREST,
+        );
+        self.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
+        self.gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None);
+    }
+
+    /// Applies independent per-deck FX1/FX2 (`deck_a_target`, `deck_b_target`), then blends them
     /// into `master_texture` using independent per-deck levels (`0.0..=1.0`), Master FX1/FX2,
-    /// and smooth Emergency Blackout (`0.0..=1.0`).
+    /// Feedback Trails, and smooth Emergency Blackout (`0.0..=1.0`).
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
@@ -695,93 +831,69 @@ impl GpuMixer {
 
             // --- Pass 1a: Deck A pre-fader FX (always 100% visible in Deck A preview even in CUE) ---
             let fx_a = fx.filter_for_target(routing.fx1.deck_a, routing.fx2.deck_a);
-            if fx_a.freeze && !self.was_frozen_a {
-                self.draw_pass(
-                    self.freeze_a_target.fbo,
-                    raw_tex_a,
-                    raw_tex_a,
-                    self.freeze_a_target.tex,
-                    1.0,
-                    0.0,
-                    BlendMode::Mix,
-                    0.0,
-                    MasterFxParams::default(),
-                    false,
-                );
-            }
-            self.was_frozen_a = fx_a.freeze;
+            let trails_a_on = fx_a.trails > 0.005;
             self.draw_pass(
                 self.deck_a_target.fbo,
                 raw_tex_a,
                 raw_tex_a,
-                self.freeze_a_target.tex,
+                self.trail_a_target.tex,
                 1.0,
                 0.0,
                 BlendMode::Mix,
                 0.0,
                 fx_a,
-                fx_a.freeze,
+                trails_a_on && self.trail_valid_a,
             );
+            if trails_a_on {
+                self.blit_fbo(self.deck_a_target.fbo, self.trail_a_target.fbo);
+                self.trail_valid_a = true;
+            } else {
+                self.trail_valid_a = false;
+            }
 
             // --- Pass 1b: Deck B pre-fader FX (always 100% visible in Deck B preview even in CUE) ---
             let fx_b = fx.filter_for_target(routing.fx1.deck_b, routing.fx2.deck_b);
-            if fx_b.freeze && !self.was_frozen_b {
-                self.draw_pass(
-                    self.freeze_b_target.fbo,
-                    raw_tex_b,
-                    raw_tex_b,
-                    self.freeze_b_target.tex,
-                    1.0,
-                    0.0,
-                    BlendMode::Mix,
-                    0.0,
-                    MasterFxParams::default(),
-                    false,
-                );
-            }
-            self.was_frozen_b = fx_b.freeze;
+            let trails_b_on = fx_b.trails > 0.005;
             self.draw_pass(
                 self.deck_b_target.fbo,
                 raw_tex_b,
                 raw_tex_b,
-                self.freeze_b_target.tex,
+                self.trail_b_target.tex,
                 1.0,
                 0.0,
                 BlendMode::Mix,
                 0.0,
                 fx_b,
-                fx_b.freeze,
+                trails_b_on && self.trail_valid_b,
             );
+            if trails_b_on {
+                self.blit_fbo(self.deck_b_target.fbo, self.trail_b_target.fbo);
+                self.trail_valid_b = true;
+            } else {
+                self.trail_valid_b = false;
+            }
 
             // --- Pass 2: Master Blend + Master FX1/FX2 + Emergency Blackout ---
             let fx_m = fx.filter_for_target(routing.fx1.master, routing.fx2.master);
-            if fx_m.freeze && !self.was_frozen_master {
-                self.draw_pass(
-                    self.freeze_master_target.fbo,
-                    self.deck_a_target.tex,
-                    self.deck_b_target.tex,
-                    self.freeze_master_target.tex,
-                    level_a,
-                    level_b,
-                    blend_mode,
-                    0.0,
-                    MasterFxParams::default(),
-                    false,
-                );
-            }
-            self.was_frozen_master = fx_m.freeze;
+            let trails_m_on = fx_m.trails > 0.005;
             self.draw_pass(
                 self.master_target.fbo,
                 self.deck_a_target.tex,
                 self.deck_b_target.tex,
-                self.freeze_master_target.tex,
+                self.trail_master_target.tex,
                 level_a,
                 level_b,
                 blend_mode,
                 blackout_alpha,
                 fx_m,
-                fx_m.freeze,
+                trails_m_on && self.trail_valid_master,
             );
+            if trails_m_on {
+                self.blit_fbo(self.master_target.fbo, self.trail_master_target.fbo);
+                self.trail_valid_master = true;
+            } else {
+                self.trail_valid_master = false;
+            }
         }
     }
 
@@ -948,13 +1060,13 @@ impl GpuMixer {
         target_fbo: glow::NativeFramebuffer,
         tex_a: glow::NativeTexture,
         tex_b: glow::NativeTexture,
-        freeze_tex: glow::NativeTexture,
+        trail_tex: glow::NativeTexture,
         level_a: f32,
         level_b: f32,
         blend_mode: BlendMode,
         blackout_alpha: f32,
         fx: MasterFxParams,
-        use_freeze_tex: bool,
+        use_trail_tex: bool,
     ) {
         self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target_fbo));
         self.gl.use_program(Some(self.program));
@@ -968,8 +1080,8 @@ impl GpuMixer {
         self.gl.uniform_1_i32(self.u_tex_b.as_ref(), 1);
 
         self.gl.active_texture(glow::TEXTURE2);
-        self.gl.bind_texture(glow::TEXTURE_2D, Some(freeze_tex));
-        self.gl.uniform_1_i32(self.u_tex_freeze.as_ref(), 2);
+        self.gl.bind_texture(glow::TEXTURE_2D, Some(trail_tex));
+        self.gl.uniform_1_i32(self.u_tex_trail.as_ref(), 2);
 
         self.gl
             .uniform_1_f32(self.u_level_a.as_ref(), level_a.clamp(0.0, 1.0));
@@ -981,25 +1093,39 @@ impl GpuMixer {
             self.u_blackout_alpha.as_ref(),
             blackout_alpha.clamp(0.0, 1.0),
         );
+        self.gl.uniform_2_f32(
+            self.u_texel_size.as_ref(),
+            1.0 / (self.width.max(1) as f32),
+            1.0 / (self.height.max(1) as f32),
+        );
 
         self.gl
-            .uniform_1_f32(self.u_hue_shift.as_ref(), fx.hue_shift.clamp(0.0, 1.0));
-        self.gl.uniform_1_f32(
-            self.u_kaleidoscope.as_ref(),
-            fx.kaleidoscope.clamp(0.0, 1.0),
-        );
+            .uniform_1_f32(self.u_hue_shift.as_ref(), fx.hue_shift.rem_euclid(1.0));
+        self.gl
+            .uniform_1_f32(self.u_colorize.as_ref(), fx.colorize.clamp(0.0, 1.0));
+        self.gl
+            .uniform_1_f32(self.u_vibrance.as_ref(), fx.vibrance.clamp(0.0, 1.0));
         self.gl
             .uniform_1_f32(self.u_invert.as_ref(), fx.invert.clamp(0.0, 1.0));
-        self.gl.uniform_1_f32(
-            self.u_strobe_flash.as_ref(),
-            fx.strobe_flash.clamp(-1.0, 1.0),
-        );
         self.gl.uniform_1_i32(
-            self.u_freeze_active.as_ref(),
-            if use_freeze_tex { 1 } else { 0 },
+            self.u_invert_dark_safe.as_ref(),
+            if fx.invert_dark_safe { 1 } else { 0 },
+        );
+
+        self.gl
+            .uniform_1_f32(self.u_trails.as_ref(), fx.trails.clamp(0.0, 1.0));
+        self.gl.uniform_1_i32(
+            self.u_trail_active.as_ref(),
+            if use_trail_tex { 1 } else { 0 },
         );
         self.gl
-            .uniform_1_f32(self.u_zoom_punch.as_ref(), fx.zoom_punch.clamp(0.0, 1.0));
+            .uniform_1_f32(self.u_rgb_prism.as_ref(), fx.rgb_prism.clamp(0.0, 1.0));
+        self.gl
+            .uniform_1_f32(self.u_edge.as_ref(), fx.edge.clamp(0.0, 1.0));
+        self.gl
+            .uniform_1_f32(self.u_hit.as_ref(), fx.hit.clamp(0.0, 1.0));
+        self.gl
+            .uniform_1_f32(self.u_time_secs.as_ref(), fx.time_secs);
 
         self.gl.bind_vertex_array(Some(self.vao));
         self.gl.draw_arrays(glow::TRIANGLES, 0, 3);
@@ -1019,9 +1145,9 @@ impl GpuMixer {
     /// Destroys all OpenGL objects owned by this mixer while the main context is current.
     pub fn destroy(&mut self) {
         unsafe {
-            self.freeze_master_target.destroy(&self.gl);
-            self.freeze_b_target.destroy(&self.gl);
-            self.freeze_a_target.destroy(&self.gl);
+            self.trail_master_target.destroy(&self.gl);
+            self.trail_b_target.destroy(&self.gl);
+            self.trail_a_target.destroy(&self.gl);
             self.master_target.destroy(&self.gl);
             self.deck_b_target.destroy(&self.gl);
             self.deck_a_target.destroy(&self.gl);
@@ -1267,42 +1393,52 @@ mod tests {
     }
 
     #[test]
-    fn strobe_flash_respects_bpm_and_turns_off_cleanly() {
-        assert_eq!(compute_strobe_flash(0.0, 1.0, Some(120.0)), 0.0);
-        // At 120 BPM (8 Hz = 125 ms cycle): t = 0.01s is bright flash (+1.0), t = 0.08s is dark gate (-0.85).
-        assert!(compute_strobe_flash(1.0, 0.01, Some(120.0)) > 0.9);
-        assert!(compute_strobe_flash(1.0, 0.08, Some(120.0)) < -0.5);
-    }
-
-    #[test]
     fn fx_routing_filter_isolates_units_per_target() {
         let fx = MasterFxParams {
             hue_shift: 0.4,
-            kaleidoscope: 0.67,
+            colorize: 0.65,
+            vibrance: 0.82,
             invert: 1.0,
-            strobe_flash: 0.85,
-            freeze: true,
-            zoom_punch: 0.9,
+            invert_dark_safe: false,
+            trails: 0.72,
+            rgb_prism: 0.55,
+            edge: 0.40,
+            hit: 0.90,
+            time_secs: 12.5,
         };
         // FX1 on Deck A only, FX2 on Deck B only, Master dry.
         let deck_a = fx.filter_for_target(true, false);
         assert_eq!(deck_a.hue_shift, 0.4);
-        assert_eq!(deck_a.kaleidoscope, 0.67);
+        assert_eq!(deck_a.colorize, 0.65);
+        assert_eq!(deck_a.vibrance, 0.82);
         assert_eq!(deck_a.invert, 1.0);
-        assert_eq!(deck_a.strobe_flash, 0.0);
-        assert!(!deck_a.freeze);
-        assert_eq!(deck_a.zoom_punch, 0.0);
+        assert!(!deck_a.invert_dark_safe);
+        assert_eq!(deck_a.trails, 0.0);
+        assert_eq!(deck_a.rgb_prism, 0.0);
+        assert_eq!(deck_a.edge, 0.0);
+        assert_eq!(deck_a.hit, 0.0);
 
         let deck_b = fx.filter_for_target(false, true);
         assert_eq!(deck_b.hue_shift, 0.0);
-        assert_eq!(deck_b.kaleidoscope, 0.0);
+        assert_eq!(deck_b.colorize, 0.0);
+        assert_eq!(deck_b.vibrance, 0.5);
         assert_eq!(deck_b.invert, 0.0);
-        assert_eq!(deck_b.strobe_flash, 0.85);
-        assert!(deck_b.freeze);
-        assert_eq!(deck_b.zoom_punch, 0.9);
+        assert!(deck_b.invert_dark_safe);
+        assert_eq!(deck_b.trails, 0.72);
+        assert_eq!(deck_b.rgb_prism, 0.55);
+        assert_eq!(deck_b.edge, 0.40);
+        assert_eq!(deck_b.hit, 0.90);
 
         let master = fx.filter_for_target(false, false);
         assert_eq!(master.hue_shift, 0.0);
-        assert!(!master.freeze);
+        assert_eq!(master.vibrance, 0.5);
+        assert_eq!(master.trails, 0.0);
+        assert_eq!(master.hit, 0.0);
+
+        // Both active simultaneously (e.g. A + B + M simultaneous routing).
+        let both = fx.filter_for_target(true, true);
+        assert_eq!(both.hue_shift, 0.4);
+        assert_eq!(both.trails, 0.72);
+        assert_eq!(both.edge, 0.40);
     }
 }

@@ -1,11 +1,10 @@
 # MilkDrop VJ Project — Continuous Notes
 
-> **Where We Are Now (Updated 2026-12-20 — `feat/nx1-terminal-ui` Verified Improved on Desktop; FX Redo Added to Backlog)**
-> - **Milestones 1, 2, 3, Milestone 4 (`4A`–`4B-3`), & Post-M4 (`4C`–`4F`):** 100% complete and verified on real hardware (`0` GL errors across every stage).
-> - **Stage `5A` & `5B` — Verified on Desktop:** Traktor-style vertical channel strips (rotary `HI`/`MID`/`LO` EQ knobs stacked above vertical opacity faders), browser-to-deck mouse drag-and-drop (direct load, `Shift` = Hard Cut), plus Favorite Undo + `playlists.json.bak` safety.
-> - **Stage `5C` — Browser Preset Preview Thumbnails Built (Awaiting Desktop Verification):** Compact `48×27` (`16:9`) thumbnails inside the existing `34 pt` Preset Browser rows + `256×144` hover zoom preview, backed by gitignored `thumbnails/<hash>.png` (`160×90` RGB PNGs), explicit `--generate-thumbs` CLI defaulting to **Favorites only** (generated 10 Favorites in `1.90 s` with `Total GL errors: 0`, *provisional, laptop-limited*), zero-stall passive async `160×90` PBO capture in Console Deck A/B and `--browse`, and an off-thread loader + bounded LRU GPU cache (`<= 256` textures, `<= 14.4 MiB` VRAM, max 8 uploads/frame). Passed `58/58` unit tests, `0` warnings, `59.27 FPS` / `Total GL errors: 0` at `1280×720` *(provisional, laptop-limited)*.
-> - **Next Backlog (After `5C` Verification):** **Redo the FX component** (design TBD), Portable Windows release folder *(if needed)*, **Master level knob** (`master.level`), **`VideoOutput` trait** (Spout2/Syphon/NDI for Resolume), and **Per-deck RGB gain `#1`**.
-> - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no pushes without asking.
+> **Where We Are Now (Updated 2026-12-26 — Stage `6B` FX Redesign Built; Awaiting Desktop Verification)**
+> - **Milestones 1, 2, 3, Milestone 4 (`4A`–`4B-3`), Post-M4 (`4C`–`4F`), & Stage 5 (`5A`–`5C`):** Complete and verified (`0` GL errors across every stage).
+> - **Active Stage (`Stage 6B` — Full FX Component Redesign Built on `feat/nx1-terminal-ui`):** Removed Strobe, Freeze, Beat Zoom-Punch, and Kaleidoscope cleanly; added independent simultaneous **`A` / `B` / `M`** routing per FX unit; built the approved symmetric rotary-knob `FX1` (`HUE` 360° wrap, `COL`, `VIB`, `INV [X]` + `BLK ON/OFF`) and `FX2` (`TRL` trails reusing the 3 freed Freeze FBOs, `RGB` prism, `EDG` blacklight edge, `HIT [Z]` glitch slice + `MODE HLD/LAT`) with live numeric readout, Launch Control XL MK2 defaults (`CC 13–15`, `CC 29–31`, `Note 76`/`89`) + SysEx LEDs, and backed-up `mappings.json` `v2 → v3` migration. Passed `61/61` unit tests (`0` warnings), `--verify-blend-gpu` (`300/300`, `max_err=0.00196`), `--preflight` (`0` FAIL), and 5 s Release sanity check (`GL errors=0`, `browser_h=228.0pt` at `1280×720 pt`) *(provisional, laptop-limited)*.
+> - **Later Backlog:** Portable Windows release folder *(if needed)*, **Master level knob** (`master.level`), **`VideoOutput` trait** (Spout2/Syphon/NDI for Resolume), and **Per-deck RGB gain `#1`**.
+> - **Active Rules:** Light-load mode (`1280×720` default, `<= 60s` runs, all laptop numbers marked *provisional, laptop-limited*), ISO 24495-1 plain language, no commits or pushes without asking.
 
 > **Writing standard:** All entries in this notebook follow **ISO 24495-1 (Plain Language)**.
 > Every entry must be:
@@ -1116,3 +1115,50 @@ Because this Dell Precision 7740 is thermally/CPU limited under sustained load, 
 - **Follow-Up Fix (`ecefdd4`):** Restored `widgets.active.fg_stroke` to white (because `egui 0.37`'s `Visuals::strong_text_color()` reads it) so `Live WASAPI` / device `ComboBox` labels and `.strong()` text stay legible on `#000000`. Passed `58/58` tests, `0` warnings, `59.54 FPS`, **`Total GL errors: 0`** *(provisional, laptop-limited)*.
 - **User Feedback:** Confirmed the updated GUI looks improved after `ecefdd4`, and asked to note **"redo the FX component"** in the plan/backlog for a future stage.
 - **Next Step:** Merge `feat/nx1-terminal-ui` into `main` when ready; keep FX component redo on the backlog (design TBD).
+
+---
+
+## Entry 35 — 2026-12-26: Stage 6 FX Component Redesign Plan (`6A` Standalone GUI Preview → `6B` Integration)
+
+### Decisions Recorded (Design Phase — No Code Written Yet)
+- **Remove completely:** Strobe, Freeze (freeing its 3 FBOs), Beat Zoom-Punch, and Kaleidoscope (in its current form). Skip Audio/Beat link toggle for now.
+- **Keep:** Two-unit Traktor routing (`FX1` / `FX2` → `A / B / M`), preserving existing `playlists.json` Scenes without schema migration, plus startup FX-OFF safety and Emergency Blackout priority.
+- **Rotary knobs for all FX parameters:** Match the Stage `5A` EQ knob interaction (vertical drag, `Shift` = fine, double-click reset, `nx1` monochrome style), extended to support wider sweeps past 5 and 7 o'clock and full `360°` wrapping spin (e.g., for Hue).
+- **FX1 (Color & Light):** Perceptual `360°` **Hue**, **Colorize** (blacklight duotone anchored on Hue), **Vibrance / Black Crush** (bipolar monochrome ↔ vivid + black crush), and **Invert** (exact mode pending clarification).
+- **FX2 (Optics & Trails):** **Feedback Trails** (reuses freed Freeze FBOs with safe hybrid decay) + **RGB Prism** (radial chromatic aberration) + final slot selection pending clarification.
+- **Two-step build order:**
+  - **Stage `6A`:** Build a small standalone preview binary (`src/bin/fx_gui_preview.rs`) showing only the new FX GUI strip so we can tune knob sweep, labels, and spacing live before touching `milkdrop-vj`.
+  - **Stage `6B`:** Wire the approved FX GUI, GLSL shader passes, Launch Control XL knobs/pads, and backed-up `mappings.json` `v2 → v3` migration into `milkdrop-vj`.
+- **Stage `6A` Built (`2026-12-26`, awaiting desktop UI review):** Created standalone [src/bin/fx_gui_preview.rs](../src/bin/fx_gui_preview.rs) (reuses `src/egui_renderer.rs` directly; zero new dependencies; `milkdrop-vj.exe` untouched). Symmetric 3-knob + 1-button `FX1` (`HUE` 360° wrap, `COL` 315°, `VIB` bipolar 315°, `INV [X]` + `BLK ON/OFF`) and `FX2` (`TRL`, `RGB`, `FX3` TBD, `HIT [Z]` + `MODE HLD/LAT`), width switcher (`1280pt` / `1440pt` / `1920pt`), `RESET ALL`, and compact live parameter readout bar underneath.
+  - **Verification:** `cargo test --bin fx_gui_preview` (`2/2` passed, `0` warnings), `cargo build --release --bin fx_gui_preview` (`0` warnings), 3 s Release sanity run: `182` frames, **`Avg FPS: 60.22`**, **`Total GL errors: 0`** *(provisional, laptop-limited)*.
+- **Next Step:** User reviews `fx_gui_preview.exe` live, approves or tunes the FX GUI layout/knobs, and chooses the final `FX2` slot #3 & button behavior before Stage `6B` integration.
+
+---
+
+## Entry 36 — 2026-12-26: Stage `6B` Built (Full FX Component Redesign Integrated into `milkdrop-vj`)
+
+### What We Built (Zero Warnings, `61/61` Unit Tests Passed)
+- **User Sign-Off from Stage `6A`:** Approved the standalone rotary FX GUI (`fx_gui_preview.exe`) and asked to keep simultaneous **`A`**, **`B`**, and **`M`** routing toggles (clicking `A` does not turn off `M`).
+- **GPU Mixer & Shaders (`src/mixer.rs`):**
+  - Removed Strobe (`compute_strobe_flash`), Freeze, Beat Zoom-Punch, and Kaleidoscope cleanly with zero dead code left behind.
+  - Replaced `MasterFxParams` with the new symmetric `FX1` (`hue_shift`, `colorize`, `vibrance` neutral `0.5`, `invert`, `invert_dark_safe`) + `FX2` (`trails`, `rgb_prism`, `edge`, `hit`, `time_secs`) fields.
+  - Upgraded `MIXER_FRAG_SRC`: branchless RGB↔HSV chroma-preserving `360°` hue shift, blacklight duotone `Colorize` anchored on `Hue`, bipolar `Vibrance / Black Crush`, dark-safe `Invert` (`BLK ON` keeps `#000000` black; `BLK OFF` = full negative), radial `RGB Prism`, 5-tap `Blacklight Edge` over `#000000`, dark-safe animated `Glitch Slice + Prism Burst` (`HIT`), and `Feedback Trails` with safe hybrid decay to exact `#000000`.
+  - Repurposed the 3 freed Freeze FBOs into `trail_a_target`, `trail_b_target`, and `trail_master_target` (`glBlitFramebuffer` after each active trail pass; zero extra VRAM; cleared automatically when `trails <= 0.005` or on resize).
+- **Control Bus, Independent Routing & `mappings.json` `v2 → v3` Migration (`src/control/mod.rs`, `midi_profiles/novation_launch_control_xl_mk2.json`):**
+  - Changed `ControlBus::toggle_fx_route()` so `A`, `B`, and `M` toggle independently and can be engaged in any combination simultaneously (`A+B+M`, `A+M`, etc.).
+  - Bumped `CURRENT_SCHEMA_VERSION` to `3` with automatic `v1/v2 → v3` migration that ALWAYS writes a timestamped backup (`mappings.json.bak-<YYYYMMDD-HHMMSS>`) before touching `mappings.json`, preserves all custom keyboard & MIDI Learn bindings, migrates retired Strobe→`HIT`, Kaleidoscope→`COL`, Freeze→`BLK` toggle, removes retired `C`/`V` keys, and adds unused Launch Control XL MK2 knobs (`CC 15` `VIB`, `CC 29–31` `TRL`/`RGB`/`EDG`).
+- **Session Safety, Launch Control XL LEDs & Main Loop (`src/session.rs`, `src/midi/lcxl_leds.rs`, `src/main.rs`):**
+  - `apply_session_to_bus_safely()` forces all active FX OFF / neutral (`vibrance=0.5`, `invert_dark=1.0`, `hit_latch=0.0`) and Blackout OFF on every launch.
+  - Updated `LcxlLedSnapshot` and SysEx LED table to light Knob Row 1 (`HUE`/`COL`/`VIB`), Knob Row 2 (`TRL`/`RGB`/`EDG`), Pad 4 (`HIT`), Pad 5 (`BLK`), and Arrow Right (`INV`).
+- **Symmetric Rotary FX GUI (`src/ui.rs`):**
+  - Integrated the approved `78 pt` `nx1` monochrome rotary FX strip directly into `draw_fx_racks_bar` with `360°` wrapping `HUE`, `315°` wide-sweep `COL`/`VIB`/`TRL`/`RGB`/`EDG`, MIDI Soft Takeover pickup rings, `INV [X]` + `BLK ON/OFF`, `HIT [Z]` + `MODE HLD/LAT`, `RESET`, and the compact single-line live readout underneath.
+
+### Verification (Zero Warnings, `Total GL errors: 0`)
+- **`cargo test`:** `61/61` passed (`48` lib + `2` `fx_gui_preview` + `1` `midi_test` + `10` bin, `0` warnings), including new unit tests for simultaneous `A`/`B`/`M` routing, `v2 → v3` migration + custom MIDI protection, and `360°`/`315°` FX knob drag math.
+- **`cargo build --release --bin milkdrop-vj --bin fx_gui_preview`:** Built cleanly (`0` warnings).
+- **Live Migration & `--verify-blend-gpu`:** Automatically backed up local `mappings.json` to `mappings.json.bak-20261226-205156`, migrated cleanly to `v3` (`35` keys, `40` MIDI bindings), and passed `300/300` GPU blend checks (`max_err=0.00196`, `GL_errors=0`).
+- **`--preflight`:** `7 PASS | 2 WARN (no USB MIDI / 1 display) | 0 FAIL` on `Quadro RTX 3000`.
+- **5-second Release Sanity Check (`1280×720`, `--audio-source test`, `logs/stage_6b_fx_sanity.log`, *provisional, laptop-limited*):**
+  - `Frames=282`, `Avg FPS=56.27` (`60.2 FPS` steady at `t=5.0 s`), `DeckA=0.52 ms`, `DeckB=1.04 ms`, **`Total GL errors: 0`**.
+  - `[LAYOUT]` at `1280×720 pt`: `deck_a=415.4×300.0pt | master=415.3×290.0pt | deck_b=415.9×300.0pt | browser_h=228.0pt` (zero clipping).
+- **Next Step:** User runs `milkdrop-vj.exe` live on desktop to test all FX1/FX2 shaders, simultaneous `A`/`B`/`M` routing, and Launch Control XL knobs/LEDs before committing.

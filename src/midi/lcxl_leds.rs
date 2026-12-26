@@ -49,19 +49,25 @@ pub mod led_color {
 pub mod led_idx {
     // Knob Row 1 (Send A, cols 1-8): 0x00..=0x07
     pub const KNOB_R1_COL1: usize = 0x00; // FX1 Hue
-    pub const KNOB_R1_COL2: usize = 0x01; // FX1 Kaleidoscope
+    pub const KNOB_R1_COL2: usize = 0x01; // FX1 Colorize
+    pub const KNOB_R1_COL3: usize = 0x02; // FX1 Vibrance / Black Crush
     pub const KNOB_R1_COL4: usize = 0x03; // Input Trim Gain
     pub const KNOB_R1_COL5: usize = 0x04; // Beat Pulse Strength
+
+    // Knob Row 2 (Send B, cols 1-8): 0x08..=0x0F
+    pub const KNOB_R2_COL1: usize = 0x08; // FX2 Feedback Trails
+    pub const KNOB_R2_COL2: usize = 0x09; // FX2 RGB Prism
+    pub const KNOB_R2_COL3: usize = 0x0A; // FX2 Blacklight Edge
 
     // Track Focus Pads (Row 1, cols 1-8): 0x18..=0x1F (Deck A Hot Banks 1-4, Deck B Hot Banks 1-4)
     pub const TRACK_FOCUS_BASE: usize = 0x18;
 
-    // Track Control Pads (Row 2, cols 1-8): 0x20..=0x27 (Kills + FX2 Strobe/Freeze)
+    // Track Control Pads (Row 2, cols 1-8): 0x20..=0x27 (Kills + FX2 Hit / FX1 BLK Toggle)
     pub const DECK_A_BASS_KILL: usize = 0x20;
     pub const DECK_A_MID_KILL: usize = 0x21;
     pub const DECK_A_TREBLE_KILL: usize = 0x22;
-    pub const FX2_STROBE: usize = 0x23;
-    pub const FX2_FREEZE: usize = 0x24;
+    pub const FX2_HIT: usize = 0x23;
+    pub const FX1_INVERT_DARK: usize = 0x24;
     pub const DECK_B_TREBLE_KILL: usize = 0x25;
     pub const DECK_B_MID_KILL: usize = 0x26;
     pub const DECK_B_BASS_KILL: usize = 0x27;
@@ -90,12 +96,16 @@ pub struct LcxlLedSnapshot {
     // Per-deck EQ Kill toggles
     pub deck_a_eq_kills: [bool; 3], // [bass, mid, treble]
     pub deck_b_eq_kills: [bool; 3], // [bass, mid, treble]
-    // FX states
+    // Stage 6B FX states
     pub fx1_hue_active: bool,
-    pub fx1_kaleid_active: bool,
+    pub fx1_colorize_active: bool,
+    pub fx1_vibrance_active: bool,
     pub fx1_invert_active: bool,
-    pub fx2_strobe_active: bool,
-    pub fx2_freeze_active: bool,
+    pub fx1_invert_dark_safe: bool,
+    pub fx2_trails_active: bool,
+    pub fx2_rgb_prism_active: bool,
+    pub fx2_edge_active: bool,
+    pub fx2_hit_active: bool,
     // Audio Trim & Clipping
     pub audio_trim_modified: bool,
     pub audio_clip_or_over: bool,
@@ -112,13 +122,18 @@ pub struct LcxlLedSnapshot {
 pub fn compute_lcxl_led_frame(snap: &LcxlLedSnapshot) -> [u8; LCXL_LED_COUNT] {
     let mut leds = [led_color::OFF; LCXL_LED_COUNT];
 
-    // Knob Row 1 indicators (Send A)
+    // Knob Row 1 indicators (FX1: Hue, Colorize, Vibrance + Input Trim + Beat Strength)
     leds[led_idx::KNOB_R1_COL1] = if snap.fx1_hue_active {
-        led_color::AMBER_FULL
+        led_color::GREEN_FULL
     } else {
         led_color::OFF
     };
-    leds[led_idx::KNOB_R1_COL2] = if snap.fx1_kaleid_active {
+    leds[led_idx::KNOB_R1_COL2] = if snap.fx1_colorize_active {
+        led_color::GREEN_FULL
+    } else {
+        led_color::OFF
+    };
+    leds[led_idx::KNOB_R1_COL3] = if snap.fx1_vibrance_active {
         led_color::GREEN_FULL
     } else {
         led_color::OFF
@@ -134,6 +149,23 @@ pub fn compute_lcxl_led_frame(snap: &LcxlLedSnapshot) -> [u8; LCXL_LED_COUNT] {
         led_color::GREEN_FULL
     } else {
         led_color::GREEN_LOW
+    };
+
+    // Knob Row 2 indicators (FX2: Trails, RGB Prism, Blacklight Edge)
+    leds[led_idx::KNOB_R2_COL1] = if snap.fx2_trails_active {
+        led_color::AMBER_FULL
+    } else {
+        led_color::OFF
+    };
+    leds[led_idx::KNOB_R2_COL2] = if snap.fx2_rgb_prism_active {
+        led_color::AMBER_FULL
+    } else {
+        led_color::OFF
+    };
+    leds[led_idx::KNOB_R2_COL3] = if snap.fx2_edge_active {
+        led_color::AMBER_FULL
+    } else {
+        led_color::OFF
     };
 
     // Track Focus Pads (Row 1): Deck A Hot Banks (Green) & Deck B Hot Banks (Amber)
@@ -154,7 +186,7 @@ pub fn compute_lcxl_led_frame(snap: &LcxlLedSnapshot) -> [u8; LCXL_LED_COUNT] {
         };
     }
 
-    // Track Control Pads (Row 2): EQ Kills (Deck B mirrored!) + FX2 Strobe & Freeze
+    // Track Control Pads (Row 2): EQ Kills (Deck B mirrored!) + FX2 Hit & FX1 BLK Toggle
     leds[led_idx::DECK_A_BASS_KILL] = if snap.deck_a_eq_kills[0] {
         led_color::RED_FULL
     } else {
@@ -170,13 +202,13 @@ pub fn compute_lcxl_led_frame(snap: &LcxlLedSnapshot) -> [u8; LCXL_LED_COUNT] {
     } else {
         led_color::GREEN_LOW
     };
-    leds[led_idx::FX2_STROBE] = if snap.fx2_strobe_active {
-        led_color::RED_FULL
+    leds[led_idx::FX2_HIT] = if snap.fx2_hit_active {
+        led_color::AMBER_FULL
     } else {
         led_color::OFF
     };
-    leds[led_idx::FX2_FREEZE] = if snap.fx2_freeze_active {
-        led_color::AMBER_FULL
+    leds[led_idx::FX1_INVERT_DARK] = if snap.fx1_invert_dark_safe {
+        led_color::GREEN_LOW
     } else {
         led_color::OFF
     };

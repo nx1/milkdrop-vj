@@ -7,8 +7,9 @@
 //! - Audio source (`Live WASAPI` vs `Test Audio`) and selected Windows audio endpoint ID
 //!
 //! **Hard Live Safety Rule (always enforced on launch):**
-//! - All GPU effects (`Hue`, `Kaleidoscope`, `Invert`, `Strobe`, `Freeze`, `Zoom-Punch`)
-//!   start **OFF** on every launch.
+//! - All active GPU effects (`Hue`, `Colorize`, `Vibrance`, `Invert`, `Trails`, `RGB Prism`,
+//!   `Blacklight Edge`, `Glitch Slice Hit`) start **OFF / neutral** on every launch
+//!   (`Invert Black-Safe` defaults to ON, `Hit` defaults to `HLD` momentary).
 //! - Emergency **Blackout** starts **OFF** on every launch.
 //! - Deck levels start at their safe default (`Deck A 100% / Deck B 0%`).
 
@@ -140,14 +141,18 @@ pub fn apply_session_to_bus_safely(bus: &mut ControlBus, session: Option<&Sessio
         bus.set(param::MIXER_BLEND_MODE, norm);
     }
 
-    // Hard Safety Invariant: FX ALWAYS OFF and Blackout ALWAYS OFF on startup!
+    // Hard Safety Invariant: FX ALWAYS OFF / neutral and Blackout ALWAYS OFF on startup!
     bus.set(param::MASTER_BLACKOUT, 0.0);
     bus.set(param::MASTER_FX_HUE, 0.0);
-    bus.set(param::MASTER_FX_KALEIDOSCOPE, 0.0);
+    bus.set(param::MASTER_FX_COLORIZE, 0.0);
+    bus.set(param::MASTER_FX_VIBRANCE, 0.5);
     bus.set(param::MASTER_FX_INVERT, 0.0);
-    bus.set(param::MASTER_FX_STROBE, 0.0);
-    bus.set(param::MASTER_FX_FREEZE, 0.0);
-    bus.set(param::MASTER_FX_ZOOM_PUNCH, 0.0);
+    bus.set(param::MASTER_FX_INVERT_DARK, 1.0);
+    bus.set(param::MASTER_FX_TRAILS, 0.0);
+    bus.set(param::MASTER_FX_RGB_PRISM, 0.0);
+    bus.set(param::MASTER_FX_EDGE, 0.0);
+    bus.set(param::MASTER_FX_HIT, 0.0);
+    bus.set(param::MASTER_FX_HIT_LATCH, 0.0);
 }
 
 #[cfg(test)]
@@ -197,11 +202,15 @@ mod tests {
         // Simulate dirty FX + Blackout state before startup safeguard runs.
         bus.set(param::MASTER_BLACKOUT, 1.0);
         bus.set(param::MASTER_FX_HUE, 0.7);
-        bus.set(param::MASTER_FX_KALEIDOSCOPE, 0.8);
+        bus.set(param::MASTER_FX_COLORIZE, 0.8);
+        bus.set(param::MASTER_FX_VIBRANCE, 0.9);
         bus.set(param::MASTER_FX_INVERT, 1.0);
-        bus.set(param::MASTER_FX_STROBE, 1.0);
-        bus.set(param::MASTER_FX_FREEZE, 1.0);
-        bus.set(param::MASTER_FX_ZOOM_PUNCH, 1.0);
+        bus.set(param::MASTER_FX_INVERT_DARK, 0.0);
+        bus.set(param::MASTER_FX_TRAILS, 0.85);
+        bus.set(param::MASTER_FX_RGB_PRISM, 0.6);
+        bus.set(param::MASTER_FX_EDGE, 0.5);
+        bus.set(param::MASTER_FX_HIT, 1.0);
+        bus.set(param::MASTER_FX_HIT_LATCH, 1.0);
 
         let weird = SessionState {
             blend_mode: 99,
@@ -220,10 +229,14 @@ mod tests {
         );
         assert!(!bus.get_bool(param::MASTER_BLACKOUT));
         assert_eq!(bus.get(param::MASTER_FX_HUE), 0.0);
-        assert_eq!(bus.get(param::MASTER_FX_KALEIDOSCOPE), 0.0);
+        assert_eq!(bus.get(param::MASTER_FX_COLORIZE), 0.0);
+        assert_eq!(bus.get(param::MASTER_FX_VIBRANCE), 0.5);
         assert!(!bus.get_bool(param::MASTER_FX_INVERT));
-        assert_eq!(bus.get(param::MASTER_FX_STROBE), 0.0);
-        assert!(!bus.get_bool(param::MASTER_FX_FREEZE));
-        assert!(!bus.get_bool(param::MASTER_FX_ZOOM_PUNCH));
+        assert!(bus.get_bool(param::MASTER_FX_INVERT_DARK));
+        assert_eq!(bus.get(param::MASTER_FX_TRAILS), 0.0);
+        assert_eq!(bus.get(param::MASTER_FX_RGB_PRISM), 0.0);
+        assert_eq!(bus.get(param::MASTER_FX_EDGE), 0.0);
+        assert!(!bus.get_bool(param::MASTER_FX_HIT));
+        assert!(!bus.get_bool(param::MASTER_FX_HIT_LATCH));
     }
 }
